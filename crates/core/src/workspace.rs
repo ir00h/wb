@@ -168,8 +168,11 @@ fn holds_only_locks(folder: &Path) -> Result<bool, Error> {
     };
     let companion_of_the_locks = format!("{MACOS_COMPANION_PREFIX}{LOCKS_FOLDER}");
     for entry in entries {
-        let name = entry.map_err(io_failure(folder))?.file_name();
-        if name != LOCKS_FOLDER && name.to_str() != Some(companion_of_the_locks.as_str()) {
+        let entry = entry.map_err(io_failure(folder))?;
+        let name = entry.file_name();
+        let is_the_companion = name.to_str() == Some(companion_of_the_locks.as_str())
+            && entry.file_type().is_ok_and(|kind| kind.is_file());
+        if name != LOCKS_FOLDER && !is_the_companion {
             return Ok(false);
         }
     }

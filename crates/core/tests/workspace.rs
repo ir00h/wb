@@ -521,3 +521,24 @@ fn a_new_board_never_takes_a_folder_of_its_name_that_holds_other_files() {
     assert!(!theirs.join("board.json").exists());
     assert!(!theirs.join(".locks").exists());
 }
+
+#[test]
+fn a_new_board_never_takes_a_folder_that_holds_a_folder_named_like_the_companion_of_its_locks() {
+    let scratch = Scratch::new("companion-folder");
+    let theirs = scratch.path().join("garden");
+    fs::create_dir_all(theirs.join(".locks")).expect("locks folder");
+    fs::create_dir_all(theirs.join("._.locks")).expect("their folder");
+    fs::write(theirs.join("._.locks/plan.md"), "Their own text.\n").expect("their file");
+
+    let garden = scratch
+        .workspace()
+        .add_board("Garden", None)
+        .expect("board");
+
+    assert_eq!(garden.id, board_id("garden-2"));
+    assert!(!theirs.join("board.json").exists());
+    assert_eq!(
+        fs::read_to_string(theirs.join("._.locks/plan.md")).expect("their file"),
+        "Their own text.\n"
+    );
+}
