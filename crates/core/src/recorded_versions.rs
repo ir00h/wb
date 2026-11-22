@@ -288,6 +288,32 @@ fn an_earlier_version_made_the_head_is_what_the_file_says_and_the_later_ones_sta
 }
 
 #[test]
+fn a_text_written_from_outside_is_kept_as_a_version_before_an_earlier_one_is_made_the_head() {
+    let garden = Garden::new("set-head-after-outside", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    let file = garden.file_of(&note.id);
+    let mut by_hand = fs::read_to_string(&file).expect("note file");
+    by_hand.push_str("\nWritten by an editor.\n");
+    fs::write(&file, by_hand).expect("edit by hand");
+    let by_hand = garden.says_now(&note.id);
+
+    garden.board.set_head(&note.id, "v1").expect("head");
+
+    let history = garden.history(&note.id);
+    assert_eq!(authors(&history), ["wb", "wb", "outside"]);
+    assert_eq!(garden.said(&note.id, &history.versions()[2]), by_hand);
+    assert_eq!(history.head_label().as_deref(), Some("v1"));
+    assert_eq!(
+        garden.says_now(&note.id),
+        garden.said(&note.id, &history.versions()[0])
+    );
+}
+
+#[test]
 fn a_version_the_history_lacks_is_refused_and_nothing_is_written() {
     let garden = Garden::new("no-such-version", Author::Wb);
     let note = garden.add_note("Plant list", "Tomatoes.");
