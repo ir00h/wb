@@ -1,6 +1,8 @@
 mod common;
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use common::Garden;
 use serde_json::{Value, json};
@@ -260,6 +262,59 @@ fn note_head_names_the_version_as_it_was_given_and_logs_every_move() {
             "{written}"
         );
     }
+}
+
+fn set_mode(folder: &Path, mode: u32) {
+    for path in [folder.to_path_buf(), folder.join("objects")] {
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("permissions");
+    }
+}
+
+#[test]
+fn a_version_that_cannot_be_recorded_is_named_and_the_next_head_keeps_the_text_first() {
+    let garden = Garden::new("note-not-recorded");
+    let id = garden.add_note(&["--title", "Plant list", "--body", "Tomatoes."]);
+    let history = garden
+        .scratch
+        .workspace()
+        .join(format!("garden/.history/{id}"));
+    set_mode(&history, 0o555);
+    let run = garden.wb(&["note", "edit", &id, "--body", "Tomatoes and basil."]);
+    set_mode(&history, 0o755);
+
+    let said = garden.normalise(&run.stderr, &[(PLANT, &id)]);
+    assert_eq!(run.code, 1, "{said}");
+    assert!(
+        said.starts_with(
+            "The note `nPLANT0` was written, but its version was not recorded: `<tmp>/ws/garden/.history/nPLANT0/objects/"
+        ) && said.ends_with(".md`: Permission denied (os error 13); its next change records it.\n"),
+        "{said}"
+    );
+    let file = format!("garden/plant-list-{id}.md");
+    assert!(
+        garden
+            .scratch
+            .read(&file)
+            .ends_with("Tomatoes and basil.\n")
+    );
+
+    garden.wb(&["note", "head", &id, "v1"]).ok();
+    let run = garden.wb(&["note", "history", &id]).ok();
+    assert_eq!(
+        without_times(&run.stdout),
+        "VERSION  WHEN (UTC)        BY       FROM  TITLE
+v1 *     YYYY-MM-DD hh:mm  wb       -     Plant list
+v2       YYYY-MM-DD hh:mm  outside  v1    Plant list
+
+* the head: what the note says now
+"
+    );
+    assert!(garden.scratch.read(&file).ends_with("\n\nTomatoes.\n"));
+    let json = garden
+        .wb(&["--json", "note", "show", &id, "--version", "v2"])
+        .ok()
+        .json();
+    assert_eq!(json["body"], json!("Tomatoes and basil."));
 }
 
 #[test]

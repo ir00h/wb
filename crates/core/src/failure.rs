@@ -1,7 +1,7 @@
 use std::io;
 use std::path::Path;
 
-use wb_model::Error;
+use wb_model::{Error, NoteId};
 
 use crate::lock::LockError;
 
@@ -50,5 +50,12 @@ pub fn lock_failure(folder: &Path, what: &str) -> impl Fn(LockError) -> Error {
             path: path.display().to_string(),
         },
         LockError::Io(error) => io_failure(folder)(error),
+    }
+}
+
+pub fn not_recorded(note: &NoteId) -> impl Fn(Error) -> Error {
+    move |error| Error::NotRecorded {
+        note: note.clone(),
+        cause: error.to_string(),
     }
 }

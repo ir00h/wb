@@ -10,7 +10,9 @@ use wb_model::{
     clean_title, edit_note, file_name, parse, render, render_content, text, with_content,
 };
 
-use crate::failure::{io_failure, kept_changing, lock_failure, malformed, not_a_plain_file};
+use crate::failure::{
+    io_failure, kept_changing, lock_failure, malformed, not_a_plain_file, not_recorded,
+};
 use crate::folder::{self, Found};
 use crate::history::{Moment, NoteHistory};
 use crate::lock::{BoardLocks, Held, LockKey};
@@ -269,11 +271,9 @@ impl Board {
             let path = self.folder.join(&name);
             match create_new(&held, target, text.as_bytes()).map_err(io_failure(&path))? {
                 Created::Done => {
-                    NoteHistory::of(&self.folder, &note.id).record(
-                        &held,
-                        &render_content(&note),
-                        &self.author,
-                    )?;
+                    NoteHistory::of(&self.folder, &note.id)
+                        .record(&held, &render_content(&note), &self.author)
+                        .map_err(not_recorded(&note.id))?;
                     return Ok(Outcome::Applied {
                         note: NoteCard::of(&as_written(&text, note), &sections),
                     });
@@ -338,7 +338,9 @@ impl Board {
             let moved = with_content(&found.note, &history.content(&version)?);
             let text = render(&moved);
             if self.replace_note(&held, &found, &moved, &text)? {
-                history.move_head(&held, &version, &self.author)?;
+                history
+                    .move_head(&held, &version, &self.author)
+                    .map_err(not_recorded(id))?;
                 return Ok(Outcome::Applied {
                     note: NoteCard::of(&as_written(&text, moved), &sections),
                 });
@@ -372,7 +374,9 @@ impl Board {
             crate::replace::hook::Moment::BeforeTheRecord,
             &self.folder.join(&found.name),
         );
-        history.record(held, &render_content(&edited), &self.author)?;
+        history
+            .record(held, &render_content(&edited), &self.author)
+            .map_err(not_recorded(&edited.id))?;
         Ok(Some(as_written(&text, edited)))
     }
 

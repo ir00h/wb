@@ -33,6 +33,10 @@ pub enum Error {
     NotAPlainFile { path: String },
     #[error("the note `{note}` has no version {version}")]
     VersionNotFound { note: NoteId, version: String },
+    #[error(
+        "the note `{note}` was written, but its version was not recorded: {cause}; its next change records it"
+    )]
+    NotRecorded { note: NoteId, cause: String },
     #[error("there is no section {section} on this board")]
     SectionNotFound { section: SectionRef },
     #[error("{problem}")]
