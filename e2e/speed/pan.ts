@@ -17,15 +17,21 @@ const SWING_STEPS = 50;
 const POINTER_EVERY_MS = 8;
 const LEAST_SHARE_OF_STEPS = 0.9;
 const CARDS_WAIT_MS = 30_000;
+const VIEW_WAIT_MS = 10_000;
+const LEAST_CARD_PX = 8;
+const CLICK_WAIT_MS = 3_000;
+const ZOOM_OUT_STEP = 0.8;
+const LEAST_ZOOM = 0.04;
 const USAGE =
-  "usage: node e2e/speed/pan.ts [--out <file>]\n" +
+  "usage: node e2e/speed/pan.ts [--selected <count>] [--out <file>]\n" +
   `  builds the app at this checkout, plants one board of ${NOTES} notes and launches it in background mode;\n` +
   `  moves the pointer along one path ${ROUNDS} times at rest and ${ROUNDS} times panning with the right button held, in turn,\n` +
   `  ${STEPS} moves each, one every ${POINTER_EVERY_MS} ms, and times the page's work for every move: its script, then the style and layout it leaves;\n` +
   `  fails when the ${PERCENTILE * 100}th percentile of the work per pan move is over ${LIMIT_MS} ms,\n` +
   `  and exits 3 when the moves at rest did not arrive, the pan drew nothing, or the work per move at rest is already over ${LIMIT_MS} ms;
 ` +
-  "  a page too slow for every move gets fewer, coalesced ones, so the count of pan moves decides nothing, nor do the frame times printed";
+  "  a page too slow for every move gets fewer, coalesced ones, so the count of pan moves decides nothing, nor do the frame times printed;\n" +
+  "  --selected zooms out by ⌘- until that many cards are at least 8 px, ⇧-clicks them, then returns to 100% with ⌘0 before the moves";
 
 type Segment = {
   readonly work: readonly number[];
@@ -35,10 +41,19 @@ type Segment = {
 
 type Side = "rest" | "pan";
 
-function options(): { readonly out: string | null } {
+type Options = { readonly out: string | null; readonly selected: number | null };
+
+function options(): Options {
   try {
-    const { values } = parseArgs({ options: { out: { type: "string" } }, strict: true });
-    return { out: values.out === undefined ? null : resolve(values.out) };
+    const { values } = parseArgs({
+      options: { out: { type: "string" }, selected: { type: "string" } },
+      strict: true,
+    });
+    const selected = values.selected === undefined ? null : Number(values.selected);
+    if (selected !== null && !(Number.isInteger(selected) && selected >= 0)) {
+      throw new Error(`--selected takes a whole number, not ${values.selected}`);
+    }
+    return { out: values.out === undefined ? null : resolve(values.out), selected };
   } catch (error) {
     console.error(`${error instanceof Error ? error.message : String(error)}\n${USAGE}`);
     process.exit(2);
@@ -169,6 +184,90 @@ async function launch(
   return { driver, app };
 }
 
+function viewAtRest(zoom: number): boolean {
+  const canvas = document.querySelector(".canvas");
+  const world = document.querySelector(".world");
+  const scaled = document.querySelector(".world-scale");
+  if (
+    canvas === null ||
+    world === null ||
+    scaled === null ||
+    canvas.classList.contains("gliding")
+  ) {
+    return false;
+  }
+  const own = new DOMMatrix(getComputedStyle(world).transform).a;
+  const painted = new DOMMatrix(getComputedStyle(scaled).transform).a;
+  return own === 1 && Math.abs(painted - zoom) < 0.0005;
+}
+
+type Target = { readonly id: string; readonly at: Point };
+
+function cardsToClick(count: number, least: number): Target[] {
+  const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
+  if (canvas === undefined) {
+    return [];
+  }
+  const targets: Target[] = [];
+  for (const card of document.querySelectorAll("[data-card]")) {
+    if (targets.length === count) {
+      break;
+    }
+    const rect = card.getBoundingClientRect();
+    const at = {
+      x: Math.round(rect.x + rect.width / 2),
+      y: Math.round(rect.y + Math.min(rect.height / 2, least)),
+    };
+    const large = rect.width >= least && rect.height >= least;
+    const inside =
+      at.x > canvas.left && at.x < canvas.right && at.y > canvas.top && at.y < canvas.bottom;
+    if (large && inside && document.elementFromPoint(at.x, at.y)?.closest("[data-card]") === card) {
+      targets.push({ id: String(card.getAttribute("data-card")), at });
+    }
+  }
+  return targets;
+}
+
+const selectedIds = (): string[] =>
+  Array.from(document.querySelectorAll(".card.selected"), (card) =>
+    String(card.getAttribute("data-card")),
+  );
+
+async function selectCards(app: RunningApp, count: number): Promise<number> {
+  let zoom = 1;
+  let targets = await app.evaluate(cardsToClick, count, LEAST_CARD_PX);
+  while (targets.length < count && zoom * ZOOM_OUT_STEP >= LEAST_ZOOM) {
+    await app.press("Minus", { modifiers: ["Meta"] });
+    zoom *= ZOOM_OUT_STEP;
+    await app.waitFor(viewAtRest, { timeout: VIEW_WAIT_MS }, zoom);
+    targets = await app.evaluate(cardsToClick, count, LEAST_CARD_PX);
+  }
+  if (targets.length < count) {
+    throw new Error(`only ${targets.length} cards are large enough to click, not ${count}`);
+  }
+  for (const target of targets) {
+    await app.pointer(target.at, "down", { modifiers: ["Shift"] });
+    await app.pointer(target.at, "up", { modifiers: ["Shift"] });
+    await app.waitFor(
+      (id) => document.querySelector(`[data-card="${id}"]`)?.classList.contains("selected"),
+      { timeout: CLICK_WAIT_MS },
+      target.id,
+    );
+  }
+  await app.press("Digit0", { modifiers: ["Meta"] });
+  await app.waitFor(viewAtRest, { timeout: VIEW_WAIT_MS }, 1);
+  const selected = await app.evaluate(selectedIds);
+  const wanted = new Set(targets.map((target) => target.id));
+  const missing = [...wanted].filter((id) => !selected.includes(id));
+  const extra = selected.filter((id) => !wanted.has(id));
+  if (missing.length > 0 || extra.length > 0) {
+    throw new Error(
+      `${selected.length} cards are selected, not the ${count} clicked at zoom ${zoom.toFixed(3)}: missing ${missing.join(", ") || "none"}; extra ${extra.join(", ") || "none"}`,
+    );
+  }
+  return selected.length;
+}
+
 function line(side: Side, shown: ReturnType<typeof summary>): string {
   return `${side.padEnd(4)}   ${shown.moves} moves, ${shown.drawn} views drawn; work per move mean ${shown.workMean} ms, median ${shown.workMedian} ms, p95 ${shown.workP95} ms, most ${shown.workMost} ms; frames median ${shown.frameMedian} ms, p95 ${shown.frameP95} ms`;
 }
@@ -187,6 +286,10 @@ try {
   await plantBoard(board);
   const { driver, app } = await launch(scratch, head.shell, join(board, BOARD));
   try {
+    const selected = chosen.selected === null ? null : await selectCards(app, chosen.selected);
+    if (selected !== null) {
+      console.log(`select ${selected} cards selected`);
+    }
     await app.evaluate(installRecorder);
     const from: Point = await app.evaluate(() => {
       const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
@@ -219,7 +322,7 @@ try {
     if (chosen.out !== null) {
       await writeFile(
         chosen.out,
-        `${JSON.stringify({ probe: "pan", notes: NOTES, background: true, commit: head.commit, rest, pan, limit: LIMIT_MS, load: { before: loadBefore, after: loadAfter }, verdict }, null, 2)}\n`,
+        `${JSON.stringify({ probe: "pan", notes: NOTES, selected, background: true, commit: head.commit, rest, pan, limit: LIMIT_MS, load: { before: loadBefore, after: loadAfter }, verdict }, null, 2)}\n`,
       );
     }
     exitCode = verdict === "pass" ? 0 : verdict === "FAIL" ? 1 : 3;
