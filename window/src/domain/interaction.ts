@@ -1,6 +1,15 @@
 import type { NoteId } from "../bindings/NoteId";
 import { unreachable } from "./exhaustive";
-import type { Rect } from "./layout";
+import { type CardPlacement, enclosing, overlaps, type Rect } from "./layout";
+import {
+  isSelected,
+  NOTHING_SELECTED,
+  type Selection,
+  selectedIn,
+  selectionOf,
+  toggled,
+  without,
+} from "./selection";
 import {
   actualSize,
   centreOf,
@@ -9,6 +18,7 @@ import {
   type Point,
   panBy,
   type Size,
+  toWorld,
   type View,
   wheelZoomFactor,
   ZOOM_IN,
@@ -31,7 +41,7 @@ export type Mods = {
   readonly shift: boolean;
 };
 
-export type Intent = "pan";
+export type Intent = "pan" | "box" | "select" | "toggle";
 
 export type Interaction =
   | { readonly kind: "idle" }
@@ -41,8 +51,17 @@ export type Interaction =
       readonly target: Target;
       readonly button: Button;
       readonly start: Point;
+      readonly card: NoteId | null;
     }
   | { readonly kind: "panning"; readonly button: Button; readonly last: Point }
+  | {
+      readonly kind: "marquee";
+      readonly button: Button;
+      readonly start: Point;
+      readonly rect: Rect;
+      readonly base: readonly NoteId[];
+      readonly hits: readonly NoteId[];
+    }
   | { readonly kind: "editing"; readonly note: NoteId };
 
 export type Drag = Extract<Interaction, { readonly button: Button }>;
@@ -53,6 +72,7 @@ export type Input = {
   readonly interaction: Interaction;
   readonly view: View;
   readonly space: boolean;
+  readonly selection: Selection;
 };
 
 export type InputEvent =
@@ -62,6 +82,7 @@ export type InputEvent =
       readonly button: Button;
       readonly target: Target;
       readonly mods: Mods;
+      readonly card: NoteId | null;
     }
   | { readonly type: "moved"; readonly at: Point; readonly buttons: readonly Button[] }
   | { readonly type: "cancelled" }
@@ -84,6 +105,7 @@ export type InputEvent =
   | { readonly type: "doubleClicked"; readonly note: NoteId }
   | { readonly type: "escape" }
   | { readonly type: "blur" }
+  | { readonly type: "deselected" }
   | { readonly type: "boardReplaced" }
   | { readonly type: "editorBlurred"; readonly note: NoteId }
   | { readonly type: "noteRemoved"; readonly note: NoteId }
@@ -92,6 +114,7 @@ export type InputEvent =
 export type Context = {
   readonly viewport: Size;
   readonly bounds: Rect | null;
+  readonly cards: readonly CardPlacement[];
 };
 
 export type InteractionEffect =
@@ -104,18 +127,18 @@ export type Step = {
   readonly effects: readonly InteractionEffect[];
 };
 
-type Moved<State extends Interaction = Interaction> = {
-  readonly interaction: State;
-  readonly effects: readonly InteractionEffect[];
-};
-
 export const IDLE = { kind: "idle" } as const satisfies Interaction;
 
-export const START: Input = { interaction: IDLE, view: DEFAULT_VIEW, space: false };
+export const START: Input = {
+  interaction: IDLE,
+  view: DEFAULT_VIEW,
+  space: false,
+  selection: NOTHING_SELECTED,
+};
 
 type Kind = Interaction["kind"];
 
-const EVERY_STATE: readonly Kind[] = ["idle", "pressing", "panning", "editing"];
+const EVERY_STATE: readonly Kind[] = ["idle", "pressing", "panning", "marquee", "editing"];
 
 type Press = { readonly button: Button; readonly space: boolean; readonly target: Target };
 
@@ -133,8 +156,9 @@ export const PRESSES: readonly PressRow[] = [
   { button: "primary", space: true, intent: "pan" },
   { button: "other", intent: null },
   { targets: ["control"], intent: null },
-  { targets: ["card"], intent: null },
-  { targets: ["empty"], shift: true, intent: null },
+  { targets: ["card"], shift: true, intent: "toggle" },
+  { targets: ["card"], intent: "select" },
+  { targets: ["empty"], shift: true, intent: "box" },
   { targets: ["empty"], intent: "pan" },
 ];
 
@@ -151,7 +175,15 @@ function intentOf(press: Press, mods: Mods): Intent | null {
   return PRESSES.find((row) => fits(row, press, mods))?.intent ?? null;
 }
 
-export type Command = "zoomIn" | "zoomOut" | "actualSize" | "fitAll" | "holdSpace" | "escape";
+export type Command =
+  | "zoomIn"
+  | "zoomOut"
+  | "actualSize"
+  | "fitAll"
+  | "fitSelection"
+  | "selectAll"
+  | "holdSpace"
+  | "escape";
 
 type Chord = { readonly code: string; readonly mod: boolean; readonly shift: boolean | "free" };
 
@@ -167,6 +199,8 @@ const withMod = (code: string, shift: boolean | "free" = false): Chord => ({
   shift,
 });
 
+const withShift = (code: string): Chord => ({ code, mod: false, shift: true });
+
 export const CHORDS: readonly ChordRow[] = [
   {
     chords: [withMod("ArrowUp", "free"), withMod("Equal", "free"), withMod("NumpadAdd", "free")],
@@ -179,11 +213,9 @@ export const CHORDS: readonly ChordRow[] = [
     states: EVERY_STATE,
   },
   { chords: [withMod("Digit0"), withMod("Numpad0")], command: "actualSize", states: EVERY_STATE },
-  {
-    chords: [{ code: "Digit1", mod: false, shift: true }],
-    command: "fitAll",
-    states: ["idle", "editing"],
-  },
+  { chords: [withShift("Digit1")], command: "fitAll", states: ["idle", "editing"] },
+  { chords: [withShift("Digit2")], command: "fitSelection", states: ["idle", "editing"] },
+  { chords: [withMod("KeyA")], command: "selectAll", states: ["idle", "editing"] },
   {
     chords: [{ code: "Space", mod: false, shift: "free" }],
     command: "holdSpace",
@@ -214,61 +246,119 @@ function commandOf(code: string, mods: Mods, kind: Kind): Command | null {
   return row?.command ?? null;
 }
 
-const rest = <State extends Interaction>(interaction: State): Moved<State> => ({
-  interaction,
-  effects: [],
-});
+const unchanged = (input: Input): Step => ({ state: input, effects: [] });
 
-function release(_drag: Drag): Moved<Resting> {
-  return rest(IDLE);
+function rest(
+  input: Input,
+  interaction: Resting,
+  selection: Selection = input.selection,
+  effects: readonly InteractionEffect[] = [],
+): Step {
+  return { state: { ...input, interaction, selection }, effects };
 }
 
-function leave(state: Interaction): Moved<Resting> {
+function clicked(
+  selection: Selection,
+  press: Extract<Interaction, { kind: "pressing" }>,
+): Selection {
+  switch (press.intent) {
+    case "select":
+      return press.card === null ? selection : selectionOf([press.card]);
+    case "toggle":
+      return press.card === null ? selection : toggled(selection, press.card);
+    case "pan":
+      return press.target === "empty" && press.button === "primary" ? NOTHING_SELECTED : selection;
+    case "box":
+      return selection;
+    default:
+      return unreachable(press.intent);
+  }
+}
+
+function release(input: Input, drag: Drag): Step {
+  switch (drag.kind) {
+    case "pressing":
+      return rest(input, IDLE, clicked(input.selection, drag));
+    case "panning":
+    case "marquee":
+      return rest(input, IDLE);
+    default:
+      return unreachable(drag);
+  }
+}
+
+function leave(input: Input): Step {
+  const state = input.interaction;
   switch (state.kind) {
     case "idle":
-      return rest(state);
+      return unchanged(input);
     case "pressing":
     case "panning":
-      return release(state);
+      return rest(input, IDLE);
+    case "marquee":
+      return rest(input, IDLE, selectionOf(state.base));
     case "editing":
-      return { interaction: IDLE, effects: [{ type: "editorClosed", note: state.note }] };
+      return rest(input, IDLE, input.selection, [{ type: "editorClosed", note: state.note }]);
     default:
       return unreachable(state);
   }
 }
 
-function edit(state: Interaction, note: NoteId): Moved {
+function edit(input: Input, note: NoteId): Step {
+  const state = input.interaction;
   if (state.kind === "editing" && state.note === note) {
-    return rest(state);
+    return unchanged(input);
   }
-  const left = leave(state);
+  const left = leave(input);
   return {
-    interaction: { kind: "editing", note },
+    state: { ...left.state, interaction: { kind: "editing", note } },
     effects: [...left.effects, { type: "editorOpened", note }],
   };
 }
 
 const isDrag = (state: Interaction): state is Drag =>
-  state.kind === "pressing" || state.kind === "panning";
+  state.kind === "pressing" || state.kind === "panning" || state.kind === "marquee";
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
-
-const unchanged = (input: Input): Step => ({ state: input, effects: [] });
-
-function onInteraction(input: Input, moved: Moved): Step {
-  if (moved.interaction === input.interaction && moved.effects.length === 0) {
-    return unchanged(input);
-  }
-  return { state: { ...input, interaction: moved.interaction }, effects: moved.effects };
-}
 
 function withView(input: Input, view: View, effects: readonly InteractionEffect[] = []): Step {
   return { state: { ...input, view }, effects };
 }
 
+const notesOf = (context: Context): readonly NoteId[] => context.cards.map((card) => card.note);
+
+function between(a: Point, b: Point): Rect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(a.x - b.x),
+    height: Math.abs(a.y - b.y),
+  };
+}
+
+function touched(rect: Rect, view: View, context: Context): readonly NoteId[] {
+  const corner = toWorld(view, rect);
+  const world = { ...corner, width: rect.width / view.zoom, height: rect.height / view.zoom };
+  return context.cards.filter((card) => overlaps(card.rect, world)).map((card) => card.note);
+}
+
+type Marquee = Extract<Interaction, { kind: "marquee" }>;
+
+function drawBox(input: Input, box: Marquee, at: Point, context: Context): Step {
+  const rect = between(box.start, at);
+  const hits = touched(rect, input.view, context);
+  return {
+    state: {
+      ...input,
+      interaction: { ...box, rect, hits },
+      selection: selectionOf([...box.base, ...hits]),
+    },
+    effects: [],
+  };
+}
+
 function press(input: Input, event: Extract<InputEvent, { type: "pressed" }>): Step {
-  const state = input.interaction;
-  if (isDrag(state)) {
+  if (isDrag(input.interaction)) {
     return unchanged(input);
   }
   const intent = intentOf(
@@ -278,43 +368,74 @@ function press(input: Input, event: Extract<InputEvent, { type: "pressed" }>): S
   if (intent === null) {
     return unchanged(input);
   }
-  const left = leave(state);
+  const left = leave(input);
   return {
     state: {
-      ...input,
+      ...left.state,
       interaction: {
         kind: "pressing",
         intent,
         target: event.target,
         button: event.button,
         start: event.at,
+        card: event.card,
       },
     },
     effects: left.effects,
   };
 }
 
-function move(input: Input, at: Point, buttons: readonly Button[]): Step {
+function begin(
+  input: Input,
+  pressing: Extract<Interaction, { kind: "pressing" }>,
+  at: Point,
+  context: Context,
+): Step {
+  switch (pressing.intent) {
+    case "pan":
+      return {
+        state: {
+          ...input,
+          interaction: { kind: "panning", button: pressing.button, last: at },
+          view: panBy(input.view, at.x - pressing.start.x, at.y - pressing.start.y),
+        },
+        effects: [],
+      };
+    case "box":
+      return drawBox(
+        input,
+        {
+          kind: "marquee",
+          button: pressing.button,
+          start: pressing.start,
+          rect: between(pressing.start, pressing.start),
+          base: selectedIn(input.selection, notesOf(context)),
+          hits: [],
+        },
+        at,
+        context,
+      );
+    case "select":
+    case "toggle":
+      return rest(input, IDLE);
+    default:
+      return unreachable(pressing.intent);
+  }
+}
+
+function move(input: Input, at: Point, buttons: readonly Button[], context: Context): Step {
   const state = input.interaction;
   if (!isDrag(state)) {
     return unchanged(input);
   }
   if (!buttons.includes(state.button)) {
-    return onInteraction(input, release(state));
+    return release(input, state);
   }
   switch (state.kind) {
     case "pressing":
-      if (distance(at, state.start) < START_DISTANCE) {
-        return unchanged(input);
-      }
-      return {
-        state: {
-          ...input,
-          interaction: { kind: "panning", button: state.button, last: at },
-          view: panBy(input.view, at.x - state.start.x, at.y - state.start.y),
-        },
-        effects: [],
-      };
+      return distance(at, state.start) < START_DISTANCE
+        ? unchanged(input)
+        : begin(input, state, at, context);
     case "panning":
       return {
         state: {
@@ -324,6 +445,8 @@ function move(input: Input, at: Point, buttons: readonly Button[]): Step {
         },
         effects: [],
       };
+    case "marquee":
+      return drawBox(input, state, at, context);
     default:
       return unreachable(state);
   }
@@ -339,6 +462,20 @@ function scroll(input: Input, event: Extract<InputEvent, { type: "scrolled" }>):
   return withView(input, panBy(input.view, -event.dx, -event.dy));
 }
 
+function fitted(input: Input, bounds: Rect | null, context: Context): Step {
+  return bounds === null
+    ? unchanged(input)
+    : withView(input, fitView(bounds, context.viewport), [{ type: "glide" }]);
+}
+
+function dismiss(input: Input, context: Context): Step {
+  const left = leave(input);
+  if (left.state === input && selectedIn(input.selection, notesOf(context)).length === 0) {
+    return left;
+  }
+  return { state: { ...left.state, selection: NOTHING_SELECTED }, effects: left.effects };
+}
+
 function run(input: Input, command: Command, context: Context): Step {
   const centre = centreOf(context.viewport);
   switch (command) {
@@ -349,13 +486,23 @@ function run(input: Input, command: Command, context: Context): Step {
     case "actualSize":
       return withView(input, actualSize(input.view, context.viewport));
     case "fitAll":
-      return context.bounds === null
-        ? unchanged(input)
-        : withView(input, fitView(context.bounds, context.viewport), [{ type: "glide" }]);
+      return fitted(input, context.bounds, context);
+    case "fitSelection":
+      return fitted(
+        input,
+        enclosing(
+          context.cards
+            .filter((card) => isSelected(input.selection, card.note))
+            .map((card) => card.rect),
+        ),
+        context,
+      );
+    case "selectAll":
+      return { state: { ...input, selection: selectionOf(notesOf(context)) }, effects: [] };
     case "holdSpace":
       return { state: { ...input, space: true }, effects: [] };
     case "escape":
-      return onInteraction(input, leave(input.interaction));
+      return dismiss(input, context);
     default:
       return unreachable(command);
   }
@@ -380,13 +527,20 @@ function keyDown(
   return run(input, command, context);
 }
 
+function removed(input: Input, note: NoteId): Step {
+  const state = input.interaction;
+  const selection = without(input.selection, note);
+  const pruned = selection === input.selection ? input : { ...input, selection };
+  return state.kind === "editing" && state.note === note ? leave(pruned) : unchanged(pruned);
+}
+
 export function step(input: Input, event: InputEvent, context: Context): Step {
   const state = input.interaction;
   switch (event.type) {
     case "pressed":
       return press(input, event);
     case "moved":
-      return move(input, event.at, event.buttons);
+      return move(input, event.at, event.buttons, context);
     case "scrolled":
       return scroll(input, event);
     case "keyDown":
@@ -396,27 +550,33 @@ export function step(input: Input, event: InputEvent, context: Context): Step {
         ? { state: { ...input, space: false }, effects: [] }
         : unchanged(input);
     case "doubleClicked":
-      return onInteraction(input, edit(state, event.note));
+      return edit(input, event.note);
     case "editorKept":
       return state.kind === "editing" && state.note === event.note
         ? unchanged(input)
-        : onInteraction(input, { interaction: { kind: "editing", note: event.note }, effects: [] });
+        : rest(input, { kind: "editing", note: event.note });
     case "escape":
     case "cancelled":
-      return onInteraction(input, leave(state));
+      return leave(input);
     case "blur": {
-      const left = onInteraction(input, leave(state));
+      const left = leave(input);
       return { state: { ...left.state, space: false }, effects: left.effects };
     }
+    case "deselected":
+      return { state: { ...input, selection: NOTHING_SELECTED }, effects: [] };
     case "boardReplaced": {
-      const left = onInteraction(input, leave(state));
-      return { state: { ...left.state, view: DEFAULT_VIEW }, effects: left.effects };
+      const left = leave(input);
+      return {
+        state: { ...left.state, view: DEFAULT_VIEW, selection: NOTHING_SELECTED },
+        effects: left.effects,
+      };
     }
     case "editorBlurred":
-    case "noteRemoved":
       return state.kind === "editing" && state.note === event.note
-        ? onInteraction(input, leave(state))
+        ? leave(input)
         : unchanged(input);
+    case "noteRemoved":
+      return removed(input, event.note);
     default:
       return unreachable(event);
   }

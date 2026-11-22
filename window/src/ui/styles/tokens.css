@@ -23,6 +23,12 @@
   --radius: 9px;
   --radius-sm: 7px;
   --radius-md: 10px;
+  --radius-lg: 14px;
+
+  --surface-2: #151515;
+  --hover: #ffffff0f;
+  --menu-line: #ffffff17;
+  --menu-shadow: 0 0 0 1px #000c, 0 16px 44px -10px #000, inset 0 1px 0 #ffffff0b;
 
   --field-bg: #0a0a0a;
   --field-line: #2a2a2a;

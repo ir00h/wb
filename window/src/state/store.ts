@@ -292,7 +292,7 @@ function runInteractionEffect(effect: InteractionEffect): void {
   }
 }
 
-const OFF_CANVAS: Context = { viewport: { width: 0, height: 0 }, bounds: null };
+const OFF_CANVAS: Context = { viewport: { width: 0, height: 0 }, bounds: null, cards: [] };
 
 export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean {
   const before = useWindow.getState().input;

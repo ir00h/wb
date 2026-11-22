@@ -7,6 +7,7 @@ import {
   useRef,
 } from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
+import type { NoteId } from "../bindings/NoteId";
 import { withKeptCards } from "../domain/board";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { boundsOf, layout } from "../domain/layout";
@@ -14,6 +15,7 @@ import type { Point, View } from "../domain/view";
 import { input, useWindow } from "../state/store";
 import { CardView } from "./CardView";
 import { SectionFrame } from "./SectionFrame";
+import { SelectionBar, SelectionBox } from "./Selection";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
@@ -247,18 +249,20 @@ export function Canvas({ snapshot, problem }: Props) {
   const world = useRef<HTMLDivElement>(null);
   const scaled = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLDivElement>(null);
-  const boundsNow = useRef(bounds);
-  boundsNow.current = bounds;
+  const placedNow = useRef({ bounds, cards: placed.cards });
+  placedNow.current = { bounds, cards: placed.cards };
   const context = useMemo(
     () => (): Context => ({
       viewport: {
         width: canvas.current?.clientWidth ?? 0,
         height: canvas.current?.clientHeight ?? 0,
       },
-      bounds: boundsNow.current,
+      bounds: placedNow.current.bounds,
+      cards: placedNow.current.cards,
     }),
     [],
   );
+  const notes = useMemo(() => placed.cards.map((placement) => placement.note), [placed]);
   const layers = useMemo(() => ({ world, scaled, dots }), []);
   useViewPainter(layers);
   useWindowInput(canvas, context);
@@ -267,6 +271,11 @@ export function Canvas({ snapshot, problem }: Props) {
     const box = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - box.left, y: event.clientY - box.top };
   };
+  const cardOf = (element: EventTarget | null): NoteId | null => {
+    const id =
+      element instanceof Element ? element.closest("[data-card]")?.getAttribute("data-card") : null;
+    return shown.notes.find((note) => note.id === id)?.id ?? null;
+  };
   const onPointerDown = (event: PointerEvent) => {
     input({
       type: "pressed",
@@ -274,15 +283,14 @@ export function Canvas({ snapshot, problem }: Props) {
       button: buttonOf(event.button),
       target: targetOf(event.target),
       mods: modsOf(event),
+      card: cardOf(event.target),
     });
   };
   const onPointerMove = (event: PointerEvent) => {
-    input({ type: "moved", at: pointAt(event), buttons: buttonsOf(event.buttons) });
+    input({ type: "moved", at: pointAt(event), buttons: buttonsOf(event.buttons) }, context());
     const element = event.currentTarget;
-    if (
-      useWindow.getState().input.interaction.kind === "panning" &&
-      !element.hasPointerCapture(event.pointerId)
-    ) {
+    const kind = useWindow.getState().input.interaction.kind;
+    if ((kind === "panning" || kind === "marquee") && !element.hasPointerCapture(event.pointerId)) {
       element.setPointerCapture(event.pointerId);
     }
   };
@@ -290,11 +298,9 @@ export function Canvas({ snapshot, problem }: Props) {
     input({ type: "cancelled" });
   };
   const onDoubleClick = (event: MouseEvent) => {
-    const target = event.target instanceof Element ? event.target.closest("[data-card]") : null;
-    const id = target?.getAttribute("data-card");
-    const card = shown.notes.find((note) => note.id === id);
-    if (card !== undefined) {
-      input({ type: "doubleClicked", note: card.id });
+    const card = cardOf(event.target);
+    if (card !== null) {
+      input({ type: "doubleClicked", note: card });
     }
   };
   const onContextMenu = (event: MouseEvent) => {
@@ -339,6 +345,8 @@ export function Canvas({ snapshot, problem }: Props) {
           })}
         </div>
       </div>
+      <SelectionBox />
+      <SelectionBar notes={notes} />
       <Strays names={snapshot.strays} />
       <BoardProblem problem={problem} />
     </main>

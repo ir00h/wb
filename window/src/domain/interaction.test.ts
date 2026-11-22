@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { NoteId } from "../bindings/NoteId";
 import { noteId } from "./boards.fixture";
 import {
   type Button,
@@ -13,15 +14,19 @@ import {
   step,
   type Target,
 } from "./interaction";
-import { MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
+import type { CardPlacement } from "./layout";
+import { type Selection, selectedIn, selectionOf } from "./selection";
+import { fitView, MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
 
 const plantList = noteId("n1");
+const seeds = noteId("n2");
 const NONE: Mods = { meta: false, ctrl: false, alt: false, shift: false };
 const CMD: Mods = { ...NONE, meta: true };
 const SHIFT: Mods = { ...NONE, shift: true };
 const CONTEXT: Context = {
   viewport: { width: 800, height: 600 },
   bounds: { x: 40, y: 44, width: 1360, height: 960 },
+  cards: [],
 };
 
 const at = (x: number, y: number): Point => ({ x, y });
@@ -36,7 +41,8 @@ const press = (
   button: Button = "primary",
   target: Target = "empty",
   mods: Mods = NONE,
-): InputEvent => ({ type: "pressed", at: at(x, y), button, target, mods });
+  card: NoteId | null = null,
+): InputEvent => ({ type: "pressed", at: at(x, y), button, target, mods, card });
 const move = (x: number, y: number, buttons: readonly Button[] = ["primary"]): InputEvent => ({
   type: "moved",
   at: at(x, y),
@@ -61,11 +67,16 @@ describe("a press", () => {
     ["secondary on a card", START, press(10, 10, "secondary", "card"), "pressing"],
     ["secondary on a control", START, press(10, 10, "secondary", "control"), "pressing"],
     ["primary on a card with Space held", spaceHeld, press(10, 10, "primary", "card"), "pressing"],
-    ["primary on a card", START, press(10, 10, "primary", "card"), "idle"],
+    ["primary on a card", START, press(10, 10, "primary", "card"), "pressing"],
     ["primary on the card being edited", START, press(10, 10, "primary", "editingCard"), "idle"],
     ["primary on a control", START, press(10, 10, "primary", "control"), "idle"],
     ["the middle button on empty space", START, press(10, 10, "other"), "idle"],
-    ["shift and primary on empty space", START, press(10, 10, "primary", "empty", SHIFT), "idle"],
+    [
+      "shift and primary on empty space",
+      START,
+      press(10, 10, "primary", "empty", SHIFT),
+      "pressing",
+    ],
     ["a second button during a pan", panning, press(10, 10, "secondary"), "panning"],
   ])("%s", (_name, from, event, kind) => {
     expect(step(from, event, CONTEXT).state.interaction.kind).toBe(kind);
@@ -193,7 +204,10 @@ describe("no state stays in a drag after the button is up", () => {
         ]);
         input = step(input, event, CONTEXT).state;
         const state = input.interaction;
-        if (event.type === "moved" && (state.kind === "pressing" || state.kind === "panning")) {
+        if (
+          event.type === "moved" &&
+          (state.kind === "pressing" || state.kind === "panning" || state.kind === "marquee")
+        ) {
           expect(event.buttons).toContain(state.button);
         }
       }
@@ -375,7 +389,6 @@ describe("editing", () => {
   });
 
   it("closes one editor before it opens another", () => {
-    const seeds = noteId("n2");
     expect(step(editing, { type: "doubleClicked", note: seeds }, CONTEXT).effects).toEqual([
       { type: "editorClosed", note: plantList },
       { type: "editorOpened", note: seeds },
@@ -389,7 +402,212 @@ describe("editing", () => {
     );
   });
 
-  it("a click on a card while editing leaves the editor open", () => {
-    expect(run([press(10, 10, "primary", "card"), lift(10, 10)], editing)).toBe(editing);
+  it("a click on another card while editing closes the editor and selects that card", () => {
+    const pressed = step(editing, press(10, 10, "primary", "card", NONE, seeds), CONTEXT);
+    expect(pressed.effects).toEqual([{ type: "editorClosed", note: plantList }]);
+    const clicked = step(pressed.state, lift(10, 10), CONTEXT).state;
+    expect(clicked.interaction).toEqual(IDLE);
+    expect(selectedIn(clicked.selection, [plantList, seeds])).toEqual([seeds]);
+  });
+});
+
+describe("selection", () => {
+  const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map(noteId) as [
+    NoteId,
+    NoteId,
+    NoteId,
+    NoteId,
+    NoteId,
+  ];
+  const ALL = [a, b, c, d, e];
+  const card = (note: NoteId, x: number): CardPlacement => ({
+    note,
+    section: null,
+    rect: { x, y: 0, width: 236, height: 100 },
+  });
+  const BOARD: Context = {
+    ...CONTEXT,
+    cards: [card(a, 0), card(b, 250), card(c, 500), card(d, 750), card(e, 1000)],
+  };
+  const selected = (...notes: readonly NoteId[]): Input => ({
+    ...START,
+    selection: selectionOf(notes),
+  });
+  const shown = (selection: Selection, context: Context = BOARD) =>
+    selectedIn(
+      selection,
+      context.cards.map((placement) => placement.note),
+    );
+  const centre = (note: NoteId): Point => {
+    const rect = BOARD.cards.find((placement) => placement.note === note)?.rect;
+    if (rect === undefined) {
+      throw new Error(`no card ${note}`);
+    }
+    return at(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  };
+  const click = (note: NoteId, mods: Mods = NONE): readonly InputEvent[] => {
+    const point = centre(note);
+    return [press(point.x, point.y, "primary", "card", mods, note), lift(point.x, point.y)];
+  };
+  const box = (
+    from: Point,
+    to: readonly Point[],
+    mods: Mods = SHIFT,
+    end: InputEvent | null = lift(0, 0),
+  ): readonly InputEvent[] => [
+    press(from.x, from.y, "primary", "empty", mods),
+    ...to.map((point) => move(point.x, point.y)),
+    ...(end === null ? [] : [end]),
+  ];
+  const walk = (from: Input, events: readonly InputEvent[], context: Context = BOARD): Input =>
+    events.reduce((input, event) => step(input, event, context).state, from);
+  const acrossBCD = [at(500, 55), at(760, 60)];
+
+  it.each<[string, Input, readonly InputEvent[], readonly NoteId[]]>([
+    ["a click selects one card and clears the rest", selected(a, b), click(c), [c]],
+    ["a click on the one selected card keeps it", selected(c), click(c), [c]],
+    ["a ⇧-click adds a card", selected(a), click(b, SHIFT), [a, b]],
+    ["a ⇧-click takes a selected card out", selected(a, b), click(a, SHIFT), [b]],
+    ["a box selects exactly the cards it touches", START, box(at(240, 50), acrossBCD), [b, c, d]],
+    [
+      "a box with ⇧ adds to what was selected",
+      selected(a),
+      box(at(240, 50), acrossBCD),
+      [a, b, c, d],
+    ],
+    [
+      "a box drawn back lets go of the cards it no longer touches",
+      START,
+      box(at(240, 50), [...acrossBCD, at(400, 60)]),
+      [b],
+    ],
+    [
+      "a box keeps the cards it touched while drawn, before letting go",
+      START,
+      box(at(240, 50), acrossBCD, SHIFT, null),
+      [b, c, d],
+    ],
+    [
+      "a box drawn up and to the left selects the same cards",
+      START,
+      box(at(760, 60), [at(500, 55), at(240, 50)]),
+      [b, c, d],
+    ],
+    [
+      "a box at 50% touches the cards under it on screen",
+      { ...START, view: { x: 0, y: 0, zoom: 0.5 } },
+      box(at(120, 10), [at(380, 30)]),
+      [b, c, d],
+    ],
+    ["a box between cards touches none", selected(a), box(at(240, 10), [at(246, 90)]), [a]],
+    ["Escape clears", selected(a, b), [key("Escape")], []],
+    [
+      "Escape while a box is drawn clears",
+      selected(a),
+      box(at(240, 50), acrossBCD, SHIFT, key("Escape")),
+      [],
+    ],
+    [
+      "a cancelled pointer puts back what was selected before the box",
+      selected(a),
+      box(at(240, 50), acrossBCD, SHIFT, { type: "cancelled" }),
+      [a],
+    ],
+    [
+      "a lost window focus puts back what was selected before the box",
+      selected(a),
+      box(at(240, 50), acrossBCD, SHIFT, { type: "blur" }),
+      [a],
+    ],
+    ["a click on empty space clears", selected(a, b), [press(600, 400), lift(600, 400)], []],
+    ["a ⇧-click on empty space keeps", selected(a, b), box(at(600, 400), [], SHIFT), [a, b]],
+    [
+      "a drag on empty space pans and keeps",
+      selected(a, b),
+      [press(600, 400), move(650, 400), lift(650, 400)],
+      [a, b],
+    ],
+    [
+      "a right click on empty space keeps",
+      selected(a, b),
+      [press(600, 400, "secondary"), move(600, 400, [])],
+      [a, b],
+    ],
+    [
+      "a drag that starts on a card selects nothing",
+      selected(a),
+      [press(625, 50, "primary", "card", NONE, c), move(700, 80), lift(700, 80)],
+      [a],
+    ],
+    ["⌘A selects every card", selected(a), [key("KeyA", CMD)], ALL],
+    ["a replaced board clears", selected(a, b), [{ type: "boardReplaced" }], []],
+    ["a note removed from outside leaves", selected(a, b), [{ type: "noteRemoved", note: a }], [b]],
+    [
+      "a double click keeps what was selected",
+      selected(a, b),
+      [{ type: "doubleClicked", note: c }],
+      [a, b],
+    ],
+  ])("%s", (_name, from, events, expected) => {
+    expect(shown(walk(from, events).selection)).toEqual(expected);
+  });
+
+  it("a replaced board clears the selection even when the new board has the same ids", () => {
+    const replaced = walk(selected(a, b), [{ type: "boardReplaced" }]);
+    expect(shown(replaced.selection)).toEqual([]);
+  });
+
+  it("never counts a card the board no longer has", () => {
+    const all = walk(START, [key("KeyA", CMD)]);
+    const without = { ...BOARD, cards: BOARD.cards.filter((placement) => placement.note !== c) };
+    expect(shown(all.selection, without)).toEqual([a, b, d, e]);
+  });
+
+  it("does not select a removed note that comes back under the same id", () => {
+    const removed = walk(selected(a), [{ type: "noteRemoved", note: a }]);
+    expect(shown(removed.selection)).toEqual([]);
+  });
+
+  it("starts a box from what is selected among the cards shown", () => {
+    const stale = selected(noteId("gone"), a);
+    const drawing = walk(stale, box(at(240, 50), acrossBCD, SHIFT, null)).interaction;
+    expect(drawing.kind === "marquee" ? drawing.base : null).toEqual([a]);
+  });
+
+  it("draws the box from the press to the pointer, in canvas coordinates", () => {
+    const drawing = walk(START, box(at(760, 60), [at(240, 50)], SHIFT, null)).interaction;
+    expect(drawing).toMatchObject({
+      kind: "marquee",
+      rect: { x: 240, y: 50, width: 520, height: 10 },
+      hits: [b, c, d],
+    });
+  });
+
+  it("a box starts only after the pointer moved 4 pixels", () => {
+    expect(walk(START, box(at(240, 50), [at(243, 50)], SHIFT, null)).interaction.kind).toBe(
+      "pressing",
+    );
+    expect(walk(START, box(at(240, 50), [at(244, 50)], SHIFT, null)).interaction.kind).toBe(
+      "marquee",
+    );
+  });
+
+  it("⇧2 fits the selected cards with a glide, and does nothing without a selection", () => {
+    const fitted = step(selected(b, c), key("Digit2", SHIFT), BOARD);
+    expect(fitted.state.view).toEqual(
+      fitView({ x: 250, y: 0, width: 486, height: 100 }, BOARD.viewport),
+    );
+    expect(fitted.effects).toEqual([{ type: "glide" }]);
+    const nothing = step(START, key("Digit2", SHIFT), BOARD);
+    expect(nothing.state).toBe(START);
+    expect(nothing.effects).toEqual([]);
+  });
+
+  it("Escape with nothing selected and nothing going on is left to the page", () => {
+    expect(step(START, key("Escape"), BOARD).state).toBe(START);
+  });
+
+  it("the clear button of the bar clears", () => {
+    expect(shown(walk(selected(a, b), [{ type: "deselected" }]).selection)).toEqual([]);
   });
 });

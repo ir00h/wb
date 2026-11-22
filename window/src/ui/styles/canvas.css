@@ -34,6 +34,14 @@
 .canvas.gliding .world {
   transition: transform 0.38s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+.selection-box {
+  position: absolute;
+  z-index: 15;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: 0 0 0 1px #0009;
+  pointer-events: none;
+}
 
 .tinted {
   --kind-colour: var(--hue-ink);
@@ -108,6 +116,7 @@
   border-color: #3a3a3a;
   box-shadow: 0 6px 18px -8px #000c;
 }
+.card.selected,
 .card.editing {
   z-index: 1001;
   border-color: var(--accent);

@@ -149,11 +149,7 @@ export function contains(outer: Rect, inner: Rect): boolean {
   );
 }
 
-export function boundsOf(placed: Layout): Rect | null {
-  const rects = [
-    ...placed.frames.map((frame) => frame.rect),
-    ...placed.cards.map((card) => card.rect),
-  ];
+export function enclosing(rects: readonly Rect[]): Rect | null {
   if (rects.length === 0) {
     return null;
   }
@@ -162,4 +158,15 @@ export function boundsOf(placed: Layout): Rect | null {
   const right = Math.max(...rects.map((rect) => rect.x + rect.width));
   const bottom = Math.max(...rects.map((rect) => rect.y + rect.height));
   return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+}
+
+export function boundsOf(placed: Layout): Rect | null {
+  return enclosing([
+    ...placed.frames.map((frame) => frame.rect),
+    ...placed.cards.map((card) => card.rect),
+  ]);
 }

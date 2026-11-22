@@ -3,6 +3,7 @@ import type { NoteCard } from "../bindings/NoteCard";
 import type { TagHue } from "../bindings/TagHue";
 import type { CardPlacement } from "../domain/layout";
 import { cardLook } from "../domain/look";
+import { isSelected } from "../domain/selection";
 import { measured, useWindow } from "../state/store";
 import { CardEditor } from "./CardEditor";
 import { Markdown } from "./Markdown";
@@ -18,6 +19,7 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
     (state) =>
       state.input.interaction.kind === "editing" && state.input.interaction.note === card.id,
   );
+  const selected = useWindow((state) => isSelected(state.input.selection, card.id));
   const observer = useRef<ResizeObserver | null>(null);
   const measure = useCallback(
     (element: HTMLDivElement | null) => {
@@ -39,7 +41,12 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
     width: placement.rect.width,
     ...(look.kind === "tinted" ? { ["--hue" as string]: look.hue } : {}),
   };
-  const classes = ["card", look.kind === "tinted" ? "tinted" : "", editing ? "editing" : ""]
+  const classes = [
+    "card",
+    look.kind === "tinted" ? "tinted" : "",
+    selected ? "selected" : "",
+    editing ? "editing" : "",
+  ]
     .filter((name) => name !== "")
     .join(" ");
   return (

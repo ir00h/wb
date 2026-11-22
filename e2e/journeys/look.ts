@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launchGarden } from "../board-page.ts";
-import type { Journey } from "../driver.ts";
+import { centreOf, launchGarden } from "../board-page.ts";
+import type { Journey, Point, RunningApp } from "../driver.ts";
 
 const SPEC = new URL("../look-spec.json", import.meta.url);
 
@@ -37,6 +37,45 @@ export type Difference = {
   readonly actual: string | null;
 };
 
+const FROM_THE_CORNER = 40;
+const BOX_SIZE = 60;
+
+async function showSelection(app: RunningApp, first: string, second: string): Promise<Point> {
+  await app.click(await centreOf(app, `[data-card="${first}"] .card-title`));
+  const other = await centreOf(app, `[data-card="${second}"] .card-title`);
+  await app.pointer(other, "down", { modifiers: ["Shift"] });
+  await app.pointer(other, "up", { modifiers: ["Shift"] });
+  await app.waitFor(() => document.querySelector("[data-selection-count]") !== null, {
+    timeout: 3_000,
+  });
+  const corner = await app.evaluate((inset) => {
+    const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
+    if (canvas === undefined) {
+      throw new Error("the page has no canvas");
+    }
+    const point = { x: canvas.right - inset, y: canvas.bottom - inset };
+    return document.elementFromPoint(point.x, point.y)?.closest("[data-card]") === null
+      ? point
+      : null;
+  }, FROM_THE_CORNER);
+  if (corner === null) {
+    throw new Error("a card covers the corner where the selection box is drawn");
+  }
+  const end = { x: corner.x - BOX_SIZE, y: corner.y - BOX_SIZE };
+  await app.pointer(corner, "down", { modifiers: ["Shift"] });
+  await app.pointer({ x: corner.x - BOX_SIZE / 2, y: corner.y - BOX_SIZE / 2 }, "drag", {
+    modifiers: ["Shift"],
+  });
+  await app.pointer(end, "drag", { modifiers: ["Shift"] });
+  await app.waitFor(
+    () =>
+      document.querySelector("[data-selection-box]") !== null &&
+      document.getAnimations().length === 0,
+    { timeout: 3_000 },
+  );
+  return end;
+}
+
 export const look: Journey = {
   name: "the window looks like the product",
   async run(driver, artifacts) {
@@ -45,7 +84,7 @@ export const look: Journey = {
       throw new Error("e2e/look-spec.json is not a look specification");
     }
     const { app, garden } = await launchGarden(driver);
-    const { tomato } = garden.notes;
+    const { tomato, plants, peas } = garden.notes;
     const { beds, raised } = garden.sections;
     const card = `[data-card="${tomato}"]`;
     const selectors: Readonly<Record<string, string>> = {
@@ -68,7 +107,13 @@ export const look: Journey = {
       cardBodyParagraph: `${card} .card-body p`,
       titleBarName: ".title-bar h1",
       titleBarCount: ".title-bar .card-count",
+      cardSelected: `[data-card="${plants}"]`,
+      selectionBar: ".selection-bar",
+      selectionCount: "[data-selection-count]",
+      selectionClear: "[data-clear-selection]",
+      selectionBox: "[data-selection-box]",
     };
+    const boxEnd = await showSelection(app, plants, peas);
     const wanted = Object.entries(spec.elements).map(([element, styles]) => {
       const selector = selectors[element];
       if (selector === undefined) {
@@ -105,6 +150,7 @@ export const look: Journey = {
     }
     await writeFile(join(artifacts, "look-comparison.md"), `${table.join("\n")}\n`);
     await app.snapshot(join(artifacts, "look.png"));
+    await app.pointer(boxEnd, "up", { modifiers: ["Shift"] });
     assert.deepEqual(
       rows,
       [],
