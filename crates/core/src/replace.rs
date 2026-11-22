@@ -275,6 +275,7 @@ pub mod hook {
         BeforeTheCreation,
         BeforeTheRename,
         AfterTheListing,
+        AfterTheScanListing,
         BeforeTheRecord,
         TheLogRead,
     }

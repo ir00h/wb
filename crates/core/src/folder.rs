@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -85,7 +86,10 @@ fn read(folder: &Path, name: String) -> Result<Read, Error> {
 
 pub fn scan(folder: &Path) -> Result<Scan, Error> {
     let mut scan = Scan::default();
-    for name in note_file_names(folder)? {
+    let names = note_file_names(folder)?;
+    #[cfg(test)]
+    crate::replace::hook::run(crate::replace::hook::Moment::AfterTheScanListing, folder);
+    for name in names {
         match read(folder, name.clone())? {
             Read::Note(file) => {
                 let same_id = scan
@@ -106,6 +110,39 @@ pub fn scan(folder: &Path) -> Result<Scan, Error> {
     }
     scan.strays.sort();
     Ok(scan)
+}
+
+pub fn ids_named_in_the_trash(board: &Path) -> Result<BTreeSet<String>, Error> {
+    let mut ids = BTreeSet::new();
+    for name in note_file_names(&board.join(TRASH_FOLDER))? {
+        let Some(stem) = name.strip_suffix(NOTE_EXTENSION) else {
+            continue;
+        };
+        ids.extend(
+            stem.match_indices('-')
+                .map(|(at, _)| stem[at + 1..].to_owned()),
+        );
+    }
+    Ok(ids)
+}
+
+pub fn look_again(folder: &Path, scan: &mut Scan) -> Result<(), Error> {
+    for name in note_file_names(folder)? {
+        let read_before =
+            scan.notes.iter().any(|file| file.name == name) || scan.strays.contains(&name);
+        if read_before {
+            continue;
+        }
+        match read(folder, name.clone())? {
+            Read::Note(file) if !scan.notes.iter().any(|other| other.note.id == file.note.id) => {
+                scan.notes.push(*file);
+            }
+            Read::Note(_) | Read::Stray => scan.strays.push(name),
+            Read::Missing => {}
+        }
+    }
+    scan.strays.sort();
+    Ok(())
 }
 
 fn the_one_file(id: &NoteId, mut holding: Vec<Found>) -> Result<Option<Found>, Error> {

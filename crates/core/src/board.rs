@@ -17,7 +17,7 @@ use crate::failure::{
 };
 use crate::folder::{self, Found, TRASH_FOLDER};
 use crate::history::{Moment, NoteHistory};
-use crate::lock::{BoardLocks, Held, LockKey};
+use crate::lock::{BoardLocks, Held, LockError, LockKey};
 use crate::replace::{
     Created, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
     restore_note, trash_note,
@@ -152,7 +152,27 @@ impl Board {
     }
 
     pub fn notes(&self) -> Result<Vec<NoteFile>, Error> {
-        Ok(folder::scan(&self.folder)?
+        let mut scan = folder::scan(&self.folder)?;
+        let trashed = folder::ids_named_in_the_trash(&self.folder)?;
+        let unseen: Vec<LockKey> = self
+            .locks
+            .notes_ever_locked()
+            .map_err(io_failure(&self.folder))?
+            .into_iter()
+            .filter(|id| !scan.notes.iter().any(|file| &file.note.id == id))
+            .filter(|id| !trashed.contains(id.as_str()))
+            .map(LockKey::Note)
+            .collect();
+        if !unseen.is_empty() {
+            match self.locks.acquire(&unseen, self.lock_deadline) {
+                Ok(_no_writer_renames_them_now) => folder::look_again(&self.folder, &mut scan)?,
+                Err(busy @ LockError::Busy { .. }) => {
+                    return Err(lock_failure(&self.folder, "a note being renamed")(busy));
+                }
+                Err(_no_writer_can_take_them_either) => {}
+            }
+        }
+        Ok(scan
             .notes
             .into_iter()
             .map(|found| self.note_file_of(found))

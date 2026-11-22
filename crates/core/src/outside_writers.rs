@@ -850,6 +850,29 @@ fn an_edit_that_looks_for_the_note_while_another_writer_renames_it_is_applied() 
     );
 }
 
+#[test]
+fn a_listing_while_another_writer_renames_a_note_still_lists_it() {
+    let garden = Garden::new("listed-during-a-rename");
+    let note = garden.add_note("Harvest log", "Monday: peas.");
+    let (other_writer, renamed) = (garden.board.clone(), note.id.clone());
+    at_the_next(Moment::AfterTheScanListing, move |_| {
+        thread::spawn(move || other_writer.apply(set_title(&renamed, "Harvest log 2027")))
+            .join()
+            .expect("title change")
+            .expect("title changed");
+    });
+
+    let listed: Vec<(NoteId, String)> = garden
+        .board
+        .notes()
+        .expect("notes")
+        .into_iter()
+        .map(|file| (file.note.id, file.note.title))
+        .collect();
+
+    assert_eq!(listed, [(note.id, "Harvest log 2027".to_owned())]);
+}
+
 fn renamed_by_another_writer_during_the_next_look(garden: &Garden, note: &NoteId, title: &str) {
     let (other_writer, renamed, title) = (garden.board.clone(), note.clone(), title.to_owned());
     at_the_next(Moment::AfterTheListing, move |_| {

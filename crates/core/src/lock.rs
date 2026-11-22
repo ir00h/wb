@@ -108,6 +108,25 @@ impl BoardLocks {
             .exists()
     }
 
+    pub(crate) fn notes_ever_locked(&self) -> io::Result<Vec<NoteId>> {
+        let entries = match fs::read_dir(self.board.join(LOCKS_FOLDER)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut ids = Vec::new();
+        for entry in entries {
+            let name = entry?.file_name();
+            let id = name
+                .to_str()
+                .and_then(|name| name.strip_suffix(&format!(".{SIDECAR_EXTENSION}")))
+                .filter(|stem| *stem != CONFIG_STEM)
+                .and_then(|stem| NoteId::parse(stem).ok());
+            ids.extend(id);
+        }
+        Ok(ids)
+    }
+
     fn volume(&self, folder: &Path, key: &LockKey) -> io::Result<Volume> {
         if let Some(volume) = self.volume.get() {
             return Ok(*volume);
