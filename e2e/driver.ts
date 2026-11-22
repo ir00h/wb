@@ -6,7 +6,39 @@ export type LaunchOptions = {
   readonly env?: Readonly<Record<string, string>>;
 };
 
-export type Key = "Escape" | "Enter" | "Tab" | "Backspace";
+export type Key =
+  | "Escape"
+  | "Enter"
+  | "Tab"
+  | "Backspace"
+  | "Space"
+  | "ArrowUp"
+  | "ArrowDown"
+  | "Equal"
+  | "Minus"
+  | "Digit0"
+  | "Digit1"
+  | "Digit2";
+
+export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
+
+export type KeyOptions = {
+  readonly modifiers?: readonly Modifier[];
+  readonly phase?: "press" | "down" | "up";
+};
+
+export type PointerPhase = "down" | "drag" | "up";
+
+export type PointerOptions = {
+  readonly button?: "left" | "right";
+  readonly modifiers?: readonly Modifier[];
+};
+
+export type Scroll = {
+  readonly dx?: number;
+  readonly dy?: number;
+  readonly modifiers?: readonly Modifier[];
+};
 
 export type WayOut = "quit" | "close" | "terminate";
 
@@ -55,8 +87,10 @@ export interface RunningApp {
     ...args: Args
   ): Promise<Result>;
   typeText(text: string): Promise<void>;
-  press(key: Key): Promise<void>;
+  press(key: Key, options?: KeyOptions): Promise<void>;
   click(at: Point, count?: number): Promise<void>;
+  pointer(at: Point, phase: PointerPhase, options?: PointerOptions): Promise<void>;
+  wheel(at: Point, scroll: Scroll): Promise<void>;
   operations(): Promise<readonly OperationCount[]>;
   snapshot(path: string): Promise<void>;
   window(): Promise<WindowFacts>;

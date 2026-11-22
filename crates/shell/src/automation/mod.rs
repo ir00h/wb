@@ -29,7 +29,7 @@ const LISTENING_ANNOUNCEMENT: &str = "AUTOMATION_LISTENING";
 const TEST_RUN_TITLE: &str = "Whiteboard test run, do not use";
 const SETTLE_COMMAND: &str = "settle_evaluation";
 const EVALUATION_TIMEOUT: Duration = Duration::from_secs(10);
-const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, GET /snapshot, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
+const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, POST /pointer, POST /wheel, GET /snapshot, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
 #[cfg(unix)]
 const RUNNER_POLL: Duration = Duration::from_millis(200);
 
@@ -376,6 +376,11 @@ impl Channel {
         let background = self.background;
         let token = self.token.clone();
         #[cfg(target_os = "macos")]
+        if let Err(reason) = macos::report_only_pressed_buttons_of_the_channel() {
+            eprintln!("Whiteboard could not start its automation channel: {reason}.");
+            std::process::exit(1);
+        }
+        #[cfg(target_os = "macos")]
         if background {
             let listening_window = window.clone();
             let keep_rendering = move |webview| match macos::keep_rendering_when_hidden(&webview) {
@@ -487,6 +492,8 @@ enum Route {
     Type,
     Key,
     Click,
+    Pointer,
+    Wheel,
     Snapshot,
     Window,
     Applied,
@@ -502,6 +509,8 @@ impl Route {
             (Method::Post, "/type") => Some(Route::Type),
             (Method::Post, "/key") => Some(Route::Key),
             (Method::Post, "/click") => Some(Route::Click),
+            (Method::Post, "/pointer") => Some(Route::Pointer),
+            (Method::Post, "/wheel") => Some(Route::Wheel),
             (Method::Get, "/snapshot") => Some(Route::Snapshot),
             (Method::Get, "/window") => Some(Route::Window),
             (Method::Get, "/applied") => Some(Route::Applied),
@@ -536,6 +545,14 @@ fn serve(server: &Server, window: &WebviewWindow, background: bool, token: &Toke
                 },
                 Some(Route::Click) => match read_body(&mut request) {
                     Ok(body) => click(window, &body),
+                    Err(reply) => reply,
+                },
+                Some(Route::Pointer) => match read_body(&mut request) {
+                    Ok(body) => pointer(window, &body),
+                    Err(reply) => reply,
+                },
+                Some(Route::Wheel) => match read_body(&mut request) {
+                    Ok(body) => wheel(window, &body),
                     Err(reply) => reply,
                 },
                 Some(Route::Snapshot) => snapshot(window),
@@ -664,36 +681,134 @@ struct ClickRequest {
 }
 
 #[cfg(target_os = "macos")]
-const KEYS: [(&str, macos::Key); 4] = [
-    (
-        "Escape",
-        macos::Key {
-            code: 53,
-            characters: "\u{1b}",
-        },
-    ),
-    (
-        "Enter",
-        macos::Key {
-            code: 36,
-            characters: "\r",
-        },
-    ),
-    (
-        "Tab",
-        macos::Key {
-            code: 48,
-            characters: "\t",
-        },
-    ),
-    (
-        "Backspace",
-        macos::Key {
-            code: 51,
-            characters: "\u{7f}",
-        },
-    ),
+const KEYS: [(&str, macos::Key); 12] = [
+    ("Escape", key(53, "\u{1b}")),
+    ("Enter", key(36, "\r")),
+    ("Tab", key(48, "\t")),
+    ("Backspace", key(51, "\u{7f}")),
+    ("Space", key(49, " ")),
+    ("ArrowUp", key(126, "\u{f700}")),
+    ("ArrowDown", key(125, "\u{f701}")),
+    ("Equal", key(24, "=")),
+    ("Minus", key(27, "-")),
+    ("Digit0", key(29, "0")),
+    ("Digit1", key(18, "1")),
+    ("Digit2", key(19, "2")),
 ];
+
+#[cfg(target_os = "macos")]
+const fn key(code: u16, characters: &'static str) -> macos::Key {
+    macos::Key { code, characters }
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+enum Modifier {
+    Meta,
+    Control,
+    Alt,
+    Shift,
+}
+
+#[cfg(target_os = "macos")]
+impl Modifier {
+    const fn flag(self) -> usize {
+        match self {
+            Modifier::Shift => 1 << 17,
+            Modifier::Control => 1 << 18,
+            Modifier::Alt => 1 << 19,
+            Modifier::Meta => 1 << 20,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn flags(modifiers: &[Modifier]) -> usize {
+    modifiers
+        .iter()
+        .fold(0, |flags, modifier| flags | modifier.flag())
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum KeyPhase {
+    #[default]
+    Press,
+    Down,
+    Up,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+struct KeyRequest {
+    key: String,
+    #[serde(default)]
+    modifiers: Vec<Modifier>,
+    #[serde(default)]
+    phase: KeyPhase,
+}
+
+#[cfg(target_os = "macos")]
+fn key_request(body: &str) -> Result<KeyRequest, String> {
+    let body = body.trim();
+    if body.starts_with('{') {
+        serde_json::from_str(body).map_err(|error| {
+            format!(
+                "a key is a name or {{\"key\": <name>, \"modifiers\": [\"Meta\" | \"Control\" | \"Alt\" | \"Shift\"], \"phase\": \"press\" | \"down\" | \"up\"}}: {error}"
+            )
+        })
+    } else {
+        Ok(KeyRequest {
+            key: body.to_owned(),
+            modifiers: Vec::new(),
+            phase: KeyPhase::Press,
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PointerPhase {
+    Down,
+    Drag,
+    Up,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PointerButton {
+    #[default]
+    Left,
+    Right,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, PartialEq, Deserialize)]
+struct PointerRequest {
+    x: f64,
+    y: f64,
+    phase: PointerPhase,
+    #[serde(default)]
+    button: PointerButton,
+    #[serde(default)]
+    modifiers: Vec<Modifier>,
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Debug, PartialEq, Deserialize)]
+struct WheelRequest {
+    x: f64,
+    y: f64,
+    #[serde(default)]
+    dx: i32,
+    #[serde(default)]
+    dy: i32,
+    #[serde(default)]
+    modifiers: Vec<Modifier>,
+}
 
 #[cfg(target_os = "macos")]
 fn done(outcome: Result<Result<(), String>, String>) -> Reply {
@@ -711,16 +826,78 @@ fn type_text(window: &WebviewWindow, text: String) -> Reply {
 }
 
 #[cfg(target_os = "macos")]
-fn press(window: &WebviewWindow, name: &str) -> Reply {
-    let Some(index) = KEYS.iter().position(|(known, _)| *known == name.trim()) else {
+fn press(window: &WebviewWindow, body: &str) -> Reply {
+    let request = match key_request(body) {
+        Ok(request) => request,
+        Err(error) => return Reply::Failed(error),
+    };
+    let Some(index) = KEYS.iter().position(|(known, _)| *known == request.key) else {
         let names: Vec<&str> = KEYS.iter().map(|(known, _)| *known).collect();
         return Reply::Failed(format!(
-            "`{name}` is not a key the channel presses; the keys are {}",
+            "`{}` is not a key the channel presses; the keys are {}",
+            request.key,
             names.join(", ")
         ));
     };
+    let modifiers = flags(&request.modifiers);
+    let phase = match request.phase {
+        KeyPhase::Press => macos::KeyPhase::Press,
+        KeyPhase::Down => macos::KeyPhase::Down,
+        KeyPhase::Up => macos::KeyPhase::Up,
+    };
     done(on_main_thread(window, move |webview, reply| {
-        let _ = reply.send(macos::press(webview, &KEYS[index].1));
+        let _ = reply.send(macos::press(webview, &KEYS[index].1, modifiers, phase));
+    }))
+}
+
+#[cfg(target_os = "macos")]
+fn pointer(window: &WebviewWindow, body: &str) -> Reply {
+    let request: PointerRequest = match serde_json::from_str(body) {
+        Ok(request) => request,
+        Err(error) => {
+            return Reply::Failed(format!(
+                "a pointer event is {{\"x\": <number>, \"y\": <number>, \"phase\": \"down\" | \"drag\" | \"up\", \"button\": \"left\" | \"right\", \"modifiers\": [..]}}: {error}"
+            ));
+        }
+    };
+    let at = macos::Pointer {
+        x: request.x,
+        y: request.y,
+        button: match request.button {
+            PointerButton::Left => macos::MouseButton::Left,
+            PointerButton::Right => macos::MouseButton::Right,
+        },
+        phase: match request.phase {
+            PointerPhase::Down => macos::PointerPhase::Down,
+            PointerPhase::Drag => macos::PointerPhase::Drag,
+            PointerPhase::Up => macos::PointerPhase::Up,
+        },
+        modifiers: flags(&request.modifiers),
+    };
+    done(on_main_thread(window, move |webview, reply| {
+        let _ = reply.send(macos::pointer(webview, &at));
+    }))
+}
+
+#[cfg(target_os = "macos")]
+fn wheel(window: &WebviewWindow, body: &str) -> Reply {
+    let request: WheelRequest = match serde_json::from_str(body) {
+        Ok(request) => request,
+        Err(error) => {
+            return Reply::Failed(format!(
+                "a wheel event is {{\"x\": <number>, \"y\": <number>, \"dx\": <whole number>, \"dy\": <whole number>, \"modifiers\": [..]}}: {error}"
+            ));
+        }
+    };
+    let at = macos::Wheel {
+        x: request.x,
+        y: request.y,
+        dx: request.dx,
+        dy: request.dy,
+        modifiers: flags(&request.modifiers),
+    };
+    done(on_main_thread(window, move |webview, reply| {
+        let _ = reply.send(macos::wheel(webview, &at));
     }))
 }
 
@@ -761,8 +938,18 @@ fn type_text(_window: &WebviewWindow, _text: String) -> Reply {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn press(_window: &WebviewWindow, _name: &str) -> Reply {
+fn press(_window: &WebviewWindow, _body: &str) -> Reply {
     Reply::Failed("pressing keys through the channel exists only on macOS".to_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pointer(_window: &WebviewWindow, _body: &str) -> Reply {
+    Reply::Failed("pointer events through the channel exist only on macOS".to_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn wheel(_window: &WebviewWindow, _body: &str) -> Reply {
+    Reply::Failed("wheel events through the channel exist only on macOS".to_owned())
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -817,6 +1004,47 @@ fn window_facts(window: &WebviewWindow, background: bool) -> Reply {
     match facts() {
         Ok(json) => Reply::Json(json),
         Err(error) => Reply::Failed(error),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod input_tests {
+    use super::{KeyPhase, KeyRequest, Modifier, flags, key_request};
+
+    #[test]
+    fn a_key_is_a_name_or_a_request_with_modifiers_and_a_phase() {
+        assert_eq!(
+            key_request(" Escape\n"),
+            Ok(KeyRequest {
+                key: "Escape".to_owned(),
+                modifiers: Vec::new(),
+                phase: KeyPhase::Press,
+            })
+        );
+        assert_eq!(
+            key_request(r#"{"key": "Space", "phase": "down"}"#),
+            Ok(KeyRequest {
+                key: "Space".to_owned(),
+                modifiers: Vec::new(),
+                phase: KeyPhase::Down,
+            })
+        );
+        assert_eq!(
+            key_request(r#"{"key": "Digit0", "modifiers": ["Meta", "Shift"]}"#),
+            Ok(KeyRequest {
+                key: "Digit0".to_owned(),
+                modifiers: vec![Modifier::Meta, Modifier::Shift],
+                phase: KeyPhase::Press,
+            })
+        );
+        assert!(key_request(r#"{"key": "Space", "phase": "held"}"#).is_err());
+    }
+
+    #[test]
+    fn modifiers_are_the_system_flags() {
+        assert_eq!(flags(&[]), 0);
+        assert_eq!(flags(&[Modifier::Meta]), 0x10_0000);
+        assert_eq!(flags(&[Modifier::Control, Modifier::Shift]), 0x6_0000);
     }
 }
 

@@ -6,6 +6,7 @@ import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { look } from "./journeys/look.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
+import { panZoom } from "./journeys/pan-zoom.ts";
 import { quitDuringAConflict, quitKeepsTypedText } from "./journeys/quit.ts";
 import { removedNote } from "./journeys/removed-note.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
@@ -22,5 +23,6 @@ export const JOURNEYS: readonly Journey[] = [
   conflictKeepMine,
   quitKeepsTypedText,
   quitDuringAConflict,
+  panZoom,
   look,
 ];

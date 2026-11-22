@@ -7,11 +7,15 @@ import type {
   Driver,
   Files,
   Key,
+  KeyOptions,
   LaunchOptions,
   OperationCount,
   PageFunction,
   Point,
+  PointerOptions,
+  PointerPhase,
   RunningApp,
+  Scroll,
   WaitOptions,
   WayOut,
   WindowFacts,
@@ -285,8 +289,20 @@ class ChannelApp implements RunningApp {
     await this.#request("POST", "/type", text);
   }
 
-  async press(key: Key): Promise<void> {
-    await this.#request("POST", "/key", key);
+  async press(key: Key, options: KeyOptions = {}): Promise<void> {
+    await this.#request("POST", "/key", JSON.stringify({ key, ...options }));
+  }
+
+  async pointer(at: Point, phase: PointerPhase, options: PointerOptions = {}): Promise<void> {
+    await this.#request(
+      "POST",
+      "/pointer",
+      JSON.stringify({ x: at.x, y: at.y, phase, ...options }),
+    );
+  }
+
+  async wheel(at: Point, scroll: Scroll): Promise<void> {
+    await this.#request("POST", "/wheel", JSON.stringify({ x: at.x, y: at.y, ...scroll }));
   }
 
   async click(at: Point, count = 1): Promise<void> {

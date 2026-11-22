@@ -1,10 +1,11 @@
 #![allow(unsafe_code)]
 
 use std::ptr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 
 use block2::RcBlock;
-use objc2::runtime::{AnyObject, Bool};
+use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSData, NSPoint, NSRange, NSRect, NSString};
 use tauri::webview::PlatformWebview;
@@ -115,12 +116,53 @@ pub fn terminate() {
 
 const KEY_DOWN: usize = 10;
 const KEY_UP: usize = 11;
-const LEFT_MOUSE_DOWN: usize = 1;
-const LEFT_MOUSE_UP: usize = 2;
+const SCROLL_UNIT_PIXEL: u32 = 0;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CgPoint {
+    x: f64,
+    y: f64,
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGEventCreateScrollWheelEvent2(
+        source: *const std::ffi::c_void,
+        units: u32,
+        wheel_count: u32,
+        wheel1: i32,
+        wheel2: i32,
+        wheel3: i32,
+    ) -> *mut std::ffi::c_void;
+    fn CGEventSetLocation(event: *mut std::ffi::c_void, location: CgPoint);
+    fn CGEventSetFlags(event: *mut std::ffi::c_void, flags: u64);
+    fn CFRelease(object: *const std::ffi::c_void);
+}
 
 pub struct Key {
     pub code: u16,
     pub characters: &'static str,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum KeyPhase {
+    Press,
+    Down,
+    Up,
+}
+
+#[derive(Clone, Copy)]
+pub enum MouseButton {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy)]
+pub enum PointerPhase {
+    Down,
+    Drag,
+    Up,
 }
 
 pub struct Click {
@@ -129,9 +171,34 @@ pub struct Click {
     pub count: isize,
 }
 
+pub struct Pointer {
+    pub x: f64,
+    pub y: f64,
+    pub button: MouseButton,
+    pub phase: PointerPhase,
+    pub modifiers: usize,
+}
+
+pub struct Wheel {
+    pub x: f64,
+    pub y: f64,
+    pub dx: i32,
+    pub dy: i32,
+    pub modifiers: usize,
+}
+
 fn window_of(platform: &PlatformWebview) -> Result<&AnyObject, String> {
     unsafe { platform.ns_window().cast::<AnyObject>().as_ref() }
         .ok_or_else(|| "the web view has no native window".to_owned())
+}
+
+fn content_height(window: &AnyObject) -> Result<f64, String> {
+    unsafe {
+        let content: *mut AnyObject = msg_send![window, contentView];
+        let content = content.as_ref().ok_or("the window has no content view")?;
+        let frame: NSRect = msg_send![content, frame];
+        Ok(frame.size.height)
+    }
 }
 
 pub fn type_text(platform: &PlatformWebview, text: &str) -> Result<(), String> {
@@ -144,17 +211,27 @@ pub fn type_text(platform: &PlatformWebview, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn press(platform: &PlatformWebview, key: &Key) -> Result<(), String> {
+pub fn press(
+    platform: &PlatformWebview,
+    key: &Key,
+    modifiers: usize,
+    phase: KeyPhase,
+) -> Result<(), String> {
     let view = view_of(platform)?;
     let number = window_number(platform)?;
     let characters = NSString::from_str(key.characters);
-    for kind in [KEY_DOWN, KEY_UP] {
+    let kinds: &[usize] = match phase {
+        KeyPhase::Press => &[KEY_DOWN, KEY_UP],
+        KeyPhase::Down => &[KEY_DOWN],
+        KeyPhase::Up => &[KEY_UP],
+    };
+    for &kind in kinds {
         unsafe {
             let event: *mut AnyObject = msg_send![
                 class!(NSEvent),
                 keyEventWithType: kind,
                 location: NSPoint::new(0.0, 0.0),
-                modifierFlags: 0usize,
+                modifierFlags: modifiers,
                 timestamp: 0.0f64,
                 windowNumber: number,
                 context: ptr::null::<AnyObject>(),
@@ -174,40 +251,152 @@ pub fn press(platform: &PlatformWebview, key: &Key) -> Result<(), String> {
     Ok(())
 }
 
-pub fn click(platform: &PlatformWebview, at: &Click) -> Result<(), String> {
-    let view = view_of(platform)?;
-    let window = window_of(platform)?;
-    let number = window_number(platform)?;
-    let height = unsafe {
-        let content: *mut AnyObject = msg_send![window, contentView];
-        let content = content.as_ref().ok_or("the window has no content view")?;
-        let frame: NSRect = msg_send![content, frame];
-        frame.size.height
-    };
-    let location = NSPoint::new(at.x, height - at.y);
-    for count in 1..=at.count {
-        for kind in [LEFT_MOUSE_DOWN, LEFT_MOUSE_UP] {
-            unsafe {
-                let event: *mut AnyObject = msg_send![
-                    class!(NSEvent),
-                    mouseEventWithType: kind,
-                    location: location,
-                    modifierFlags: 0usize,
-                    timestamp: 0.0f64,
-                    windowNumber: number,
-                    context: ptr::null::<AnyObject>(),
-                    eventNumber: 0isize,
-                    clickCount: count,
-                    pressure: 1.0f32
-                ];
-                let event = event.as_ref().ok_or("the system made no mouse event")?;
-                if kind == LEFT_MOUSE_DOWN {
-                    let () = msg_send![view, mouseDown: event];
-                } else {
-                    let () = msg_send![view, mouseUp: event];
-                }
-            }
+static PRESSED_BUTTONS: AtomicUsize = AtomicUsize::new(0);
+
+extern "C-unwind" fn pressed_mouse_buttons(_class: &AnyClass, _selector: Sel) -> usize {
+    PRESSED_BUTTONS.load(Ordering::SeqCst)
+}
+
+pub fn report_only_pressed_buttons_of_the_channel() -> Result<(), String> {
+    let method = class!(NSEvent)
+        .class_method(sel!(pressedMouseButtons))
+        .ok_or("NSEvent has no pressedMouseButtons method")?;
+    let replacement: extern "C-unwind" fn(&AnyClass, Sel) -> usize = pressed_mouse_buttons;
+    unsafe {
+        let replacement =
+            std::mem::transmute::<extern "C-unwind" fn(&AnyClass, Sel) -> usize, Imp>(replacement);
+        method.set_implementation(replacement);
+    }
+    Ok(())
+}
+
+const fn button_bit(button: MouseButton) -> usize {
+    match button {
+        MouseButton::Left => 1,
+        MouseButton::Right => 2,
+    }
+}
+
+fn hold(button: MouseButton, phase: PointerPhase) {
+    match phase {
+        PointerPhase::Down => {
+            PRESSED_BUTTONS.fetch_or(button_bit(button), Ordering::SeqCst);
         }
+        PointerPhase::Up => {
+            PRESSED_BUTTONS.fetch_and(!button_bit(button), Ordering::SeqCst);
+        }
+        PointerPhase::Drag => {}
+    }
+}
+
+struct MouseKind {
+    code: usize,
+    send: Sel,
+}
+
+fn mouse_kind(button: MouseButton, phase: PointerPhase) -> MouseKind {
+    let (code, send) = match (button, phase) {
+        (MouseButton::Left, PointerPhase::Down) => (1, sel!(mouseDown:)),
+        (MouseButton::Left, PointerPhase::Up) => (2, sel!(mouseUp:)),
+        (MouseButton::Left, PointerPhase::Drag) => (6, sel!(mouseDragged:)),
+        (MouseButton::Right, PointerPhase::Down) => (3, sel!(rightMouseDown:)),
+        (MouseButton::Right, PointerPhase::Up) => (4, sel!(rightMouseUp:)),
+        (MouseButton::Right, PointerPhase::Drag) => (7, sel!(rightMouseDragged:)),
+    };
+    MouseKind { code, send }
+}
+
+fn send_mouse(
+    platform: &PlatformWebview,
+    at: NSPoint,
+    kind: &MouseKind,
+    modifiers: usize,
+    count: isize,
+) -> Result<(), String> {
+    let view = view_of(platform)?;
+    let number = window_number(platform)?;
+    unsafe {
+        let event: *mut AnyObject = msg_send![
+            class!(NSEvent),
+            mouseEventWithType: kind.code,
+            location: at,
+            modifierFlags: modifiers,
+            timestamp: 0.0f64,
+            windowNumber: number,
+            context: ptr::null::<AnyObject>(),
+            eventNumber: 0isize,
+            clickCount: count,
+            pressure: 1.0f32
+        ];
+        let event = event.as_ref().ok_or("the system made no mouse event")?;
+        let _: *mut AnyObject = msg_send![view, performSelector: kind.send, withObject: event];
+    }
+    Ok(())
+}
+
+fn in_window(platform: &PlatformWebview, x: f64, y: f64) -> Result<NSPoint, String> {
+    let height = content_height(window_of(platform)?)?;
+    Ok(NSPoint::new(x, height - y))
+}
+
+pub fn click(platform: &PlatformWebview, at: &Click) -> Result<(), String> {
+    let location = in_window(platform, at.x, at.y)?;
+    for count in 1..=at.count {
+        for phase in [PointerPhase::Down, PointerPhase::Up] {
+            hold(MouseButton::Left, phase);
+            send_mouse(
+                platform,
+                location,
+                &mouse_kind(MouseButton::Left, phase),
+                0,
+                count,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub fn pointer(platform: &PlatformWebview, at: &Pointer) -> Result<(), String> {
+    let location = in_window(platform, at.x, at.y)?;
+    hold(at.button, at.phase);
+    send_mouse(
+        platform,
+        location,
+        &mouse_kind(at.button, at.phase),
+        at.modifiers,
+        1,
+    )
+}
+
+fn as_screen_point(location: NSPoint) -> Result<CgPoint, String> {
+    unsafe {
+        let screens: *mut AnyObject = msg_send![class!(NSScreen), screens];
+        let screens = screens.as_ref().ok_or("the system lists no screens")?;
+        let primary: *mut AnyObject = msg_send![screens, firstObject];
+        let primary = primary.as_ref().ok_or("the system has no primary screen")?;
+        let frame: NSRect = msg_send![primary, frame];
+        Ok(CgPoint {
+            x: location.x,
+            y: frame.size.height - location.y,
+        })
+    }
+}
+
+pub fn wheel(platform: &PlatformWebview, at: &Wheel) -> Result<(), String> {
+    let view = view_of(platform)?;
+    let global = as_screen_point(in_window(platform, at.x, at.y)?)?;
+    unsafe {
+        let made =
+            CGEventCreateScrollWheelEvent2(ptr::null(), SCROLL_UNIT_PIXEL, 2, -at.dy, -at.dx, 0);
+        if made.is_null() {
+            return Err("the system made no scroll event".to_owned());
+        }
+        CGEventSetLocation(made, global);
+        CGEventSetFlags(made, u64::try_from(at.modifiers).unwrap_or_default());
+        let event: *mut AnyObject = msg_send![class!(NSEvent), eventWithCGEvent: made];
+        CFRelease(made);
+        let event = event.as_ref().ok_or("the system made no wheel event")?;
+        let () = msg_send![view, scrollWheel: event];
     }
     Ok(())
 }
