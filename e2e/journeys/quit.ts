@@ -12,6 +12,7 @@ const STAYS_OPEN_MS = 1_500;
 const THEIRS = "Only potatoes this year.";
 const CONFLICT_TRIES = 5;
 const OUTSIDE_EDIT_SHOWN_MS = 10_000;
+const CONFLICT_SETTLED_MS = 5_000;
 const HOMELESS = " Typed while the board was gone.";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -157,6 +158,11 @@ export const quitDuringAConflict: Journey = {
     );
     assert.equal(await editorText(app, note), mine, "the typed text left the editor");
     await app.click(await centreOf(app, "[data-keep-mine]"));
+    await app.waitFor(
+      (id) => document.querySelector(`[data-conflict="${id}"]`) === null,
+      { timeout: CONFLICT_SETTLED_MS },
+      note,
+    );
     await app.askToQuit("close");
     assert.ok(await app.exited(EXIT_WAIT_MS), "the app did not exit once the conflict was settled");
     assert.ok(
