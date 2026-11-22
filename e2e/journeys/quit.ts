@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { centreOf, editorText, launchGarden, openEditor } from "../board-page.ts";
-import type { Journey, WayOut } from "../driver.ts";
+import type { Journey, RunningApp, WayOut } from "../driver.ts";
 import { BOARD, wb } from "../garden.ts";
 
 const WAYS_OUT: readonly WayOut[] = ["quit", "close", "terminate"];
@@ -10,6 +10,8 @@ const DELAYS_MS: readonly number[] = [0, 300];
 const EXIT_WAIT_MS = 5_000;
 const STAYS_OPEN_MS = 1_500;
 const THEIRS = "Only potatoes this year.";
+const CONFLICT_TRIES = 5;
+const OUTSIDE_EDIT_SHOWN_MS = 10_000;
 const HOMELESS = " Typed while the board was gone.";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,6 +23,57 @@ async function noteText(workspace: string, note: string): Promise<string> {
     throw new Error(`no file holds the note ${note}`);
   }
   return readFile(join(board, name), "utf8");
+}
+
+type AfterOutsideEdit = "conflict" | "followed";
+
+function shownAfterOutsideEdit(
+  app: RunningApp,
+  note: string,
+  theirs: string,
+): Promise<AfterOutsideEdit | null> {
+  return app
+    .waitFor(
+      ([id, outside]): AfterOutsideEdit | null => {
+        if (document.querySelector(`[data-conflict="${id}"]`) !== null) {
+          return "conflict";
+        }
+        const editor = document.querySelector(`[data-editor="${id}"]`);
+        return editor instanceof HTMLTextAreaElement && editor.value === outside
+          ? "followed"
+          : null;
+      },
+      { timeout: OUTSIDE_EDIT_SHOWN_MS },
+      [note, theirs] as const,
+    )
+    .catch((cause: unknown) => {
+      throw new Error(
+        `the page showed neither a conflict nor the outside text within ${OUTSIDE_EDIT_SHOWN_MS} ms of \`wb note edit\``,
+        { cause },
+      );
+    });
+}
+
+async function holdTypedTextInAConflict(
+  app: RunningApp,
+  workspace: string,
+  note: string,
+): Promise<string> {
+  for (let attempt = 1; attempt <= CONFLICT_TRIES; attempt += 1) {
+    await app.typeText(" Kept through a conflict.");
+    const mine = await editorText(app, note);
+    if (mine === null) {
+      throw new Error("the editor closed while text was typed into it");
+    }
+    const theirs = `${THEIRS} Try ${attempt}.`;
+    await wb(workspace, "note", "edit", note, "--body", theirs);
+    if ((await shownAfterOutsideEdit(app, note, theirs)) === "conflict") {
+      return mine;
+    }
+  }
+  throw new Error(
+    `no conflict appeared in ${CONFLICT_TRIES} tries: each time the typed text was saved before \`wb note edit\` wrote the note`,
+  );
 }
 
 export const quitKeepsTypedText: Journey = {
@@ -46,39 +99,6 @@ export const quitKeepsTypedText: Journey = {
         );
       }
     }
-
-    const { app, garden } = await launchGarden(driver);
-    const note = garden.notes.plants;
-    await openEditor(app, note);
-    await app.typeText(" Kept through a conflict.");
-    await wb(garden.workspace, "note", "edit", note, "--body", THEIRS);
-    await app.askToQuit("terminate");
-    assert.equal(
-      await app.exited(STAYS_OPEN_MS),
-      false,
-      "the app quit while a conflict held typed text",
-    );
-    await app.waitFor(
-      (id) =>
-        document.querySelector(`[data-conflict="${id}"]`) !== null &&
-        (document.querySelector(".toast")?.textContent?.includes("did not quit") ?? false),
-      { timeout: 3_000 },
-      note,
-    );
-    assert.equal(
-      await editorText(app, note),
-      "Tomatoes, basil and beans. Kept through a conflict.",
-      "the typed text left the editor",
-    );
-    await app.click(await centreOf(app, "[data-keep-mine]"));
-    await app.askToQuit("close");
-    assert.ok(await app.exited(EXIT_WAIT_MS), "the app did not exit once the conflict was settled");
-    assert.ok(
-      (await noteText(garden.workspace, note)).includes(
-        "Tomatoes, basil and beans. Kept through a conflict.",
-      ),
-      "keep mine before quitting did not write the typed text",
-    );
 
     const gone = await launchGarden(driver);
     const homeless = gone.garden.notes.plants;
@@ -111,6 +131,37 @@ export const quitKeepsTypedText: Journey = {
     assert.ok(
       !(await noteText(gone.garden.workspace, homeless)).includes(HOMELESS),
       "Quit without saving wrote the typed text",
+    );
+  },
+};
+
+export const quitDuringAConflict: Journey = {
+  name: "a quit during a conflict keeps the typed text",
+  async run(driver) {
+    const { app, garden } = await launchGarden(driver);
+    const note = garden.notes.plants;
+    await openEditor(app, note);
+    const mine = await holdTypedTextInAConflict(app, garden.workspace, note);
+    await app.askToQuit("terminate");
+    assert.equal(
+      await app.exited(STAYS_OPEN_MS),
+      false,
+      "the app quit while a conflict held typed text",
+    );
+    await app.waitFor(
+      (id) =>
+        document.querySelector(`[data-conflict="${id}"]`) !== null &&
+        (document.querySelector(".toast")?.textContent?.includes("did not quit") ?? false),
+      { timeout: 3_000 },
+      note,
+    );
+    assert.equal(await editorText(app, note), mine, "the typed text left the editor");
+    await app.click(await centreOf(app, "[data-keep-mine]"));
+    await app.askToQuit("close");
+    assert.ok(await app.exited(EXIT_WAIT_MS), "the app did not exit once the conflict was settled");
+    assert.ok(
+      (await noteText(garden.workspace, note)).includes(mine),
+      "keep mine before quitting did not write the typed text",
     );
   },
 };
