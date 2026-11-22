@@ -16,6 +16,7 @@ const USAGE =
 
 type Session = {
   readonly address: string;
+  readonly token: string;
   readonly appPid: number | null;
   readonly runnerPid: number;
   readonly runFolder: string;
@@ -89,6 +90,7 @@ try {
   });
   const session: Session = {
     address: app.address,
+    token: app.token,
     appPid: app.pid,
     runnerPid: process.pid,
     runFolder,

@@ -1,6 +1,7 @@
 import type { Journey } from "./driver.ts";
 import { boardFolder } from "./journeys/board-folder.ts";
 import { cardsInSections } from "./journeys/cards-in-sections.ts";
+import { channelToken } from "./journeys/channel-token.ts";
 import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { look } from "./journeys/look.ts";
@@ -11,6 +12,7 @@ import { windowOpens } from "./journeys/window-opens.ts";
 
 export const JOURNEYS: readonly Journey[] = [
   windowOpens,
+  channelToken,
   cardsInSections,
   editOneOperation,
   outsideChanges,

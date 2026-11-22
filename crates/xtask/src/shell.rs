@@ -11,11 +11,12 @@ const AUTOMATION_FEATURES: &str = "automation,tauri/custom-protocol";
 const JOURNEY_RUNNER: &str = "e2e/run.ts";
 const AUTOMATION_EXECUTABLE: &str = "whiteboard-automation";
 
-const CHANNEL_MARKERS: [&str; 11] = [
+const CHANNEL_MARKERS: [&str; 12] = [
     "AUTOMATION_LISTENING",
     "WB_AUTOMATION_PORT",
     "WB_AUTOMATION_BACKGROUND",
     "WB_AUTOMATION_RUNNER",
+    "WB_AUTOMATION_TOKEN",
     "settle_evaluation",
     "_setWindowOcclusionDetectionEnabled",
     "OperationCount",

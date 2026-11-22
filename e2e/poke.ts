@@ -1,9 +1,10 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { authorization, TOKEN_VARIABLE } from "./channel.ts";
 import type { Key } from "./driver.ts";
 
-const USAGE = `usage: node e2e/poke.ts <address> <command> [arguments]
-  <address> is the address in the line node e2e/scratch-app.ts prints, like http://127.0.0.1:50123
+const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <command> [arguments]
+  <address> and <token> are the address and the token in the line node e2e/scratch-app.ts prints, like http://127.0.0.1:50123
   window                     the window's title, size, scale, visibility and background mode
   doctor                     the window facts and what the page shows, without changing anything
   eval <body>                run <body> as an async function in the page and print its value
@@ -31,15 +32,24 @@ function argument(values: readonly string[], index: number, name: string): strin
   return value;
 }
 
+function token(): string {
+  const value = process.env[TOKEN_VARIABLE];
+  if (value === undefined || value === "") {
+    throw new Usage(`missing ${TOKEN_VARIABLE}`);
+  }
+  return value;
+}
+
 async function send(
   base: string,
   method: "GET" | "POST",
   route: string,
   body?: string,
 ): Promise<Response> {
+  const headers = authorization(token());
   const response = await fetch(
     `${base}${route}`,
-    body === undefined ? { method } : { method, body },
+    body === undefined ? { method, headers } : { method, headers, body },
   );
   if (!response.ok) {
     throw new Error(`${method} ${route} failed (${response.status}): ${await response.text()}`);

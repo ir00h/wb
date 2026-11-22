@@ -1,3 +1,8 @@
+#[cfg(not(debug_assertions))]
+compile_error!(
+    "the automation channel exists only in debug builds; build a release without the `automation` feature"
+);
+
 #[cfg(target_os = "macos")]
 mod macos;
 
@@ -17,6 +22,9 @@ use wb_model::{Error, Op, Outcome};
 const PORT_VARIABLE: &str = "WB_AUTOMATION_PORT";
 const BACKGROUND_VARIABLE: &str = "WB_AUTOMATION_BACKGROUND";
 const RUNNER_VARIABLE: &str = "WB_AUTOMATION_RUNNER";
+const TOKEN_VARIABLE: &str = "WB_AUTOMATION_TOKEN";
+const TOKEN_MIN_LENGTH: usize = 32;
+const TOKEN_SCHEME: &str = "Bearer ";
 const LISTENING_ANNOUNCEMENT: &str = "AUTOMATION_LISTENING";
 const SETTLE_COMMAND: &str = "settle_evaluation";
 const EVALUATION_TIMEOUT: Duration = Duration::from_secs(10);
@@ -103,13 +111,49 @@ pub struct Automation {
 
 struct Channel {
     background: bool,
+    token: Token,
     server: Mutex<Option<Server>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Token(String);
+
+impl Token {
+    fn parse(token: Option<&str>) -> Result<Token, String> {
+        match token {
+            Some(token) if token.len() >= TOKEN_MIN_LENGTH && token.is_ascii() => {
+                Ok(Token(token.to_owned()))
+            }
+            _ => Err(format!(
+                "{PORT_VARIABLE} needs {TOKEN_VARIABLE}, a random secret of at least {TOKEN_MIN_LENGTH} ASCII characters that every request carries as `authorization: {TOKEN_SCHEME}<token>`"
+            )),
+        }
+    }
+
+    fn admits(&self, request: &Request) -> bool {
+        let given = request
+            .headers()
+            .iter()
+            .find(|header| header.field.equiv("authorization"))
+            .and_then(|header| header.value.as_str().strip_prefix(TOKEN_SCHEME));
+        given.is_some_and(|given| same_secret(given.as_bytes(), self.0.as_bytes()))
+    }
+}
+
+fn same_secret(given: &[u8], expected: &[u8]) -> bool {
+    given.len() == expected.len()
+        && given
+            .iter()
+            .zip(expected)
+            .fold(0, |difference, (a, b)| difference | (a ^ b))
+            == 0
 }
 
 #[derive(Debug, PartialEq, Eq)]
 struct Settings {
     port: u16,
     background: bool,
+    token: Token,
 }
 
 fn runner_pid(runner: Option<&str>) -> Result<Option<i32>, String> {
@@ -124,7 +168,11 @@ fn runner_pid(runner: Option<&str>) -> Result<Option<i32>, String> {
     }
 }
 
-fn settings(port: Option<&str>, background: Option<&str>) -> Result<Option<Settings>, String> {
+fn settings(
+    port: Option<&str>,
+    background: Option<&str>,
+    token: Option<&str>,
+) -> Result<Option<Settings>, String> {
     let background = match background {
         None | Some("0") => false,
         Some("1") => true,
@@ -145,7 +193,12 @@ fn settings(port: Option<&str>, background: Option<&str>) -> Result<Option<Setti
     let port = port.parse().map_err(|_| {
         format!("{PORT_VARIABLE} must be a port number from 0 to 65535, not `{port}`")
     })?;
-    Ok(Some(Settings { port, background }))
+    let token = Token::parse(token)?;
+    Ok(Some(Settings {
+        port,
+        background,
+        token,
+    }))
 }
 
 fn variable(name: &str) -> Result<Option<String>, String> {
@@ -160,8 +213,13 @@ impl Automation {
     pub fn from_env() -> Result<Automation, String> {
         let port = variable(PORT_VARIABLE)?;
         let background = variable(BACKGROUND_VARIABLE)?;
+        let token = variable(TOKEN_VARIABLE)?;
         let runner = runner_pid(variable(RUNNER_VARIABLE)?.as_deref())?;
-        let Some(Settings { port, background }) = settings(port.as_deref(), background.as_deref())?
+        let Some(Settings {
+            port,
+            background,
+            token,
+        }) = settings(port.as_deref(), background.as_deref(), token.as_deref())?
         else {
             return Ok(Automation { channel: None });
         };
@@ -179,6 +237,7 @@ impl Automation {
         Ok(Automation {
             channel: Some(Arc::new(Channel {
                 background,
+                token,
                 server: Mutex::new(Some(server)),
             })),
         })
@@ -280,11 +339,12 @@ impl Channel {
             return;
         };
         let background = self.background;
+        let token = self.token.clone();
         #[cfg(target_os = "macos")]
         if background {
             let listening_window = window.clone();
             let keep_rendering = move |webview| match macos::keep_rendering_when_hidden(&webview) {
-                Ok(()) => listen(server, listening_window, background),
+                Ok(()) => listen(server, listening_window, background, token),
                 Err(reason) => refuse_background(&reason),
             };
             if let Err(error) = window.with_webview(keep_rendering) {
@@ -292,7 +352,7 @@ impl Channel {
             }
             return;
         }
-        listen(server, window, background);
+        listen(server, window, background, token);
     }
 }
 
@@ -304,13 +364,13 @@ fn refuse_background(reason: &str) -> ! {
     std::process::exit(1);
 }
 
-fn listen(server: Server, window: WebviewWindow, background: bool) {
+fn listen(server: Server, window: WebviewWindow, background: bool, token: Token) {
     let address = server
         .server_addr()
         .to_ip()
         .map_or_else(String::new, |address| address.to_string());
     announce(&mut std::io::stdout().lock(), &address);
-    std::thread::spawn(move || serve(&server, &window, background));
+    std::thread::spawn(move || serve(&server, &window, background, &token));
 }
 
 fn announce(out: &mut impl Write, address: &str) {
@@ -350,6 +410,7 @@ enum Reply {
     Threw(String),
     Failed(String),
     Forbidden,
+    Unauthorized,
     NotFound,
 }
 
@@ -366,6 +427,11 @@ impl Reply {
                 "text/plain",
                 b"the automation channel answers only local programs that are not web pages"
                     .to_vec(),
+            ),
+            Reply::Unauthorized => (
+                401,
+                "text/plain",
+                format!("the automation channel answers only requests that carry the token it was started with, as `authorization: {TOKEN_SCHEME}<token>`").into_bytes(),
             ),
             Reply::NotFound => (
                 404,
@@ -412,10 +478,14 @@ impl Route {
     }
 }
 
-fn serve(server: &Server, window: &WebviewWindow, background: bool) {
+fn serve(server: &Server, window: &WebviewWindow, background: bool, token: &Token) {
     for mut request in server.incoming_requests() {
         let route = Route::of(request.method(), request.url());
-        let reply = if is_local_program(&request) {
+        let reply = if !is_local_program(&request) {
+            Reply::Forbidden
+        } else if !token.admits(&request) {
+            Reply::Unauthorized
+        } else {
             match route {
                 Some(Route::Evaluate) => match read_body(&mut request) {
                     Ok(script) => evaluate(window, &script),
@@ -447,8 +517,6 @@ fn serve(server: &Server, window: &WebviewWindow, background: bool) {
                 }
                 None => Reply::NotFound,
             }
-        } else {
-            Reply::Forbidden
         };
         let _ = request.respond(reply.into_response());
     }
@@ -706,7 +774,7 @@ fn window_facts(window: &WebviewWindow, background: bool) -> Reply {
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, announce, runner_pid, settings};
+    use super::{Settings, Token, announce, runner_pid, same_secret, settings};
     use std::io::{self, Write};
 
     struct ClosedPipe;
@@ -737,40 +805,67 @@ mod tests {
         assert!(runner_pid(Some("node")).is_err());
     }
 
+    const TOKEN: &str = "5f0e2b7c9a1d4e6f8b3c0a2d4f6e8b1c";
+
+    fn token() -> Token {
+        Token(TOKEN.to_owned())
+    }
+
     #[test]
     fn the_channel_is_off_without_a_port() {
-        assert_eq!(settings(None, None), Ok(None));
-        assert_eq!(settings(None, Some("0")), Ok(None));
+        assert_eq!(settings(None, None, None), Ok(None));
+        assert_eq!(settings(None, Some("0"), Some(TOKEN)), Ok(None));
     }
 
     #[test]
     fn background_mode_without_a_port_is_refused() {
-        let refused = settings(None, Some("1")).expect_err("background mode needs a port");
+        let refused =
+            settings(None, Some("1"), Some(TOKEN)).expect_err("background mode needs a port");
         assert!(refused.contains("WB_AUTOMATION_PORT"), "{refused}");
     }
 
     #[test]
     fn a_port_turns_the_channel_on_in_the_mode_asked_for() {
         assert_eq!(
-            settings(Some("0"), Some("1")),
+            settings(Some("0"), Some("1"), Some(TOKEN)),
             Ok(Some(Settings {
                 port: 0,
-                background: true
+                background: true,
+                token: token(),
             }))
         );
         assert_eq!(
-            settings(Some("4870"), None),
+            settings(Some("4870"), None, Some(TOKEN)),
             Ok(Some(Settings {
                 port: 4870,
-                background: false
+                background: false,
+                token: token(),
             }))
         );
     }
 
     #[test]
+    fn a_port_without_a_long_token_is_refused() {
+        for token in [None, Some(""), Some("short"), Some(&TOKEN[1..])] {
+            let refused = settings(Some("0"), Some("1"), token).expect_err("a port needs a token");
+            assert!(refused.contains("WB_AUTOMATION_TOKEN"), "{refused}");
+        }
+    }
+
+    #[test]
+    fn only_the_same_secret_is_the_same() {
+        assert!(same_secret(TOKEN.as_bytes(), TOKEN.as_bytes()));
+        assert!(!same_secret(&TOKEN.as_bytes()[1..], TOKEN.as_bytes()));
+        assert!(!same_secret(b"", TOKEN.as_bytes()));
+        let mut changed = TOKEN.as_bytes().to_vec();
+        changed[31] = b'0';
+        assert!(!same_secret(&changed, TOKEN.as_bytes()));
+    }
+
+    #[test]
     fn values_that_are_not_understood_are_refused() {
-        assert!(settings(Some("http"), None).is_err());
-        assert!(settings(Some("0"), Some("yes")).is_err());
-        assert!(settings(None, Some("yes")).is_err());
+        assert!(settings(Some("http"), None, Some(TOKEN)).is_err());
+        assert!(settings(Some("0"), Some("yes"), Some(TOKEN)).is_err());
+        assert!(settings(None, Some("yes"), Some(TOKEN)).is_err());
     }
 }

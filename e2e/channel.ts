@@ -1,4 +1,5 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -25,6 +26,13 @@ const POLL_MS = 50;
 const FRONTMOST_SAMPLE_MS = 100;
 const EXIT_GRACE_MS = 2_000;
 const OUTPUT_TAIL_LINES = 8;
+const TOKEN_BYTES = 32;
+
+export const TOKEN_VARIABLE = "WB_AUTOMATION_TOKEN";
+
+export function authorization(token: string): Readonly<Record<string, string>> {
+  return { authorization: `Bearer ${token}` };
+}
 
 const run = promisify(execFile);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -164,6 +172,7 @@ class ChannelApp implements RunningApp {
   readonly workspace: string;
   readonly address: string;
   readonly pid: number | null;
+  readonly token: string;
   readonly #base: string;
   readonly #child: ChildProcess;
   readonly #output: () => string;
@@ -172,6 +181,7 @@ class ChannelApp implements RunningApp {
   constructor(
     workspace: string,
     base: string,
+    token: string,
     child: ChildProcess,
     output: () => string,
     stopWatchingFocus: (() => number) | null,
@@ -179,6 +189,7 @@ class ChannelApp implements RunningApp {
     this.workspace = workspace;
     this.address = base;
     this.pid = child.pid ?? null;
+    this.token = token;
     this.#base = base;
     this.#child = child;
     this.#output = output;
@@ -199,9 +210,10 @@ class ChannelApp implements RunningApp {
   async #request(method: "GET" | "POST", route: string, body?: string): Promise<Response> {
     let response: Response;
     try {
+      const headers = authorization(this.token);
       response = await fetch(
         `${this.#base}${route}`,
-        body === undefined ? { method } : { method, body },
+        body === undefined ? { method, headers } : { method, headers, body },
       );
     } catch (error) {
       throw await this.#unreachable(`${method} ${route}`, error);
@@ -349,6 +361,7 @@ export class ChannelDriver implements Driver {
     await mkdir(data);
     await seed(workspace, options.workspace ?? {});
     await options.prepare?.(workspace);
+    const token = randomBytes(TOKEN_BYTES).toString("hex");
     const child = spawn(this.#shell, [], {
       env: {
         ...process.env,
@@ -357,6 +370,7 @@ export class ChannelDriver implements Driver {
         WB_AUTOMATION_PORT: "0",
         WB_AUTOMATION_BACKGROUND: this.#background ? "1" : "0",
         WB_AUTOMATION_RUNNER: String(process.pid),
+        [TOKEN_VARIABLE]: token,
         ...options.env,
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -379,7 +393,14 @@ export class ChannelDriver implements Driver {
       this.#focusWatchers.push(watching);
     }
     const address = await announcedAddress(this.#shell, child, () => output);
-    const app = new ChannelApp(workspace, `http://${address}`, child, () => output, watching);
+    const app = new ChannelApp(
+      workspace,
+      `http://${address}`,
+      token,
+      child,
+      () => output,
+      watching,
+    );
     const facts = await app.window();
     if (facts.width <= 0 || facts.height <= 0) {
       throw new ChannelFailure(zeroSize(facts));

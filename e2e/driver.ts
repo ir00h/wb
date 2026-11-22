@@ -41,6 +41,7 @@ export interface RunningApp {
   readonly workspace: string;
   readonly address: string;
   readonly pid: number | null;
+  readonly token: string;
   evaluate<Args extends readonly unknown[], Result>(
     fn: PageFunction<Args, Result>,
     ...args: Args
