@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use wb_model::{
     Author, BodyChange, Change, Error, ExtraChange, ExtraKey, History, KeysEdit, NoteCard,
-    NoteDraft, NoteEdit, NoteId, Op, Outcome, Tag, TagsChange, Version, render_content,
+    NoteDraft, NoteEdit, NoteId, Op, Outcome, Place, SectionId, SectionRef, Tag, TagsChange,
+    Version, render_content,
 };
 
 use crate::history::NoteHistory;
@@ -403,6 +404,74 @@ fn setting_tags_and_keys_records_a_version_and_a_stale_base_writes_nothing() {
         before
     );
     assert_eq!(garden.history(&note.id).versions().len(), 2);
+}
+
+#[test]
+fn a_move_writes_only_the_placement_and_records_no_version() {
+    let garden = Garden::new("move", Author::Wb);
+    let beds = match garden
+        .board
+        .apply(Op::AddSection {
+            name: "Beds".to_owned(),
+            parent: None,
+            note: String::new(),
+            hue: None,
+        })
+        .expect("section")
+    {
+        Outcome::SectionAdded { section } => section.id,
+        other => panic!("adding a section answered {other:?}"),
+    };
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let move_to = |base: Option<Place>, section: Option<SectionRef>| Op::MoveNote {
+        note: note.id.clone(),
+        place: Change {
+            base,
+            to: Place {
+                section,
+                stack: Some("Pile".to_owned()),
+                order: Some(1536.0),
+            },
+        },
+    };
+
+    let outcome = garden
+        .board
+        .apply(move_to(
+            Some(Place::default()),
+            Some(SectionRef::Id { id: beds.clone() }),
+        ))
+        .expect("move");
+    let Outcome::Applied { note: card } = outcome else {
+        panic!("a move answered {outcome:?}");
+    };
+    assert_eq!(card.section.as_ref(), Some(&beds));
+    assert_eq!(
+        fs::read_to_string(garden.file_of(&note.id)).expect("note file"),
+        format!(
+            "---\nid: {}\nsection: Beds\nstack: Pile\norder: 1536\n---\n\n# Plant list\n\nTomatoes.\n",
+            note.id
+        )
+    );
+    assert_eq!(garden.history(&note.id).versions().len(), 1);
+
+    let before = fs::read(garden.file_of(&note.id)).expect("note file");
+    let stale = garden
+        .board
+        .apply(move_to(Some(Place::default()), None))
+        .expect("move");
+    assert!(matches!(stale, Outcome::Conflict { .. }), "{stale:?}");
+    let gone = SectionRef::Id {
+        id: SectionId::parse("s9gone0").expect("id"),
+    };
+    assert_eq!(
+        garden.board.apply(move_to(None, Some(gone.clone()))),
+        Err(Error::SectionNotFound { section: gone })
+    );
+    assert_eq!(
+        fs::read(garden.file_of(&note.id)).expect("note file"),
+        before
+    );
 }
 
 #[test]

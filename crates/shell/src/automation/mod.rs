@@ -76,6 +76,10 @@ impl Operation {
                 kind: "setKeys",
                 note: Some(note.to_string()),
             },
+            Op::MoveNote { note, .. } => Operation {
+                kind: "moveNote",
+                note: Some(note.to_string()),
+            },
             Op::SetHead { note, .. } => Operation {
                 kind: "setHead",
                 note: Some(note.to_string()),

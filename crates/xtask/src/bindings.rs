@@ -8,8 +8,8 @@ use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSnapshot, BoardUpdate, Boards,
     BodyChange, CallFailure, Change, CloseAnswer, DraftSection, Error, ExtraChange, ExtraKey,
-    Invalid, KeysEdit, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard, Outcome, SectionId,
-    SectionNode, SectionPath, SectionRef, TITLE_BAR, Tag, TagHue, TagsChange,
+    Invalid, KeysEdit, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard, Outcome, Place,
+    SectionId, SectionNode, SectionPath, SectionRef, TITLE_BAR, Tag, TagHue, TagsChange,
 };
 
 use crate::finding;
@@ -43,6 +43,7 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     ExtraChange::export_all(config)?;
     TagsChange::export_all(config)?;
     KeysEdit::export_all(config)?;
+    Place::export_all(config)?;
     Op::export_all(config)?;
     Outcome::export_all(config)?;
     BoardEvent::export_all(config)?;

@@ -5,8 +5,8 @@ use serde::Serialize;
 use serde_json::Value;
 use wb_core::NoteFile;
 use wb_model::{
-    BoardConfig, Error, HUE_MAX, HUE_MIN, Invalid, Op, Outcome, SectionId, SectionNode, SectionRef,
-    SectionTree, same_section_name,
+    BoardConfig, Error, HUE_MAX, HUE_MIN, Invalid, Op, Outcome, SectionId, SectionNode,
+    SectionPath, SectionRef, SectionTree, same_section_name,
 };
 
 use crate::context::{BoardRef, Context};
@@ -15,7 +15,8 @@ use crate::notes;
 use crate::output::{emit, or_dash, table};
 
 const LAYOUT_KEY: &str = "layout";
-const NEXT_KEY: &str = "next";
+pub const NEXT_KEY: &str = "next";
+const CREATE_HINT: &str = " (pass --create to add it)";
 
 #[derive(Subcommand)]
 pub enum SectionCommand {
@@ -204,6 +205,10 @@ fn render_list(rows: &[SectionRow]) -> String {
 }
 
 pub fn missing_section(text: &str, sections: &SectionTree) -> Failure {
+    no_such_section(text, sections, "")
+}
+
+fn no_such_section(text: &str, sections: &SectionTree, hint: &str) -> Failure {
     let paths: Vec<String> = rows_in_order(sections);
     let known = if paths.is_empty() {
         "the board has no sections yet".to_owned()
@@ -211,7 +216,7 @@ pub fn missing_section(text: &str, sections: &SectionTree) -> Failure {
         format!("sections: {}", paths.join("; "))
     };
     Failure(format!(
-        "there is no section \"{}\" on this board; {known}",
+        "there is no section \"{}\" on this board{hint}; {known}",
         text.trim()
     ))
 }
@@ -230,6 +235,44 @@ pub fn named(sections: &SectionTree, text: &str) -> Result<SectionRef> {
     match sections.lookup(text) {
         Some(id) => Ok(SectionRef::Id { id: id.clone() }),
         None => Err(missing_section(text, sections)),
+    }
+}
+
+pub fn existing_or_made(board: &BoardRef, text: &str, create: bool) -> Result<SectionId> {
+    let sections = board.sections()?;
+    if let Some(id) = sections.lookup(text) {
+        return Ok(id.clone());
+    }
+    let Some(wanted) = SectionPath::parse(text).filter(|_| create) else {
+        return Err(no_such_section(
+            text,
+            &sections,
+            if create { "" } else { CREATE_HINT },
+        ));
+    };
+    let mut parent: Option<SectionId> = None;
+    for depth in 1..=wanted.names().len() {
+        let path = SectionPath::from_names(&wanted.names()[..depth]);
+        let existing = path.and_then(|path| board.sections().ok()?.resolve(&path).cloned());
+        let id = match existing {
+            Some(id) => id,
+            None => made(board, &wanted.names()[depth - 1], parent.as_ref())?,
+        };
+        parent = Some(id);
+    }
+    parent.ok_or_else(|| no_such_section(text, &sections, ""))
+}
+
+fn made(board: &BoardRef, name: &str, parent: Option<&SectionId>) -> Result<SectionId> {
+    let op = Op::AddSection {
+        name: name.to_owned(),
+        parent: parent.map(|id| SectionRef::Id { id: id.clone() }),
+        note: String::new(),
+        hue: None,
+    };
+    match board.board.apply(op)? {
+        Outcome::SectionAdded { section } => Ok(section.id),
+        _ => fail!("the section {name} was written but cannot be read back"),
     }
 }
 

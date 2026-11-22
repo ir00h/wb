@@ -4,10 +4,14 @@ use alloc::vec::Vec;
 
 use crate::error::Invalid;
 use crate::history::VersionId;
-use crate::note::{KNOWN_KEYS, Note, can_keep, clean_body, clean_title};
+use crate::note::{KNOWN_KEYS, Note, Placement, can_keep, clean_body, clean_title};
+use crate::section_path::{SectionPath, same_section_name};
+use crate::sections::{SectionRef, SectionTree};
 use crate::tag::Tag;
 use crate::text;
-use crate::wire::{BodyChange, Change, ExtraChange, ExtraKey, KeysEdit, NoteEdit, Op, TagsChange};
+use crate::wire::{
+    BodyChange, Change, ExtraChange, ExtraKey, KeysEdit, NoteEdit, Op, Place, TagsChange,
+};
 
 const PARAGRAPH_BREAK: &str = "\n\n";
 
@@ -18,12 +22,14 @@ pub enum StaleBase {
     Tags,
     Source,
     Extra,
+    Place,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refused {
     Stale(StaleBase),
     Invalid(Invalid),
+    NoSection(SectionRef),
 }
 
 impl From<StaleBase> for Refused {
@@ -130,6 +136,66 @@ pub fn set_keys(note: &Note, keys: &KeysEdit) -> Result<Note, Refused> {
     Ok(set)
 }
 
+pub fn move_note(
+    note: &Note,
+    place: &Change<Place>,
+    sections: &SectionTree,
+) -> Result<Note, Refused> {
+    if let Some(base) = &place.base
+        && !is_at(&note.placement, base, sections)
+    {
+        return Err(StaleBase::Place.into());
+    }
+    let section = match &place.to.section {
+        None => None,
+        Some(SectionRef::Path { path }) => Some(path.clone()),
+        Some(reference @ SectionRef::Id { id }) => Some(
+            sections
+                .path_of(id)
+                .filter(|_| sections.contains(id))
+                .ok_or_else(|| Refused::NoSection(reference.clone()))?,
+        ),
+    };
+    Ok(Note {
+        placement: Placement {
+            section,
+            stack: place
+                .to
+                .stack
+                .as_deref()
+                .map(text::trim)
+                .filter(|stack| !stack.is_empty())
+                .map(ToOwned::to_owned),
+            order: place.to.order.filter(|order| order.is_finite()),
+        },
+        ..note.clone()
+    })
+}
+
+fn is_at(placement: &Placement, place: &Place, sections: &SectionTree) -> bool {
+    let section = match (&place.section, &placement.section) {
+        (None, None) => true,
+        (Some(SectionRef::Id { id }), Some(path)) => sections.resolve(path) == Some(id),
+        (Some(SectionRef::Path { path: named }), Some(path)) => same_path(named, path),
+        _ => false,
+    };
+    let stack = place
+        .stack
+        .as_deref()
+        .map(text::trim)
+        .filter(|stack| !stack.is_empty());
+    section && stack == placement.stack.as_deref() && place.order == placement.order
+}
+
+fn same_path(one: &SectionPath, other: &SectionPath) -> bool {
+    one.names().len() == other.names().len()
+        && one
+            .names()
+            .iter()
+            .zip(other.names())
+            .all(|(one, other)| same_section_name(one, other))
+}
+
 #[must_use]
 pub fn extra_keys(note: &Note) -> Vec<ExtraKey> {
     note.extra
@@ -166,6 +232,13 @@ pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -
                 },
             })
         }
+        Op::MoveNote { note, .. } => Some(Op::MoveNote {
+            note: note.clone(),
+            place: Change {
+                base: Some(Place::of(&after?.note.placement)),
+                to: Place::of(&before?.note.placement),
+            },
+        }),
         Op::SetHead { note, .. } => Some(Op::SetHead {
             note: note.clone(),
             head: Change {

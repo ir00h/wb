@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use crate::id::{BoardId, NoteId, SectionId};
-use crate::note::Note;
+use crate::note::{Note, Placement};
 use crate::sections::{SectionNode, SectionRef, SectionTree};
 use crate::tag::Tag;
 
@@ -64,7 +64,7 @@ impl NoteCard {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct NoteDraft {
@@ -73,6 +73,12 @@ pub struct NoteDraft {
     pub section: DraftSection,
     pub tags: Vec<String>,
     pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub order: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -116,10 +122,37 @@ pub enum Op {
         note: NoteId,
         keys: KeysEdit,
     },
+    MoveNote {
+        note: NoteId,
+        place: Change<Place>,
+    },
     SetHead {
         note: NoteId,
         head: Change<String>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Place {
+    pub section: Option<SectionRef>,
+    pub stack: Option<String>,
+    pub order: Option<f64>,
+}
+
+impl Place {
+    #[must_use]
+    pub fn of(placement: &Placement) -> Place {
+        Place {
+            section: placement
+                .section
+                .clone()
+                .map(|path| SectionRef::Path { path }),
+            stack: placement.stack.clone(),
+            order: placement.order,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

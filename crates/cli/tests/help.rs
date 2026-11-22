@@ -70,7 +70,7 @@ fn note_add_help_says_a_tag_that_is_not_well_formed_is_refused() {
     let words = page.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         words.contains(
-            "Refused: a section the config lacks, a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12)."
+            "Refused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12)."
         ),
         "{page}"
     );

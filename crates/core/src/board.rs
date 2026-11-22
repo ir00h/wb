@@ -7,7 +7,8 @@ use wb_model::{
     Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, Change,
     DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId, Op, Outcome, Parsed,
     Placement, Refused, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version, clean_body,
-    clean_title, edit_note, file_name, parse, render, render_content, set_keys, text, with_content,
+    clean_title, edit_note, file_name, move_note, parse, render, render_content, set_keys, text,
+    with_content,
 };
 
 use crate::failure::{
@@ -167,6 +168,9 @@ impl Board {
             Op::SetKeys { note, keys } => {
                 self.change_note(&note, |found, _| set_keys(found, &keys))
             }
+            Op::MoveNote { note, place } => {
+                self.change_note(&note, |found, sections| move_note(found, &place, sections))
+            }
             Op::SetHead { note, head } => self.set_head(&note, &head),
         }
     }
@@ -261,7 +265,12 @@ impl Board {
             let note = Note {
                 placement: Placement {
                     section: section.as_ref().and_then(|id| sections.path_of(id)),
-                    ..Placement::default()
+                    stack: draft
+                        .stack
+                        .as_deref()
+                        .map(text::single_spaced)
+                        .filter(|stack| !stack.is_empty()),
+                    order: draft.order.filter(|order| order.is_finite()),
                 },
                 tags: tags.clone(),
                 source: text::trim(&draft.source).to_owned(),
@@ -313,6 +322,7 @@ impl Board {
                     });
                 }
                 Err(Refused::Invalid(problem)) => return Err(Error::Invalid { problem }),
+                Err(Refused::NoSection(section)) => return Err(Error::SectionNotFound { section }),
             };
             if edited == found.note {
                 return Ok(Outcome::Applied {

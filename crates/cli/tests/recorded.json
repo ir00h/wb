@@ -94,5 +94,145 @@
   },
   {
     "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 6\nSEED 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "Beds / Spring"],
+    "answer": "--- stdout\nMoved PLANT to Beds / Spring in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "beds/spring", "--json"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"beds/spring\" on this board (pass --create to add it); sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "none"],
+    "answer": "--- stdout\nMoved PLANT to no section in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "BEDS"],
+    "answer": "--- stdout\nMoved PLANT to Beds in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT"],
+    "answer": "--- stdout\n\n--- stderr\nSay where to: --section <path>, --section none, or --to-board <board>.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board (pass --create to add it); sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--section", "Shed / Pots", "--create", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PLANT\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/plant-list-PLANT.md\",\n  \"section\": \"Shed / Pots\",\n  \"rewritten\": [],\n  \"attachments\": false,\n  \"left_stack\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "nmissing", "--section", "Beds"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nmissing on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Shed / Pots\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 6\nSEED 1\n"
+  },
+  {
+    "quietly": [
+      "note",
+      "add",
+      "--title",
+      "Pile top",
+      "--section",
+      "Beds",
+      "--stack",
+      "Pile",
+      "--order",
+      "2",
+      "--json"
+    ],
+    "names": "PILE"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Pile two",
+      "--section",
+      "Beds",
+      "--stack",
+      " Pile  ",
+      "--order",
+      "1.5",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"PILE2\",\n  \"path\": \"<tmp>/ws/garden/pile-two-PILE2.md\",\n  \"board\": \"garden\",\n  \"section\": \"Beds\",\n  \"stack\": \"Pile\",\n  \"order\": 1.5,\n  \"tags\": []\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "PILE2"
+  },
+  {
+    "run": ["note", "add", "--title", "X", "--order", "3"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the following required arguments were not provided:\n  --stack <NAME>\n\nUsage: wb note add --stack <NAME> --title <TITLE> --order <N>\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["note", "add", "--title", "X", "--section", "Greenhouse"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Greenhouse\" on this board (pass --create to add it); sections: Beds; Beds / Spring; Seed trays; Shed; Shed / Pots.\n--- exit 1\n"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Pots",
+      "--section",
+      "Shed / Pots / Clay",
+      "--create",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"POTS\",\n  \"path\": \"<tmp>/ws/garden/pots-POTS.md\",\n  \"board\": \"garden\",\n  \"section\": \"Shed / Pots / Clay\",\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": []\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "POTS"
+  },
+  {
+    "run": ["note", "add", "--title", "X", "--stack", "  "],
+    "answer": "--- stdout\n\n--- stderr\nA stack needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "add", "--title", "Pile three", "--section", "Beds", "--stack", "Pile"],
+    "answer": "--- stdout\nPILE3\n<tmp>/ws/garden/pile-three-PILE3.md\n--- stderr\n\n--- exit 0\n",
+    "names": "PILE3"
+  },
+  {
+    "run": ["note", "mv", "PILE", "--section", "Seed trays"],
+    "answer": "--- stdout\nMoved PILE to Seed trays in garden\nIt left the stack \"Pile\"\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "PILE", "--section", "Beds", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PILE\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/pile-top-PILE.md\",\n  \"section\": \"Beds\",\n  \"rewritten\": [],\n  \"attachments\": false,\n  \"left_stack\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./pile-three-PILE3.md\n./pile-top-PILE.md\n./pile-two-PILE2.md\n./plant-list-PLANT.md\n./pots-POTS.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./pile-three-PILE3.md\n---\nid: PILE3\nsection: Beds\nstack: Pile\n---\n\n# Pile three\n\n## ./pile-top-PILE.md\n---\nid: PILE\nsection: Beds\n---\n\n# Pile top\n\n## ./pile-two-PILE2.md\n---\nid: PILE2\nsection: Beds\nstack: Pile\norder: 1.5\n---\n\n# Pile two\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Shed / Pots\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./pots-POTS.md\n---\nid: POTS\nsection: Shed / Pots / Clay\n---\n\n# Pots\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPILE 1\nPILE2 1\nPILE3 1\nPLANT 6\nPOTS 1\nSEED 1\n"
+  },
+  {
+    "run": ["note", "next", "PILE2"],
+    "answer": "--- stdout\nMoved PILE2 from Beds to Seed trays\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "next", "COMPOST"],
+    "answer": "--- stdout\n\n--- stderr\n\"Seed trays\" has no next section; give it one with `wb section set \"Seed trays\" --next <section>`.\n--- exit 1\n"
+  },
+  {
+    "quietly": ["note", "mv", "PLANT", "--section", "Beds"]
+  },
+  {
+    "run": ["note", "next", "PLANT", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PLANT\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/plant-list-PLANT.md\",\n  \"from\": \"Beds\",\n  \"section\": \"Seed trays\",\n  \"next\": \"TRAYS\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "next", "SEED"],
+    "answer": "--- stdout\n\n--- stderr\nThe note SEED is in no section, so it has no next section.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "next", "HERBS"],
+    "answer": "--- stdout\n\n--- stderr\n\"Beds / Spring\" has no next section; give it one with `wb section set \"Beds / Spring\" --next <section>`.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "next", "nmissing"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nmissing on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./pile-three-PILE3.md\n./pile-top-PILE.md\n./pile-two-PILE2.md\n./plant-list-PLANT.md\n./pots-POTS.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./pile-three-PILE3.md\n---\nid: PILE3\nsection: Beds\nstack: Pile\n---\n\n# Pile three\n\n## ./pile-top-PILE.md\n---\nid: PILE\nsection: Beds\n---\n\n# Pile top\n\n## ./pile-two-PILE2.md\n---\nid: PILE2\nsection: Seed trays\n---\n\n# Pile two\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Seed trays\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./pots-POTS.md\n---\nid: POTS\nsection: Shed / Pots / Clay\n---\n\n# Pots\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPILE 1\nPILE2 1\nPILE3 1\nPLANT 6\nPOTS 1\nSEED 1\n"
   }
 ]

@@ -1,5 +1,5 @@
 use serde::Serialize;
-use wb_model::{DraftSection, Error, Invalid, NoteDraft, Op, Outcome};
+use wb_model::{DraftSection, Error, Invalid, NoteDraft, Op, Outcome, SectionRef, Tag, text};
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
@@ -12,6 +12,9 @@ const HEADING: &str = "# ";
 pub struct NewNote {
     pub title: Option<String>,
     pub section: Option<String>,
+    pub create: bool,
+    pub stack: Option<String>,
+    pub order: Option<f64>,
     pub tags: Vec<String>,
     pub source: String,
     pub body: Option<String>,
@@ -35,14 +38,25 @@ fn title_from_body(body: &str) -> Option<(String, String)> {
     (!title.is_empty()).then(|| (title.to_owned(), rest.to_owned()))
 }
 
-fn draft_section(board: &BoardRef, named: Option<&str>) -> Result<DraftSection> {
+fn draft_section(board: &BoardRef, named: Option<&str>, create: bool) -> Result<DraftSection> {
     match named.map(str::trim) {
         None => Ok(DraftSection::Default),
         Some(text) if text.eq_ignore_ascii_case(NO_SECTION) => Ok(DraftSection::NoSection),
         Some(text) => Ok(DraftSection::Named {
-            section: section::named(&board.sections()?, text)?,
+            section: SectionRef::Id {
+                id: section::existing_or_made(board, text, create)?,
+            },
         }),
     }
+}
+
+fn stack_name(name: Option<&str>) -> Result<Option<String>> {
+    let Some(name) = name else { return Ok(None) };
+    let name = text::single_spaced(name);
+    if name.is_empty() {
+        fail!("a stack needs a name")
+    }
+    Ok(Some(name))
 }
 
 pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
@@ -59,12 +73,19 @@ pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
         },
     };
     let tags = request.tags;
+    if let Some(tag) = Tag::list(&tags).iter().find(|tag| !tag.is_well_formed()) {
+        return Err(malformed_tag(&tags, tag.as_str()));
+    }
+    let section = draft_section(&board, request.section.as_deref(), request.create)?;
+    let stack = stack_name(request.stack.as_deref())?;
     let draft = NoteDraft {
         title,
         body,
-        section: draft_section(&board, request.section.as_deref())?,
+        section,
         tags: tags.clone(),
         source: request.source,
+        stack: stack.clone(),
+        order: request.order,
     };
     let Outcome::Applied { note } =
         board
@@ -85,8 +106,8 @@ pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
         path: file.path.display().to_string(),
         board: board.id.to_string(),
         section: section_of(&file.note),
-        stack: None,
-        order: None,
+        stack: file.note.placement.stack.clone(),
+        order: file.note.placement.order,
         tags: tag_names(&file.note),
     })
 }

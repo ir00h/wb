@@ -154,6 +154,7 @@ fn a_new_note_lands_in_its_section_under_a_name_from_its_title() {
         },
         tags: vec!["Vegetable".to_owned(), "#open question".to_owned()],
         source: " seed catalogue ".to_owned(),
+        ..NoteDraft::default()
     };
     let Outcome::Applied { note } = board.apply(Op::AddNote { draft }).expect("note") else {
         panic!("the note was not added");

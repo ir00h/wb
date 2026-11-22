@@ -168,6 +168,15 @@ impl Recorded {
         text
     }
 
+    fn name_from(&mut self, name: Option<&str>, run: &Run) {
+        let Some(name) = name else { return };
+        let id = match serde_json::from_str::<Value>(&run.stdout) {
+            Ok(json) => text_of(&json, "id"),
+            Err(_) => run.stdout.lines().next().expect("an id").to_owned(),
+        };
+        self.names.push((name.to_owned(), id));
+    }
+
     fn compare(&self, step: &Value, run: &Run) {
         let expected = step["answer"].as_str().expect("the recorded answer");
         let answered = format!(
@@ -246,14 +255,32 @@ fn words(args: &[Value]) -> Vec<&str> {
 
 #[test]
 fn the_note_commands_answer_and_write_as_recorded() {
-    let recorded = Recorded::new("recorded");
+    let mut recorded = Recorded::new("recorded");
     let steps: Vec<Value> = serde_json::from_str(STEPS).expect("the recorded steps");
     for step in &steps {
+        let names = step["names"].as_str();
         if let Some(expected) = step["disk"].as_str() {
             recorded.disk(expected);
+        } else if let Some(args) = step["quietly"].as_array() {
+            let run = recorded.wb(&words(args)).ok();
+            recorded.name_from(names, &run);
         } else {
             let run = recorded.wb(&words(step["run"].as_array().expect("a command")));
+            recorded.name_from(names, &run);
             recorded.compare(step, &run);
         }
     }
+}
+
+#[test]
+fn a_move_to_another_board_is_not_an_option() {
+    let recorded = Recorded::new("to-board");
+    let run = recorded.wb(&["note", "mv", "PLANT", "--to-board", "kitchen"]);
+    assert_eq!(run.code, 2, "{}", run.stderr);
+    assert!(
+        run.stderr
+            .starts_with("error: unexpected argument '--to-board' found"),
+        "{}",
+        run.stderr
+    );
 }

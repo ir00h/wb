@@ -2,6 +2,7 @@ mod add;
 mod edit;
 mod history;
 mod list;
+mod mv;
 mod set;
 mod show;
 
@@ -71,7 +72,7 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
-        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. A note without --section goes into the board's default section.\n\nRefused: a section the config lacks, a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
+        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. A note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note add --title \"Plant list\" --body \"Beans and peas.\"\n  wb --workspace boards --board garden note add --title \"Seed order\" --section Beds --tag plan\n  cat plan.md | wb --workspace boards --board garden note add --source \"garden diary\""
     )]
     Add {
@@ -92,6 +93,24 @@ pub enum NoteCommand {
         source: Option<String>,
         #[command(flatten)]
         body: BodyArgs,
+        #[arg(
+            long,
+            help = "Add the section, and the sections above it, when the config lacks them"
+        )]
+        create: bool,
+        #[arg(
+            long,
+            value_name = "NAME",
+            help = "Put the note onto this stack in its section, making the stack when no note names it yet"
+        )]
+        stack: Option<String>,
+        #[arg(
+            long,
+            value_name = "N",
+            requires = "stack",
+            help = "With --stack: its place in the stack, a number (lower is nearer the top) [default: on top, as the newest]"
+        )]
+        order: Option<f64>,
     },
     #[command(
         about = "Change a note's tags, source or other front matter keys",
@@ -121,6 +140,35 @@ pub enum NoteCommand {
             help = "A front matter key, as `name=value`. Repeat for more"
         )]
         keys: Vec<String>,
+    },
+    #[command(
+        about = "Move a note to another section",
+        long_about = "Move a note to another section (`--section none` for none); the app moves its card. A note that changes section leaves its stack and its place in the old section's order.\n\nJSON: {id, board, path, section, rewritten: [board#id], attachments, left_stack}; `rewritten` is empty and `attachments` false for a move inside the board, and `left_stack` names the stack the note left.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note mv n3 --section \"Beds / Spring\"\n  wb --workspace boards --board garden note mv n3 --section \"Shed / Pots\" --create"
+    )]
+    Mv {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(
+            long,
+            value_name = "SECTION|none",
+            help = "The section: a path, an id, or `none`"
+        )]
+        section: Option<String>,
+        #[arg(
+            long,
+            help = "Add the section, and the sections above it, when the config lacks them"
+        )]
+        create: bool,
+    },
+    #[command(
+        about = "Move a note on to the next section of its section, as ⌘Enter does in the app",
+        long_about = "Move a note to the next section of the section it is in: the one the section's `next` in board.config.json names, where the app's ⌘Enter moves a note too. It goes to the bottom there, out of its stack and its place in the old section's order; the app moves its card. A note in no section, or in a section without a next one, is refused. Notes still move anywhere with `wb note mv`.\n\nJSON: {id, board, path, from, section, next}; `from` and `section` are paths, `next` the id of the section it is in now.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note next n3"
+    )]
+    Next {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
     },
     #[command(
         about = "Replace a note's title or body, or add to its body",
@@ -178,10 +226,16 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             tags,
             source,
             body,
+            create,
+            stack,
+            order,
         } => {
             let request = add::NewNote {
                 title,
                 section,
+                create,
+                stack,
+                order,
                 tags,
                 source: source.unwrap_or_default(),
                 body: read_body(body)?,
@@ -203,6 +257,16 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             };
             emit(cx.json, &set::set(cx, &id, change)?, set::render)
         }
+        NoteCommand::Mv {
+            id,
+            section,
+            create,
+        } => emit(
+            cx.json,
+            &mv::move_note(cx, &id, section.as_deref(), create)?,
+            mv::render_moved,
+        ),
+        NoteCommand::Next { id } => emit(cx.json, &mv::move_next(cx, &id)?, mv::render_moved_on),
         NoteCommand::Edit {
             id,
             title,

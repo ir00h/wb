@@ -1,8 +1,9 @@
 use std::fmt::Write;
 
 use wb_model::{
-    BodyChange, Change, ExtraChange, ExtraKey, KeysEdit, Note, NoteEdit, NoteState, Op, Parsed,
-    Refused, Tag, TagsChange, edit_note, extra_keys, inverse, parse, set_keys,
+    BoardConfig, BodyChange, Change, ExtraChange, ExtraKey, KeysEdit, Note, NoteEdit, NoteState,
+    Op, Parsed, Place, Refused, SectionId, SectionPath, SectionRef, SectionTree, Tag, TagsChange,
+    edit_note, extra_keys, inverse, move_note, parse, set_keys,
 };
 
 const CASES: u64 = 4000;
@@ -10,6 +11,29 @@ const WORDS: [&str; 8] = [
     "tomato", "basil", "Beans", "peas", "kale", "Seed", "#plan", "row two",
 ];
 const KEYS: [&str; 4] = ["supersedes", "colour", "due", "variety"];
+const PATHS: [&str; 4] = ["Beds", "beds / spring", "Shed / Pots", "Seed  trays"];
+const STACKS: [&str; 2] = ["Pile", "Herbs to sow"];
+const BEDS: &str = "s1beds0";
+const SPRING: &str = "s2sprng";
+const GONE: &str = "s9gone0";
+
+fn sections() -> SectionTree {
+    let mut config = BoardConfig::default();
+    let beds = SectionId::parse(BEDS).expect("id");
+    config
+        .add_section(&beds, "Beds", None, "", None)
+        .expect("Beds");
+    config
+        .add_section(
+            &SectionId::parse(SPRING).expect("id"),
+            "Spring",
+            Some(&beds),
+            "",
+            None,
+        )
+        .expect("Spring");
+    SectionTree::from_config(&config)
+}
 
 struct Dice(u64);
 
@@ -59,6 +83,15 @@ impl Dice {
 
 fn note(dice: &mut Dice) -> Note {
     let mut text = String::from("---\nid: n1\n");
+    if dice.coin() {
+        let _ = writeln!(text, "section: {}", PATHS[dice.below(PATHS.len())]);
+    }
+    if dice.coin() {
+        let _ = writeln!(text, "stack: {}", STACKS[dice.below(STACKS.len())]);
+    }
+    if dice.coin() {
+        let _ = writeln!(text, "order: {}", dice.below(4) * 512);
+    }
     let tags = dice.words(3);
     if !tags.is_empty() {
         let _ = writeln!(text, "tags: [{}]", tags.join(", "));
@@ -80,8 +113,49 @@ fn base<T>(dice: &mut Dice, now: T) -> Option<T> {
     dice.coin().then_some(now)
 }
 
+fn place(dice: &mut Dice) -> Place {
+    let section = match dice.below(5) {
+        0 => None,
+        1 => Some(SectionRef::Id {
+            id: SectionId::parse(BEDS).expect("id"),
+        }),
+        2 => Some(SectionRef::Id {
+            id: SectionId::parse(SPRING).expect("id"),
+        }),
+        3 => Some(SectionRef::Id {
+            id: SectionId::parse(GONE).expect("id"),
+        }),
+        _ => {
+            SectionPath::parse(PATHS[dice.below(PATHS.len())]).map(|path| SectionRef::Path { path })
+        }
+    };
+    Place {
+        section,
+        stack: dice
+            .coin()
+            .then(|| STACKS[dice.below(STACKS.len())].to_owned()),
+        order: dice
+            .coin()
+            .then(|| f64::from(u32::try_from(dice.below(9)).expect("small")) * 128.0),
+    }
+}
+
 fn op(dice: &mut Dice, before: &Note) -> Op {
     let note = before.id.clone();
+    if dice.below(3) == 0 {
+        let base = match dice.below(3) {
+            0 => None,
+            1 => Some(Place::of(&before.placement)),
+            _ => Some(place(dice)),
+        };
+        return Op::MoveNote {
+            note,
+            place: Change {
+                base,
+                to: place(dice),
+            },
+        };
+    }
     if dice.coin() {
         let body = match dice.below(3) {
             0 => None,
@@ -146,6 +220,7 @@ fn apply(op: &Op, note: &Note) -> Result<Note, Refused> {
     match op {
         Op::EditNote { edit, .. } => edit_note(note, edit),
         Op::SetKeys { keys, .. } => set_keys(note, keys),
+        Op::MoveNote { place, .. } => move_note(note, place, &sections()),
         other => panic!("not a change of one note's text: {other:?}"),
     }
 }
@@ -157,7 +232,7 @@ fn state(note: Note) -> NoteState {
 #[test]
 fn every_change_followed_by_its_inverse_gives_the_note_back() {
     let mut dice = Dice(0x9e37_79b9_7f4a_7c15);
-    let mut applied = 0;
+    let (mut applied, mut moves) = (0, 0);
     for case in 0..CASES {
         let before = note(&mut dice);
         let op = op(&mut dice, &before);
@@ -165,6 +240,7 @@ fn every_change_followed_by_its_inverse_gives_the_note_back() {
             continue;
         };
         applied += 1;
+        moves += u64::from(matches!(op, Op::MoveNote { .. }));
         let undo = inverse(
             &op,
             Some(&state(before.clone())),
@@ -180,6 +256,7 @@ fn every_change_followed_by_its_inverse_gives_the_note_back() {
         applied > CASES / 2,
         "only {applied} of {CASES} changes applied"
     );
+    assert!(moves > CASES / 10, "only {moves} of {CASES} moves applied");
 }
 
 #[test]

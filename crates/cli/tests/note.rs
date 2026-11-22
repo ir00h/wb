@@ -301,7 +301,7 @@ fn note_add_goes_to_the_default_section_or_to_none_and_refuses_a_missing_one() {
         (missing.code, missing.stderr.as_str()),
         (
             1,
-            "There is no section \"Shed\" on this board; sections: Beds; Beds / Spring; Beds / Spring / Herbs; Seed trays.\n"
+            "There is no section \"Shed\" on this board (pass --create to add it); sections: Beds; Beds / Spring; Beds / Spring / Herbs; Seed trays.\n"
         )
     );
     let loose = garden
