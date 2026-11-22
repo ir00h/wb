@@ -31,7 +31,7 @@ export function CardEditor({ note }: { note: NoteId }) {
   };
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (leftTheCard(event)) {
-      input({ type: "blur" });
+      input({ type: "editorBlurred", note });
     }
   };
   const phase = session.phase;

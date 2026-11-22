@@ -15,7 +15,8 @@ type Props = {
 
 export const CardView = memo(function CardView({ card, placement, hues }: Props) {
   const editing = useWindow(
-    (state) => state.interaction.kind === "editing" && state.interaction.note === card.id,
+    (state) =>
+      state.input.interaction.kind === "editing" && state.input.interaction.note === card.id,
   );
   const observer = useRef<ResizeObserver | null>(null);
   const measure = useCallback(

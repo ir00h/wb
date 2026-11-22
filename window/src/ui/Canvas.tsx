@@ -1,16 +1,219 @@
-import { type MouseEvent, useMemo, type WheelEvent } from "react";
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type RefObject,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import { withKeptCards } from "../domain/board";
-import { layout } from "../domain/layout";
-import { input, pan, useWindow } from "../state/store";
+import type { Button, Context, Mods, Target } from "../domain/interaction";
+import { boundsOf, layout } from "../domain/layout";
+import type { Point, View } from "../domain/view";
+import { input, useWindow } from "../state/store";
 import { CardView } from "./CardView";
 import { SectionFrame } from "./SectionFrame";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
+const DOTS_HIDDEN_BELOW = 0.25;
+const ZOOM_REST_MS = 160;
+const CONTROLS = "button, a, input, textarea, select, [contenteditable], [data-no-drag]";
 
-function dotShift(offset: number): number {
-  return (((offset + DOT_MARGIN) % DOT_STEP) + DOT_STEP) % DOT_STEP;
+const BUTTON_BITS: readonly (readonly [Button, number])[] = [
+  ["primary", 1],
+  ["secondary", 2],
+  ["other", 4],
+];
+
+function buttonOf(code: number): Button {
+  return code === 0 ? "primary" : code === 2 ? "secondary" : "other";
+}
+
+function buttonsOf(bits: number): readonly Button[] {
+  return BUTTON_BITS.filter(([, bit]) => (bits & bit) !== 0).map(([button]) => button);
+}
+
+function modsOf(event: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  shiftKey: boolean;
+}): Mods {
+  return { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
+}
+
+function targetOf(element: EventTarget | null): Target {
+  if (!(element instanceof Element)) {
+    return "empty";
+  }
+  if (element.closest(CONTROLS) !== null) {
+    return "control";
+  }
+  const card = element.closest("[data-card]");
+  if (card !== null) {
+    return card.classList.contains("editing") ? "editingCard" : "card";
+  }
+  return "empty";
+}
+
+function isTyping(element: EventTarget | null): boolean {
+  return (
+    element instanceof HTMLElement &&
+    (element.isContentEditable || element.closest("input, textarea, select") !== null)
+  );
+}
+
+type GestureEvent = UIEvent & {
+  readonly scale: number;
+  readonly clientX: number;
+  readonly clientY: number;
+};
+
+function isGesture(event: Event): event is GestureEvent {
+  return "scale" in event && "clientX" in event;
+}
+
+function dotShift(offset: number, step: number): number {
+  return (((offset + DOT_MARGIN) % step) + step) % step;
+}
+
+type Layers = {
+  readonly world: RefObject<HTMLDivElement | null>;
+  readonly scaled: RefObject<HTMLDivElement | null>;
+  readonly dots: RefObject<HTMLDivElement | null>;
+};
+
+function useViewPainter({ world, scaled, dots }: Layers): void {
+  useLayoutEffect(() => {
+    let painted = useWindow.getState().input.view.zoom;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    const place = (view: View) => {
+      if (world.current !== null) {
+        world.current.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom / painted})`;
+      }
+    };
+    const paint = () => {
+      if (scaled.current !== null) {
+        scaled.current.style.transform = `scale(${painted})`;
+      }
+    };
+    const repaint = () => {
+      if (useWindow.getState().gliding) {
+        rest = setTimeout(repaint, ZOOM_REST_MS);
+        return;
+      }
+      const view = useWindow.getState().input.view;
+      painted = view.zoom;
+      paint();
+      place(view);
+    };
+    const show = (view: View) => {
+      place(view);
+      if (view.zoom !== painted) {
+        clearTimeout(rest);
+        rest = setTimeout(repaint, ZOOM_REST_MS);
+      }
+      const layer = dots.current;
+      if (layer !== null) {
+        const step = DOT_STEP * view.zoom;
+        layer.style.display = view.zoom < DOTS_HIDDEN_BELOW ? "none" : "";
+        layer.style.backgroundSize = `${step}px ${step}px`;
+        layer.style.transform = `translate(${dotShift(view.x, step)}px, ${dotShift(view.y, step)}px)`;
+      }
+    };
+    paint();
+    show(useWindow.getState().input.view);
+    const stop = useWindow.subscribe((state, before) => {
+      if (state.input.view !== before.input.view) {
+        show(state.input.view);
+      }
+    });
+    return () => {
+      stop();
+      clearTimeout(rest);
+    };
+  }, [world, scaled, dots]);
+}
+
+function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Context): void {
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (node === null) {
+      return;
+    }
+    const pointAt = (clientX: number, clientY: number): Point => {
+      const box = node.getBoundingClientRect();
+      return { x: clientX - box.left, y: clientY - box.top };
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const handled = input(
+        {
+          type: "keyDown",
+          code: event.code,
+          mods: modsOf(event),
+          typing: isTyping(event.target),
+        },
+        context(),
+      );
+      if (handled) {
+        event.preventDefault();
+      }
+    };
+    const onKeyUp = (event: KeyboardEvent) => {
+      input({ type: "keyUp", code: event.code });
+    };
+    const onBlur = () => {
+      input({ type: "blur" });
+    };
+    const onWheel = (event: WheelEvent) => {
+      const target = targetOf(event.target);
+      if (target === "control") {
+        return;
+      }
+      event.preventDefault();
+      input({
+        type: "scrolled",
+        at: pointAt(event.clientX, event.clientY),
+        dx: event.deltaX,
+        dy: event.deltaY,
+        mods: modsOf(event),
+        target,
+      });
+    };
+    let pinchScale = 1;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      pinchScale = 1;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      if (!isGesture(event) || event.scale <= 0) {
+        return;
+      }
+      input({
+        type: "pinched",
+        at: pointAt(event.clientX, event.clientY),
+        factor: event.scale / pinchScale,
+      });
+      pinchScale = event.scale;
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    node.addEventListener("wheel", onWheel, { passive: false });
+    node.addEventListener("gesturestart", onGestureStart);
+    node.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+      node.removeEventListener("wheel", onWheel);
+      node.removeEventListener("gesturestart", onGestureStart);
+      node.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, [canvas, context]);
 }
 
 function Strays({ names }: { names: readonly string[] }) {
@@ -51,13 +254,61 @@ type Props = {
 
 export function Canvas({ snapshot, problem }: Props) {
   const heights = useWindow((state) => state.heights);
-  const view = useWindow((state) => state.view);
   const sessions = useWindow((state) => state.sessions);
+  const panning = useWindow((state) => state.input.interaction.kind === "panning");
+  const space = useWindow((state) => state.input.space);
+  const gliding = useWindow((state) => state.gliding);
   const shown = useMemo(() => withKeptCards(snapshot, sessions.values()), [snapshot, sessions]);
   const placed = useMemo(() => layout(shown, heights), [shown, heights]);
+  const bounds = useMemo(() => boundsOf(placed), [placed]);
   const cards = useMemo(() => new Map(shown.notes.map((note) => [note.id, note])), [shown]);
 
-  const onWheel = (event: WheelEvent) => pan(event.deltaX, event.deltaY);
+  const canvas = useRef<HTMLElement>(null);
+  const world = useRef<HTMLDivElement>(null);
+  const scaled = useRef<HTMLDivElement>(null);
+  const dots = useRef<HTMLDivElement>(null);
+  const boundsNow = useRef(bounds);
+  boundsNow.current = bounds;
+  const context = useMemo(
+    () => (): Context => ({
+      viewport: {
+        width: canvas.current?.clientWidth ?? 0,
+        height: canvas.current?.clientHeight ?? 0,
+      },
+      bounds: boundsNow.current,
+    }),
+    [],
+  );
+  const layers = useMemo(() => ({ world, scaled, dots }), []);
+  useViewPainter(layers);
+  useWindowInput(canvas, context);
+
+  const pointAt = (event: PointerEvent): Point => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  };
+  const onPointerDown = (event: PointerEvent) => {
+    input({
+      type: "pressed",
+      at: pointAt(event),
+      button: buttonOf(event.button),
+      target: targetOf(event.target),
+      mods: modsOf(event),
+    });
+  };
+  const onPointerMove = (event: PointerEvent) => {
+    input({ type: "moved", at: pointAt(event), buttons: buttonsOf(event.buttons) });
+    const element = event.currentTarget;
+    if (
+      useWindow.getState().input.interaction.kind === "panning" &&
+      !element.hasPointerCapture(event.pointerId)
+    ) {
+      element.setPointerCapture(event.pointerId);
+    }
+  };
+  const onCancel = () => {
+    input({ type: "cancelled" });
+  };
   const onDoubleClick = (event: MouseEvent) => {
     const target = event.target instanceof Element ? event.target.closest("[data-card]") : null;
     const id = target?.getAttribute("data-card");
@@ -66,31 +317,47 @@ export function Canvas({ snapshot, problem }: Props) {
       input({ type: "doubleClicked", note: card.id });
     }
   };
+  const onContextMenu = (event: MouseEvent) => {
+    if (targetOf(event.target) !== "control") {
+      event.preventDefault();
+    }
+  };
+
+  const classes = [
+    "canvas",
+    problem === null ? "" : "stale",
+    panning ? "panning" : "",
+    space ? "space-pan" : "",
+    gliding ? "gliding" : "",
+  ]
+    .filter((name) => name !== "")
+    .join(" ");
 
   return (
     <main
-      className={problem === null ? "canvas" : "canvas stale"}
-      onWheel={onWheel}
+      ref={canvas}
+      className={classes}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerMove}
+      onPointerCancel={onCancel}
+      onLostPointerCapture={onCancel}
       onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
     >
-      <div
-        className="dots"
-        style={{ transform: `translate(${dotShift(view.x)}px, ${dotShift(view.y)}px)` }}
-      />
-      <div
-        className="world"
-        data-layout={placed.settled ? "settled" : "estimated"}
-        style={{ transform: `translate(${view.x}px, ${view.y}px)` }}
-      >
-        {placed.frames.map((frame) => (
-          <SectionFrame key={frame.section.id} frame={frame} />
-        ))}
-        {placed.cards.map((placement) => {
-          const card = cards.get(placement.note);
-          return card === undefined ? null : (
-            <CardView key={card.id} card={card} placement={placement} hues={snapshot.tags} />
-          );
-        })}
+      <div ref={dots} className="dots" />
+      <div ref={world} className="world" data-layout={placed.settled ? "settled" : "estimated"}>
+        <div ref={scaled} className="world-scale">
+          {placed.frames.map((frame) => (
+            <SectionFrame key={frame.section.id} frame={frame} />
+          ))}
+          {placed.cards.map((placement) => {
+            const card = cards.get(placement.note);
+            return card === undefined ? null : (
+              <CardView key={card.id} card={card} placement={placement} hues={snapshot.tags} />
+            );
+          })}
+        </div>
       </div>
       <Strays names={snapshot.strays} />
       <BoardProblem problem={problem} />

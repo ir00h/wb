@@ -19,14 +19,16 @@ import {
 } from "../domain/editSession";
 import { unreachable } from "../domain/exhaustive";
 import {
-  IDLE,
+  type Context,
+  type Input,
   type InputEvent,
-  type Interaction,
   type InteractionEffect,
+  START,
   step,
 } from "../domain/interaction";
 
 export const SAVE_PAUSE_MS = 700;
+const GLIDE_MS = 420;
 const CLOSE_WAIT_MS = 5_000;
 const CLOSE_SEND_ROUNDS = 2;
 const UNSAVED_ON_CLOSE = "Whiteboard did not quit, because typed text could not be saved.";
@@ -45,31 +47,30 @@ export type BoardState =
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "preview" };
 
-export type View = { readonly x: number; readonly y: number };
-
 export type Notice =
   | { readonly kind: "message"; readonly text: string }
   | { readonly kind: "notQuit"; readonly text: string };
 
 export type WindowState = {
   readonly board: BoardState;
-  readonly interaction: Interaction;
+  readonly input: Input;
+  readonly gliding: boolean;
   readonly sessions: ReadonlyMap<NoteId, EditSession>;
   readonly heights: ReadonlyMap<NoteId, number>;
-  readonly view: View;
   readonly notice: Notice | null;
 };
 
 export const useWindow = create<WindowState>(() => ({
   board: { kind: "opening" },
-  interaction: IDLE,
+  input: START,
+  gliding: false,
   sessions: new Map(),
   heights: new Map(),
-  view: { x: 0, y: 0 },
   notice: null,
 }));
 
 const saveTimers = new Map<NoteId, ReturnType<typeof setTimeout>>();
+let glideTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openSnapshot(): BoardSnapshot | null {
   const board = useWindow.getState().board;
@@ -281,17 +282,28 @@ function runInteractionEffect(effect: InteractionEffect): void {
     case "editorClosed":
       edit(effect.note, { type: "closed" });
       break;
+    case "glide":
+      clearTimeout(glideTimer);
+      useWindow.setState({ gliding: true });
+      glideTimer = setTimeout(() => useWindow.setState({ gliding: false }), GLIDE_MS);
+      break;
     default:
       unreachable(effect);
   }
 }
 
-export function input(event: InputEvent): void {
-  const next = step(useWindow.getState().interaction, event);
-  useWindow.setState({ interaction: next.state });
+const OFF_CANVAS: Context = { viewport: { width: 0, height: 0 }, bounds: null };
+
+export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean {
+  const before = useWindow.getState().input;
+  const next = step(before, event, context);
+  if (next.state !== before) {
+    useWindow.setState({ input: next.state });
+  }
   for (const effect of next.effects) {
     runInteractionEffect(effect);
   }
+  return next.state !== before || next.effects.length > 0;
 }
 
 export function measured(note: NoteId, height: number): void {
@@ -300,10 +312,6 @@ export function measured(note: NoteId, height: number): void {
     return;
   }
   useWindow.setState({ heights: new Map(heights).set(note, height) });
-}
-
-export function pan(dx: number, dy: number): void {
-  useWindow.setState((state) => ({ view: { x: state.view.x - dx, y: state.view.y - dy } }));
 }
 
 export function dismissNotice(): void {

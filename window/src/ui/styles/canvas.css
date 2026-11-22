@@ -15,12 +15,24 @@
   pointer-events: none;
   will-change: transform;
 }
+.canvas.panning {
+  cursor: grabbing;
+}
 .world {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
   will-change: transform;
+}
+.world-scale {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.canvas.gliding .world {
+  transition: transform 0.38s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
 .tinted {
@@ -85,6 +97,12 @@
   transition:
     border-color var(--motion) var(--ease-out),
     box-shadow var(--motion) var(--ease-out);
+}
+.canvas.space-pan .card {
+  cursor: grab;
+}
+.canvas.panning .card {
+  cursor: grabbing;
 }
 .card:hover {
   border-color: #3a3a3a;
