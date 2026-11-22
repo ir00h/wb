@@ -72,6 +72,10 @@ impl Operation {
                 kind: "editNote",
                 note: Some(note.to_string()),
             },
+            Op::SetHead { note, .. } => Operation {
+                kind: "setHead",
+                note: Some(note.to_string()),
+            },
         }
     }
 

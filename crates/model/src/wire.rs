@@ -112,6 +112,10 @@ pub enum Op {
         note: NoteId,
         edit: NoteEdit,
     },
+    SetHead {
+        note: NoteId,
+        head: Change<String>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

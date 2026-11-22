@@ -4,10 +4,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, DraftSection,
-    Error, History, Invalid, Note, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed,
-    Placement, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version, clean_body,
-    clean_title, edit_note, file_name, parse, render, render_content, text, with_content,
+    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, Change,
+    DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteEdit, NoteId, Op,
+    Outcome, Parsed, Placement, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version,
+    clean_body, clean_title, edit_note, file_name, parse, render, render_content, text,
+    with_content,
 };
 
 use crate::failure::{
@@ -162,6 +163,7 @@ impl Board {
             } => self.add_section(&name, parent.as_ref(), &note, hue),
             Op::AddNote { draft } => self.add_note(&draft),
             Op::EditNote { note, edit } => self.edit_note(&note, &edit),
+            Op::SetHead { note, head } => self.set_head(&note, &head),
         }
     }
 
@@ -314,13 +316,22 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
-    pub fn set_head(&self, id: &NoteId, key: &str) -> Result<Outcome, Error> {
+    fn set_head(&self, id: &NoteId, wanted: &Change<String>) -> Result<Outcome, Error> {
         let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
         let sections = self.sections()?;
         let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
             let versions = self.capture(&held, &history, &found)?;
+            if let Some(base) = &wanted.base
+                && versions.find(base).map(|version| &version.id)
+                    != versions.head().map(|version| &version.id)
+            {
+                return Ok(Outcome::Conflict {
+                    current: NoteCard::of(&found.note, &sections),
+                });
+            }
+            let key = wanted.to.as_str();
             let version = versions
                 .find(key)
                 .ok_or_else(|| Error::VersionNotFound {

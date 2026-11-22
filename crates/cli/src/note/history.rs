@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use wb_model::{Error, Outcome};
+use wb_model::{Change, Error, Op, Outcome};
 
 use crate::context::Context;
 use crate::error::{Failure, Result, fail};
@@ -125,14 +125,18 @@ pub fn render_history(shown: &HistoryShown) -> String {
 pub fn head(cx: &Context, text: &str, version: &str) -> Result<HeadSet> {
     let (board, id) = note_ref(cx, text)?;
     let file = live(&board, &id)?;
-    let outcome = board
-        .board
-        .set_head(&file.note.id, version)
-        .map_err(|error| match error {
-            Error::NoteNotFound { .. } => not_found(&board, &id),
-            Error::VersionNotFound { version, .. } => no_version(&id, &version),
-            other => Failure::from(other),
-        })?;
+    let op = Op::SetHead {
+        note: file.note.id.clone(),
+        head: Change {
+            base: None,
+            to: version.to_owned(),
+        },
+    };
+    let outcome = board.board.apply(op).map_err(|error| match error {
+        Error::NoteNotFound { .. } => not_found(&board, &id),
+        Error::VersionNotFound { version, .. } => no_version(&id, &version),
+        other => Failure::from(other),
+    })?;
     if !matches!(outcome, Outcome::Applied { .. }) {
         fail!("the note {id} changed while its head was being set; nothing was written")
     }

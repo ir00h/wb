@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BodyChange, Error, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome,
+    Author, BodyChange, Change, Error, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome,
     Version, render_content,
 };
 
@@ -256,7 +256,7 @@ fn an_earlier_version_made_the_head_is_what_the_file_says_and_the_later_ones_sta
         .expect("edit");
     let first = garden.history(&note.id).versions()[0].clone();
 
-    let outcome = garden.board.set_head(&note.id, "v1").expect("head");
+    let outcome = garden.board.apply(head(&note.id, "v1")).expect("head");
     let Outcome::Applied { note: card } = outcome else {
         panic!("setting the head answered {outcome:?}");
     };
@@ -282,7 +282,10 @@ fn an_earlier_version_made_the_head_is_what_the_file_says_and_the_later_ones_sta
     assert_eq!(history.versions().len(), 4);
     assert_eq!(history.versions()[3].parents, [first.id]);
     let third = history.versions()[2].id.to_string();
-    garden.board.set_head(&note.id, &third).expect("head by id");
+    garden
+        .board
+        .apply(head(&note.id, &third))
+        .expect("head by id");
     assert_eq!(
         garden.board.note(&note.id).expect("note").body,
         "Tomatoes.\n\nBasil.\n\nBeans."
@@ -303,7 +306,7 @@ fn a_text_written_from_outside_is_kept_as_a_version_before_an_earlier_one_is_mad
     fs::write(&file, by_hand).expect("edit by hand");
     let by_hand = garden.says_now(&note.id);
 
-    garden.board.set_head(&note.id, "v1").expect("head");
+    garden.board.apply(head(&note.id, "v1")).expect("head");
 
     let history = garden.history(&note.id);
     assert_eq!(authors(&history), ["wb", "wb", "outside"]);
@@ -313,6 +316,16 @@ fn a_text_written_from_outside_is_kept_as_a_version_before_an_earlier_one_is_mad
         garden.says_now(&note.id),
         garden.said(&note.id, &history.versions()[0])
     );
+}
+
+fn head(note: &NoteId, version: &str) -> Op {
+    Op::SetHead {
+        note: note.clone(),
+        head: Change {
+            base: None,
+            to: version.to_owned(),
+        },
+    }
 }
 
 fn count_the_reads_of_logs(count: Rc<Cell<u32>>) {
@@ -336,9 +349,40 @@ fn an_edit_and_a_head_move_read_the_note_s_log_once() {
     assert_eq!(reads.get(), 1, "reads of the log by one edit");
 
     reads.set(0);
-    garden.board.set_head(&note.id, "v1").expect("head");
+    garden.board.apply(head(&note.id, "v1")).expect("head");
     assert_eq!(reads.get(), 1, "reads of the log by one head move");
     assert_eq!(garden.history(&note.id).versions().len(), 2);
+}
+
+#[test]
+fn a_head_move_based_on_a_head_that_moved_on_is_a_conflict_and_writes_nothing() {
+    let garden = Garden::new("head-base", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    let file = garden.file_of(&note.id);
+    let before = fs::read(&file).expect("note file");
+    let based_on = |base: &str| Op::SetHead {
+        note: note.id.clone(),
+        head: Change {
+            base: Some(base.to_owned()),
+            to: "v1".to_owned(),
+        },
+    };
+
+    let outcome = garden.board.apply(based_on("v1")).expect("head");
+    let Outcome::Conflict { current } = outcome else {
+        panic!("a head move from a stale head answered {outcome:?}");
+    };
+    assert_eq!(current.body, "Tomatoes.\n\nBasil.");
+    assert_eq!(fs::read(&file).expect("note file"), before);
+    assert_eq!(garden.history(&note.id).head_label().as_deref(), Some("v2"));
+
+    let outcome = garden.board.apply(based_on("v2")).expect("head");
+    assert!(matches!(outcome, Outcome::Applied { .. }), "{outcome:?}");
+    assert_eq!(garden.history(&note.id).head_label().as_deref(), Some("v1"));
 }
 
 #[test]
@@ -355,7 +399,7 @@ fn a_version_the_history_lacks_is_refused_and_nothing_is_written() {
     let log_before = fs::read(&log).expect("log");
 
     assert_eq!(
-        garden.board.set_head(&note.id, "v9"),
+        garden.board.apply(head(&note.id, "v9")),
         Err(Error::VersionNotFound {
             note: note.id.clone(),
             version: "v9".to_owned()
