@@ -17,7 +17,9 @@ const NAMES_ONLY_THE_CORE_USES: [&str; 6] = [
     "\"board.json\"",
     "\"board.config.json\"",
 ];
-const FILE_SYSTEM_PATH: &str = "fs::";
+const FILE_SYSTEM_MODULE: &str = "fs";
+const PATH_SEPARATOR: &str = "::";
+const PLAIN_IMPORT: (&str, &str) = ("use std::", ";");
 const FILE_HANDLES: [&str; 2] = ["File", "OpenOptions"];
 const FILE_SYSTEM_CALLS_WB_MAKES: [&str; 2] = ["fs::create_dir_all", "fs::read_to_string"];
 
@@ -71,19 +73,27 @@ fn a_config_an_outside_program_empties_before_writing_it_again_is_waited_out() {
     );
 }
 
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
 fn file_system_calls(text: &str) -> Vec<String> {
-    let mut calls: Vec<String> = text
-        .match_indices(FILE_SYSTEM_PATH)
-        .map(|(at, _)| {
-            let name: String = text[at + FILE_SYSTEM_PATH.len()..]
-                .chars()
-                .take_while(|c| c.is_alphanumeric() || *c == '_')
-                .collect();
-            format!("{FILE_SYSTEM_PATH}{name}")
-        })
-        .collect();
+    let mut calls = Vec::new();
+    for (at, _) in text.match_indices(FILE_SYSTEM_MODULE) {
+        let (before, after) = (&text[..at], &text[at + FILE_SYSTEM_MODULE.len()..]);
+        if before.ends_with(is_word) || after.starts_with(is_word) {
+            continue;
+        }
+        if let Some(rest) = after.strip_prefix(PATH_SEPARATOR) {
+            let name: String = rest.chars().take_while(|c| is_word(*c)).collect();
+            calls.push(format!("{FILE_SYSTEM_MODULE}{PATH_SEPARATOR}{name}"));
+        } else if !(before.ends_with(PLAIN_IMPORT.0) && after.starts_with(PLAIN_IMPORT.1)) {
+            let used_as: String = after.chars().take_while(|c| *c != '\n').collect();
+            calls.push(format!("{FILE_SYSTEM_MODULE}{used_as}"));
+        }
+    }
     calls.extend(
-        text.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        text.split(|c: char| !is_word(c))
             .filter(|word| FILE_HANDLES.contains(word))
             .map(str::to_owned),
     );
