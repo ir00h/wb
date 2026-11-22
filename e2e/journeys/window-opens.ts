@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { TEST_RUN_TITLE } from "../channel.ts";
 import type { Journey } from "../driver.ts";
 import { readPng } from "../png.ts";
 
@@ -28,7 +29,7 @@ export const windowOpens: Journey = {
     );
 
     const facts = await app.window();
-    assert.equal(facts.title, PRODUCT_NAME);
+    assert.equal(facts.title, facts.background ? TEST_RUN_TITLE : PRODUCT_NAME);
     assert.equal(facts.visible, true, "the window is not visible on screen");
 
     const rendering = await app.evaluate(

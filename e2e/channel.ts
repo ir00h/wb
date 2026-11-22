@@ -29,6 +29,8 @@ const OUTPUT_TAIL_LINES = 8;
 const TOKEN_BYTES = 32;
 
 export const TOKEN_VARIABLE = "WB_AUTOMATION_TOKEN";
+export const TEST_RUN_TITLE = "Whiteboard test run, do not use";
+const NORMAL_WINDOW_LEVEL = 0;
 
 export function authorization(token: string): Readonly<Record<string, string>> {
   return { authorization: `Bearer ${token}` };
@@ -45,6 +47,19 @@ class ChannelFailure extends Error {}
 
 function zeroSize(facts: WindowFacts): string {
   return `the window is ${facts.width} x ${facts.height} points, so nothing in it can be seen; give the main window a width and a height in tauri.conf.json`;
+}
+
+function reachableByHand(facts: WindowFacts): string | null {
+  if (facts.ignoresCursor !== true) {
+    return "the window in background mode takes clicks from the person at this machine; make it ignore cursor events when it is built";
+  }
+  if (facts.title !== TEST_RUN_TITLE) {
+    return `the window in background mode is titled "${facts.title}", so a person can take it for the app; title it "${TEST_RUN_TITLE}"`;
+  }
+  if (facts.level === null || facts.level >= NORMAL_WINDOW_LEVEL) {
+    return `the window in background mode is at level ${facts.level}, in front of the person's windows; keep it below the normal level`;
+  }
+  return null;
 }
 
 function tookFocus(samples: number): string {
@@ -404,6 +419,10 @@ export class ChannelDriver implements Driver {
     const facts = await app.window();
     if (facts.width <= 0 || facts.height <= 0) {
       throw new ChannelFailure(zeroSize(facts));
+    }
+    const reachable = this.#background ? reachableByHand(facts) : null;
+    if (reachable !== null) {
+      throw new ChannelFailure(reachable);
     }
     return app;
   }

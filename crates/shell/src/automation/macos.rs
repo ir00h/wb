@@ -9,6 +9,8 @@ use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSData, NSPoint, NSRange, NSRect, NSString};
 use tauri::webview::PlatformWebview;
 
+use super::Placement;
+
 const PNG_FILE_TYPE: usize = 4;
 const NOT_FOUND: usize = isize::MAX.unsigned_abs();
 
@@ -37,9 +39,25 @@ pub fn keep_rendering_when_hidden(platform: &PlatformWebview) -> Result<(), Stri
 }
 
 pub fn window_number(platform: &PlatformWebview) -> Result<isize, String> {
-    let window = unsafe { platform.ns_window().cast::<AnyObject>().as_ref() }
-        .ok_or_else(|| "the web view has no native window".to_owned())?;
+    let window = window_of(platform)?;
     Ok(unsafe { msg_send![window, windowNumber] })
+}
+
+pub fn placement(platform: &PlatformWebview) -> Result<Placement, String> {
+    let window = window_of(platform)?;
+    unsafe {
+        let screen: *mut AnyObject = msg_send![window, screen];
+        let screen = screen.as_ref().and_then(|screen| {
+            let name: *mut NSString = msg_send![screen, localizedName];
+            name.as_ref().map(NSString::to_string)
+        });
+        Ok(Placement {
+            window_number: msg_send![window, windowNumber],
+            level: msg_send![window, level],
+            ignores_cursor: msg_send![window, ignoresMouseEvents],
+            screen,
+        })
+    }
 }
 
 pub fn snapshot(platform: &PlatformWebview, reply: Sender<Result<Vec<u8>, String>>) {

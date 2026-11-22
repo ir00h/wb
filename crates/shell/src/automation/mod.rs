@@ -26,6 +26,7 @@ const TOKEN_VARIABLE: &str = "WB_AUTOMATION_TOKEN";
 const TOKEN_MIN_LENGTH: usize = 32;
 const TOKEN_SCHEME: &str = "Bearer ";
 const LISTENING_ANNOUNCEMENT: &str = "AUTOMATION_LISTENING";
+const TEST_RUN_TITLE: &str = "Whiteboard test run, do not use";
 const SETTLE_COMMAND: &str = "settle_evaluation";
 const EVALUATION_TIMEOUT: Duration = Duration::from_secs(10);
 const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, GET /snapshot, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
@@ -258,21 +259,26 @@ impl Automation {
         }
     }
 
-    pub fn prepare_window<'a>(
-        &self,
-        window: WebviewWindowBuilder<'a, Wry, App>,
-    ) -> WebviewWindowBuilder<'a, Wry, App> {
+    pub fn open_window(&self, window: WebviewWindowBuilder<'_, Wry, App>) -> tauri::Result<()> {
         let Some(channel) = self.channel.clone() else {
-            return window;
+            return window.build().map(drop);
         };
-        window
-            .incognito(true)
-            .focused(!channel.background)
-            .on_page_load(move |window, payload| {
-                if payload.event() == PageLoadEvent::Finished {
-                    channel.start(window);
-                }
-            })
+        let background = channel.background;
+        let window =
+            window
+                .incognito(true)
+                .focused(!background)
+                .on_page_load(move |window, payload| {
+                    if payload.event() == PageLoadEvent::Finished {
+                        channel.start(window);
+                    }
+                });
+        if !background {
+            return window.build().map(drop);
+        }
+        mark_as_test_run(window)
+            .build()?
+            .set_ignore_cursor_events(true)
     }
 
     pub fn prepare_app(&self, mut app: App) -> App {
@@ -281,6 +287,15 @@ impl Automation {
         }
         app
     }
+}
+
+fn mark_as_test_run(
+    window: WebviewWindowBuilder<'_, Wry, App>,
+) -> WebviewWindowBuilder<'_, Wry, App> {
+    let window = window.title(TEST_RUN_TITLE).always_on_bottom(true);
+    #[cfg(target_os = "macos")]
+    let window = window.hidden_title(false);
+    window
 }
 
 #[cfg(target_os = "macos")]
@@ -735,11 +750,24 @@ fn click(_window: &WebviewWindow, _body: &str) -> Reply {
     Reply::Failed("clicking through the channel exists only on macOS".to_owned())
 }
 
+struct Placement {
+    window_number: isize,
+    level: isize,
+    ignores_cursor: bool,
+    screen: Option<String>,
+}
+
 #[cfg(target_os = "macos")]
-fn window_number(window: &WebviewWindow) -> Result<isize, String> {
+fn placement(window: &WebviewWindow) -> Result<Option<Placement>, String> {
     on_main_thread(window, |webview, reply| {
-        let _ = reply.send(macos::window_number(webview));
+        let _ = reply.send(macos::placement(webview));
     })?
+    .map(Some)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn placement(_window: &WebviewWindow) -> Result<Option<Placement>, String> {
+    Ok(None)
 }
 
 fn window_facts(window: &WebviewWindow, background: bool) -> Reply {
@@ -751,17 +779,17 @@ fn window_facts(window: &WebviewWindow, background: bool) -> Reply {
             .to_logical::<f64>(scale);
         let title = window.title().map_err(|error| error.to_string())?;
         let visible = window.is_visible().map_err(|error| error.to_string())?;
-        #[cfg(target_os = "macos")]
-        let window_number = Some(window_number(window)?);
-        #[cfg(not(target_os = "macos"))]
-        let window_number: Option<isize> = None;
+        let placement = placement(window)?;
         let facts = serde_json::json!({
             "title": title,
             "width": size.width,
             "height": size.height,
             "scale": scale,
             "visible": visible,
-            "windowNumber": window_number,
+            "windowNumber": placement.as_ref().map(|placement| placement.window_number),
+            "level": placement.as_ref().map(|placement| placement.level),
+            "ignoresCursor": placement.as_ref().map(|placement| placement.ignores_cursor),
+            "screen": placement.and_then(|placement| placement.screen),
             "background": background,
         });
         Ok(facts.to_string())

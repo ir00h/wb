@@ -5,7 +5,7 @@ import type { Key } from "./driver.ts";
 
 const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <command> [arguments]
   <address> and <token> are the address and the token in the line node e2e/scratch-app.ts prints, like http://127.0.0.1:50123
-  window                     the window's title, size, scale, visibility and background mode
+  window                     the window's title, size, scale, visibility, level, screen, whether it ignores the cursor, and background mode
   doctor                     the window facts and what the page shows, without changing anything
   eval <body>                run <body> as an async function in the page and print its value
   type <text>                type <text> one character at a time as system text input

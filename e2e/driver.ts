@@ -30,6 +30,9 @@ export type WindowFacts = {
   readonly scale: number;
   readonly visible: boolean;
   readonly windowNumber: number | null;
+  readonly level: number | null;
+  readonly ignoresCursor: boolean | null;
+  readonly screen: string | null;
   readonly background: boolean;
 };
 

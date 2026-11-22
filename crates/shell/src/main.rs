@@ -75,7 +75,8 @@ fn run() -> Result<(), Box<dyn Error>> {
             )));
             let window = main_window(app)?;
             #[cfg(feature = "automation")]
-            let window = window_automation.prepare_window(window);
+            window_automation.open_window(window)?;
+            #[cfg(not(feature = "automation"))]
             window.build()?;
             Ok(())
         })
