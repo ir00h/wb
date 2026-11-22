@@ -11,7 +11,7 @@ use crate::lock::Held;
 use crate::replace::{Created, Replaced, Target, create_new, replace_if_unchanged};
 
 pub const ATTEMPTS: usize = 16;
-const LOOKS_AT_A_BLANK_FILE: usize = 6;
+const LOOKS_AT_A_FILE_BEING_WRITTEN: usize = 6;
 const PAUSE_BEFORE_ANOTHER_LOOK: Duration = Duration::from_millis(25);
 
 fn read_bytes(path: &Path) -> Result<Option<Vec<u8>>, Error> {
@@ -34,10 +34,17 @@ fn is_blank(bytes: &[u8]) -> bool {
     bytes.iter().all(u8::is_ascii_whitespace)
 }
 
+fn is_being_written(path: &Path, bytes: &[u8]) -> bool {
+    is_blank(bytes) || parse(path, Some(bytes)).is_err()
+}
+
 fn read_when_settled(path: &Path) -> Result<Option<Vec<u8>>, Error> {
     let mut bytes = read_bytes(path)?;
-    for _ in 1..LOOKS_AT_A_BLANK_FILE {
-        if !bytes.as_deref().is_some_and(is_blank) {
+    for _ in 1..LOOKS_AT_A_FILE_BEING_WRITTEN {
+        if !bytes
+            .as_deref()
+            .is_some_and(|bytes| is_being_written(path, bytes))
+        {
             break;
         }
         thread::sleep(PAUSE_BEFORE_ANOTHER_LOOK);
@@ -76,7 +83,7 @@ pub fn change<T>(
         on_disk = match replaced {
             Replaced::Done => return Ok(answer),
             Replaced::NotAPlainFile => return Err(not_a_plain_file(&path)),
-            Replaced::Changed { now } if !is_blank(&now) => Some(now),
+            Replaced::Changed { now } if !is_being_written(&path, &now) => Some(now),
             Replaced::Changed { .. } | Replaced::Gone => read_when_settled(&path)?,
         };
     }

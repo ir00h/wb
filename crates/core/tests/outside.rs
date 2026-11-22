@@ -6,18 +6,29 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::{Scratch, add_note, add_section, with_an_editor_that_saves_in_time};
-use wb_model::CONFIG_FILE;
+use wb_model::{CONFIG_FILE, NoteDraft, Op, Outcome};
 
 const SAVE_TAKES: Duration = Duration::from_millis(40);
 const SAVED_BY_AN_EDITOR: &str = "{\n  \"version\": 1,\n  \"theme\": \"meadow\",\n  \"sections\": [\n    {\n      \"id\": \"s000001\",\n      \"name\": \"Beds\"\n    }\n  ],\n  \"defaultSection\": \"s000001\"\n}\n";
 
 fn start_a_save_in_place(config: &std::path::Path) -> thread::JoinHandle<Duration> {
-    let mut emptied = File::create(config).expect("config emptied by the editor");
+    start_a_save_in_place_that_pauses_after(config, 0)
+}
+
+fn start_a_save_in_place_that_pauses_after(
+    config: &std::path::Path,
+    written_before_the_pause: usize,
+) -> thread::JoinHandle<Duration> {
+    let (first, rest) = SAVED_BY_AN_EDITOR
+        .as_bytes()
+        .split_at(written_before_the_pause);
+    let mut saving = File::create(config).expect("config emptied by the editor");
+    saving.write_all(first).expect("start of the config");
     let emptied_at = Instant::now();
     thread::spawn(move || {
         thread::sleep(SAVE_TAKES);
-        emptied
-            .write_all(SAVED_BY_AN_EDITOR.as_bytes())
+        saving
+            .write_all(rest)
             .expect("config written by the editor");
         emptied_at.elapsed()
     })
@@ -63,6 +74,35 @@ fn a_note_added_while_an_editor_saves_the_config_in_place_lands_in_the_default_s
         Some("s000001".to_owned()),
         "the note missed the default section of the config the editor was saving"
     );
+}
+
+#[test]
+fn a_note_added_while_an_editor_has_written_half_the_config_lands_in_the_default_section() {
+    let note = with_an_editor_that_saves_in_time(|| {
+        let scratch = Scratch::new("config-half-written-note");
+        let board = scratch.garden();
+        let config = scratch.path().join("garden").join(CONFIG_FILE);
+
+        let editor = start_a_save_in_place_that_pauses_after(&config, SAVED_BY_AN_EDITOR.len() / 2);
+        let note = board.apply(Op::AddNote {
+            draft: NoteDraft {
+                title: "Plant list".to_owned(),
+                ..NoteDraft::default()
+            },
+        });
+        (editor.join().expect("editor"), note)
+    });
+
+    match note {
+        Ok(Outcome::Applied { note }) => assert_eq!(
+            note.section.as_ref().map(ToString::to_string),
+            Some("s000001".to_owned()),
+            "the note missed the default section of the config the editor was saving"
+        ),
+        other => {
+            panic!("a note added while an editor had written half the config answered {other:?}")
+        }
+    }
 }
 
 #[test]
@@ -320,7 +360,7 @@ fn a_title_change_never_renames_over_a_file_that_holds_the_new_name() {
         )
     );
     assert!(
-        matches!(&answer, Ok(wb_model::Outcome::Applied { note }) if note.title == "Beets"),
+        matches!(&answer, Ok(Outcome::Applied { note }) if note.title == "Beets"),
         "{answer:?}"
     );
 }
