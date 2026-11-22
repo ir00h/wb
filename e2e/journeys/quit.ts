@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { readdir, readFile, rename } from "node:fs/promises";
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { centreOf, editorText, launchGarden, openEditor } from "../board-page.ts";
 import type { Journey, RunningApp, WayOut } from "../driver.ts";
-import { BOARD, wb } from "../garden.ts";
+import { BOARD } from "../garden.ts";
 
 const WAYS_OUT: readonly WayOut[] = ["quit", "close", "terminate"];
 const DELAYS_MS: readonly number[] = [0, 300];
@@ -17,13 +17,30 @@ const HOMELESS = " Typed while the board was gone.";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function noteText(workspace: string, note: string): Promise<string> {
+async function notePath(workspace: string, note: string): Promise<string> {
   const board = join(workspace, BOARD);
   const name = (await readdir(board)).find((entry) => entry.endsWith(`-${note}.md`));
   if (name === undefined) {
     throw new Error(`no file holds the note ${note}`);
   }
-  return readFile(join(board, name), "utf8");
+  return join(board, name);
+}
+
+async function noteText(workspace: string, note: string): Promise<string> {
+  return readFile(await notePath(workspace, note), "utf8");
+}
+
+async function writeBodyAsAnotherProgram(
+  workspace: string,
+  note: string,
+  body: string,
+): Promise<void> {
+  const path = await notePath(workspace, note);
+  const text = await readFile(path, "utf8");
+  const bodyStart = text.indexOf("\n\n", text.indexOf("# ")) + 2;
+  const written = join(workspace, `${note}.outside`);
+  await writeFile(written, `${text.slice(0, bodyStart)}${body}\n`);
+  await rename(written, path);
 }
 
 type AfterOutsideEdit = "conflict" | "followed";
@@ -49,7 +66,7 @@ function shownAfterOutsideEdit(
     )
     .catch((cause: unknown) => {
       throw new Error(
-        `the page showed neither a conflict nor the outside text within ${OUTSIDE_EDIT_SHOWN_MS} ms of \`wb note edit\``,
+        `the page showed neither a conflict nor the outside text within ${OUTSIDE_EDIT_SHOWN_MS} ms of the write to the note's file`,
         { cause },
       );
     });
@@ -67,13 +84,13 @@ async function holdTypedTextInAConflict(
       throw new Error("the editor closed while text was typed into it");
     }
     const theirs = `${THEIRS} Try ${attempt}.`;
-    await wb(workspace, "note", "edit", note, "--body", theirs);
+    await writeBodyAsAnotherProgram(workspace, note, theirs);
     if ((await shownAfterOutsideEdit(app, note, theirs)) === "conflict") {
       return mine;
     }
   }
   throw new Error(
-    `no conflict appeared in ${CONFLICT_TRIES} tries: each time the typed text was saved before \`wb note edit\` wrote the note`,
+    `no conflict appeared in ${CONFLICT_TRIES} tries: each time the typed text was saved before the note's file was written`,
   );
 }
 
