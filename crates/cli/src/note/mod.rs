@@ -63,7 +63,7 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Replace a note's title or body, or add to its body",
-        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - is given, so changing a title never replaces the body by accident.\n\nJSON: {id, path, title}",
+        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - or --append is given, so changing a title never replaces the body by accident. --append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed.\n\nJSON: {id, path, title}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note edit n3 --title \"Plant list, spring\"\n  echo \"Add peas.\" | wb --workspace boards --board garden note edit n3 --append"
     )]
     Edit {
@@ -119,7 +119,7 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             body,
             append,
         } => {
-            let body = if title.is_some() {
+            let body = if title.is_some() && !append {
                 read_given_body(body)?
             } else {
                 read_body(body)?

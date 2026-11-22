@@ -82,7 +82,20 @@ fn note_edit_help_says_a_title_change_ignores_text_on_stdin() {
     let page = help(&scratch, &["note", "edit"], NARROW);
     let words = page.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
-        words.contains("With --title, text on stdin is ignored unless --file - is given"),
+        words.contains(
+            "With --title, text on stdin is ignored unless --file - or --append is given"
+        ),
+        "{page}"
+    );
+}
+
+#[test]
+fn note_edit_help_says_append_always_asks_for_text() {
+    let scratch = Scratch::new("help-note-edit-append");
+    let page = help(&scratch, &["note", "edit"], NARROW);
+    let words = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        words.contains("--append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed."),
         "{page}"
     );
 }

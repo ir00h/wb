@@ -25,6 +25,9 @@ pub fn edit(
     append: bool,
 ) -> Result<Edited> {
     let (board, id) = note_ref(cx, text)?;
+    if append && body.is_none() {
+        fail!("nothing to append: --append takes its text from --body, --file or stdin")
+    }
     if title.is_none() && body.is_none() {
         fail!("nothing to change: pass --title, or text with --body, --file or on stdin")
     }
