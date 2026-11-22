@@ -328,7 +328,7 @@ function move(input: Input, at: Point, buttons: readonly Button[]): Step {
 }
 
 function scroll(input: Input, event: Extract<InputEvent, { type: "scrolled" }>): Step {
-  if (event.target === "control" || event.target === "text") {
+  if (event.target === "text") {
     return unchanged(input);
   }
   if (event.mods.meta || event.mods.ctrl) {

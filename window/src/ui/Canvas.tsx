@@ -171,7 +171,7 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
     };
     const onWheel = (event: WheelEvent) => {
       const target = targetOf(event.target);
-      if (target === "control" || target === "text") {
+      if (target === "text") {
         return;
       }
       event.preventDefault();

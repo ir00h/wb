@@ -81,6 +81,18 @@ async function viewIs(
   return shown;
 }
 
+async function controlAt(app: RunningApp, selector: string): Promise<Point> {
+  const point = await centreOf(app, selector);
+  const hit = await app.evaluate(
+    (wanted, x, y) => document.elementFromPoint(x, y)?.matches(wanted) === true,
+    selector,
+    point.x,
+    point.y,
+  );
+  assert.ok(hit, `${selector} is not under the pointer at ${point.x},${point.y}`);
+  return point;
+}
+
 async function emptyPoint(app: RunningApp): Promise<Point> {
   const point = await app.evaluate(() => {
     const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
@@ -145,6 +157,12 @@ export const panZoom: Journey = {
     await viewIs(app, { x: 0, y: 0, zoom: 1 });
     const start = await boxOf(app, card);
     await app.snapshot(join(artifacts, "pan-zoom-before.png"));
+
+    const checkbox = `[data-card="${garden.notes.peas}"] input[type="checkbox"]`;
+    await app.wheel(await controlAt(app, checkbox), { dy: 40 });
+    await viewIs(app, { x: 0, y: -40, zoom: 1 });
+    await app.wheel(await controlAt(app, checkbox), { dy: -40 });
+    await viewIs(app, { x: 0, y: 0, zoom: 1 });
 
     const empty = await emptyPoint(app);
     await drag(app, empty, { x: -150, y: -90 });

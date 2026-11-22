@@ -208,11 +208,25 @@ describe("scrolling and pinching", () => {
     expect(scrolled.view).toEqual({ x: -12, y: -720, zoom: 1 });
   });
 
-  it("scrolling over a control leaves the view alone", () => {
-    const scrolled = run([
-      { type: "scrolled", at: at(10, 10), dx: 0, dy: 720, mods: NONE, target: "control" },
-    ]);
-    expect(scrolled.view).toBe(START.view);
+  it.each<Target>(["control", "card", "editingCard", "empty"])(
+    "scrolling over %s pans and ⌘-scrolling zooms",
+    (target) => {
+      const scrolled = run([
+        { type: "scrolled", at: at(10, 10), dx: 0, dy: 720, mods: NONE, target },
+      ]);
+      expect(scrolled.view).toEqual({ x: 0, y: -720, zoom: 1 });
+      const zoomed = run([{ type: "scrolled", at: at(10, 10), dx: 0, dy: -50, mods: CMD, target }]);
+      expect(zoomed.view.zoom).toBeCloseTo(Math.exp(0.5), 10);
+    },
+  );
+
+  it("scrolling over a text area leaves the view to the text", () => {
+    for (const mods of [NONE, CMD]) {
+      const scrolled = run([
+        { type: "scrolled", at: at(10, 10), dx: 0, dy: 720, mods, target: "text" },
+      ]);
+      expect(scrolled.view).toBe(START.view);
+    }
   });
 
   it("⌘-scrolling zooms by e to the power of a hundredth of the scroll", () => {
