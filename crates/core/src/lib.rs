@@ -5,7 +5,6 @@ mod folder;
 mod history;
 mod ids;
 pub mod lock;
-mod log_line;
 #[cfg(test)]
 mod outside_writers;
 #[cfg(test)]

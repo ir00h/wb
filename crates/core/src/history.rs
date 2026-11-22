@@ -5,12 +5,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use wb_model::{
-    Author, Error, Event, HISTORY_FOLDER, History, NoteId, Version, VersionId, sha256_hex,
+    Author, Error, Event, HISTORY_FOLDER, History, NoteId, Version, VersionId, log_line, sha256_hex,
 };
 
 use crate::failure::io_failure;
 use crate::lock::{Held, LockKey};
-use crate::log_line;
 
 const LOG_FILE: &str = "log.jsonl";
 const HEAD_FILE: &str = "HEAD";

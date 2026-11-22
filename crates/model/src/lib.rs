@@ -10,6 +10,7 @@ mod error;
 mod hash;
 mod history;
 mod id;
+pub mod log_line;
 mod note;
 mod section_path;
 mod sections;

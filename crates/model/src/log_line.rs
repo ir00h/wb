@@ -1,5 +1,12 @@
+use alloc::borrow::ToOwned;
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec;
+use alloc::vec::Vec;
+
 use serde_json::{Map, Value};
-use wb_model::{Author, Event, Version, VersionId};
+
+use crate::history::{Author, Event, Version, VersionId};
 
 const ID: &str = "id";
 const PARENTS: &str = "parents";
@@ -109,9 +116,8 @@ fn author(fields: &Map<String, Value>) -> Option<Author> {
 
 #[cfg(test)]
 mod tests {
-    use wb_model::{Author, Event, Version, VersionId};
-
     use super::{read, write};
+    use crate::history::{Author, Event, Version, VersionId};
 
     const FIRST: &str = "1a1feaa3cc7-54cba466";
     const WRITTEN: &str = "{\"id\":\"1a1feaa3cc7-54cba466\",\"parents\":[],\"hash\":\"a1518e169b0fd828d1d62af820ba18b845ebe211ed906997311d6e052b86cfc5\",\"at\":1795273931975.0,\"author\":\"wb\",\"sealed\":true}\n";
