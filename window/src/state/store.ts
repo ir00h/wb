@@ -8,6 +8,7 @@ import type { NoteId } from "../bindings/NoteId";
 import type { Outcome } from "../bindings/Outcome";
 import { call, listen, runsInDesktopShell } from "../bridge/desktop";
 import { applyEvents } from "../domain/board";
+import { type CloseEvent, type Closing, NOT_CLOSING, stepClose } from "../domain/closing";
 import {
   beginEditing,
   closeVerdict,
@@ -336,13 +337,17 @@ export function quitWithoutSaving(): void {
   void call("answerClose", { type: "leave" });
 }
 
-let closing = false;
+let closing: Closing = NOT_CLOSING;
+
+function close(event: CloseEvent): void {
+  const next = stepClose(closing, event);
+  closing = next.state;
+  if (next.answer) {
+    void answerClose();
+  }
+}
 
 async function answerClose(): Promise<void> {
-  if (closing) {
-    return;
-  }
-  closing = true;
   try {
     const deadline = Date.now() + CLOSE_WAIT_MS;
     let rounds = 0;
@@ -377,7 +382,7 @@ async function answerClose(): Promise<void> {
       }
     }
   } finally {
-    closing = false;
+    close({ type: "answered" });
   }
 }
 
@@ -395,9 +400,7 @@ export async function start(): Promise<void> {
   const early: BoardUpdate[] = [];
   let opened = false;
   listen("boardHealth", applyHealth);
-  listen("closeRequested", () => {
-    void answerClose();
-  });
+  listen("closeRequested", () => close({ type: "requested" }));
   listen("board", (update) => {
     if (opened) {
       applyUpdate(update);

@@ -1,12 +1,11 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use wb_model::CloseAnswer;
 
 pub const WINDOW_ANSWER_LIMIT: Duration = Duration::from_secs(10);
 const IN_FLIGHT_POLL: Duration = Duration::from_millis(20);
-const NOT_ASKED: u64 = 0;
 
 pub enum ExitRequest {
     Allow,
@@ -25,13 +24,19 @@ pub enum Settle {
     ReplyToTerminate(bool),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Open,
+    Asked { ask: u64, terminate_waits: bool },
+    Leaving { terminate_waits: bool },
+    Left,
+}
+
 pub struct Closing {
     ask: Box<dyn Fn() + Send + Sync>,
     settle: Box<dyn Fn(Settle) + Send + Sync>,
     answer_limit: Duration,
-    leaving: AtomicBool,
-    terminate_waits: AtomicBool,
-    asked: AtomicU64,
+    phase: Mutex<Phase>,
     asks: AtomicU64,
     in_flight: AtomicUsize,
 }
@@ -54,10 +59,8 @@ impl Closing {
             ask: Box::new(ask),
             settle: Box::new(settle),
             answer_limit,
-            leaving: AtomicBool::new(false),
-            terminate_waits: AtomicBool::new(false),
-            asked: AtomicU64::new(NOT_ASKED),
-            asks: AtomicU64::new(NOT_ASKED),
+            phase: Mutex::new(Phase::Open),
+            asks: AtomicU64::new(0),
             in_flight: AtomicUsize::new(0),
         })
     }
@@ -67,71 +70,166 @@ impl Closing {
         InFlight(&self.in_flight)
     }
 
+    fn phase(&self) -> MutexGuard<'_, Phase> {
+        self.phase.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn idle(&self) -> bool {
+        self.in_flight.load(Ordering::SeqCst) == 0
+    }
+
     pub fn exit_requested(self: &Arc<Self>) -> ExitRequest {
-        if !self.leaving.load(Ordering::SeqCst) {
-            self.ask_window();
-            return ExitRequest::Prevent;
+        let mut phase = self.phase();
+        match *phase {
+            Phase::Open | Phase::Asked { .. } => {
+                drop(phase);
+                self.ask_window();
+                ExitRequest::Prevent
+            }
+            Phase::Leaving { .. } => ExitRequest::Prevent,
+            Phase::Left if self.idle() => ExitRequest::Allow,
+            Phase::Left => {
+                *phase = Phase::Leaving {
+                    terminate_waits: false,
+                };
+                drop(phase);
+                self.drain_in_the_background();
+                ExitRequest::Prevent
+            }
         }
-        if self.in_flight.load(Ordering::SeqCst) == 0 {
-            return ExitRequest::Allow;
-        }
-        let closing = Arc::clone(self);
-        std::thread::spawn(move || closing.leave());
-        ExitRequest::Prevent
     }
 
     pub fn terminate_requested(self: &Arc<Self>) -> TerminateReply {
-        if self.leaving.load(Ordering::SeqCst) && self.in_flight.load(Ordering::SeqCst) == 0 {
-            return TerminateReply::Now;
+        let mut phase = self.phase();
+        match *phase {
+            Phase::Open | Phase::Asked { .. } => {
+                drop(phase);
+                self.ask(true);
+                TerminateReply::Later
+            }
+            Phase::Leaving { .. } => {
+                *phase = Phase::Leaving {
+                    terminate_waits: true,
+                };
+                TerminateReply::Later
+            }
+            Phase::Left if self.idle() => TerminateReply::Now,
+            Phase::Left => {
+                *phase = Phase::Leaving {
+                    terminate_waits: true,
+                };
+                drop(phase);
+                self.drain_in_the_background();
+                TerminateReply::Later
+            }
         }
-        self.terminate_waits.store(true, Ordering::SeqCst);
-        self.ask_window();
-        TerminateReply::Later
     }
 
     pub fn ask_window(self: &Arc<Self>) {
-        if self.leaving.load(Ordering::SeqCst) {
-            return;
-        }
-        let ask = self.asks.fetch_add(1, Ordering::SeqCst) + 1;
-        if self
-            .asked
-            .compare_exchange(NOT_ASKED, ask, Ordering::SeqCst, Ordering::SeqCst)
-            .is_ok()
-        {
+        self.ask(false);
+    }
+
+    fn ask(self: &Arc<Self>, terminate: bool) {
+        let mut phase = self.phase();
+        let started = match *phase {
+            Phase::Open => {
+                let ask = self.asks.fetch_add(1, Ordering::SeqCst);
+                *phase = Phase::Asked {
+                    ask,
+                    terminate_waits: terminate,
+                };
+                Some(ask)
+            }
+            Phase::Asked {
+                ask,
+                terminate_waits,
+            } => {
+                *phase = Phase::Asked {
+                    ask,
+                    terminate_waits: terminate_waits || terminate,
+                };
+                None
+            }
+            Phase::Leaving { .. } | Phase::Left => return,
+        };
+        drop(phase);
+        if let Some(ask) = started {
             let closing = Arc::clone(self);
             std::thread::spawn(move || {
                 std::thread::sleep(closing.answer_limit);
-                if closing
-                    .asked
-                    .compare_exchange(ask, NOT_ASKED, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_ok()
-                {
-                    closing.leave();
-                }
+                closing.unanswered(ask);
             });
         }
         (self.ask)();
     }
 
-    pub fn answer(&self, answer: CloseAnswer) {
-        self.asked.store(NOT_ASKED, Ordering::SeqCst);
-        match answer {
-            CloseAnswer::Leave => self.leave(),
-            CloseAnswer::Stay => {
-                if self.terminate_waits.swap(false, Ordering::SeqCst) {
-                    (self.settle)(Settle::ReplyToTerminate(false));
-                }
-            }
+    fn unanswered(&self, unanswered: u64) {
+        let mut phase = self.phase();
+        if let Phase::Asked {
+            ask,
+            terminate_waits,
+        } = *phase
+            && ask == unanswered
+        {
+            *phase = Phase::Leaving { terminate_waits };
+            drop(phase);
+            self.drain();
         }
     }
 
-    fn leave(&self) {
-        self.leaving.store(true, Ordering::SeqCst);
-        while self.in_flight.load(Ordering::SeqCst) > 0 {
+    pub fn answer(&self, answer: CloseAnswer) {
+        let mut phase = self.phase();
+        match (*phase, answer) {
+            (Phase::Open, CloseAnswer::Leave) => {
+                *phase = Phase::Leaving {
+                    terminate_waits: false,
+                };
+                drop(phase);
+                self.drain();
+            }
+            (
+                Phase::Asked {
+                    terminate_waits, ..
+                },
+                CloseAnswer::Leave,
+            ) => {
+                *phase = Phase::Leaving { terminate_waits };
+                drop(phase);
+                self.drain();
+            }
+            (
+                Phase::Asked {
+                    terminate_waits, ..
+                },
+                CloseAnswer::Stay,
+            ) => {
+                *phase = Phase::Open;
+                drop(phase);
+                if terminate_waits {
+                    (self.settle)(Settle::ReplyToTerminate(false));
+                }
+            }
+            (Phase::Open, CloseAnswer::Stay)
+            | (Phase::Leaving { .. } | Phase::Left, CloseAnswer::Leave | CloseAnswer::Stay) => {}
+        }
+    }
+
+    fn drain_in_the_background(self: &Arc<Self>) {
+        let closing = Arc::clone(self);
+        std::thread::spawn(move || closing.drain());
+    }
+
+    fn drain(&self) {
+        while !self.idle() {
             std::thread::sleep(IN_FLIGHT_POLL);
         }
-        (self.settle)(if self.terminate_waits.swap(false, Ordering::SeqCst) {
+        let mut phase = self.phase();
+        let Phase::Leaving { terminate_waits } = *phase else {
+            return;
+        };
+        *phase = Phase::Left;
+        drop(phase);
+        (self.settle)(if terminate_waits {
             Settle::ReplyToTerminate(true)
         } else {
             Settle::Exit
@@ -172,6 +270,20 @@ mod tests {
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(settle);
             }
+        }
+
+        fn wait_for_one(&self, limit: Duration) -> Vec<Settle> {
+            let deadline = std::time::Instant::now() + limit;
+            while self
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_empty()
+                && std::time::Instant::now() < deadline
+            {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.take()
         }
 
         fn take(&self) -> Vec<Settle> {
@@ -251,7 +363,19 @@ mod tests {
     }
 
     #[test]
-    fn a_terminate_request_waits_for_an_operation_in_flight() {
+    fn the_app_settles_once_when_the_window_answers_leave_twice() {
+        let (_, ask) = counted();
+        let settled = Settled::default();
+        let closing = Closing::new(ask, settled.signal(), WINDOW_ANSWER_LIMIT);
+        assert_eq!(closing.terminate_requested(), TerminateReply::Later);
+        closing.answer(CloseAnswer::Leave);
+        closing.answer(CloseAnswer::Leave);
+        closing.answer(CloseAnswer::Stay);
+        assert_eq!(settled.take(), [Settle::ReplyToTerminate(true)]);
+    }
+
+    #[test]
+    fn a_terminate_request_after_the_app_left_is_answered_once_its_operation_ends() {
         let (_, ask) = counted();
         let settled = Settled::default();
         let closing = Closing::new(ask, settled.signal(), WINDOW_ANSWER_LIMIT);
@@ -260,6 +384,23 @@ mod tests {
         let in_flight = closing.operation();
         assert_eq!(closing.terminate_requested(), TerminateReply::Later);
         drop(in_flight);
-        assert_eq!(closing.terminate_requested(), TerminateReply::Now);
+        assert_eq!(
+            settled.wait_for_one(ANSWER_LIMIT * 10),
+            [Settle::ReplyToTerminate(true)]
+        );
+    }
+
+    #[test]
+    fn a_request_after_a_stay_is_asked_again_and_the_second_stay_holds() {
+        let (asked, ask) = counted();
+        let settled = Settled::default();
+        let closing = Closing::new(ask, settled.signal(), ANSWER_LIMIT);
+        closing.ask_window();
+        closing.answer(CloseAnswer::Stay);
+        closing.ask_window();
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
+        closing.answer(CloseAnswer::Stay);
+        std::thread::sleep(ANSWER_LIMIT * 3);
+        assert_eq!(settled.take(), []);
     }
 }
