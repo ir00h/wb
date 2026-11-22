@@ -757,48 +757,87 @@ fn note_edit_appending_with_a_title_takes_the_text_from_stdin() {
 }
 
 #[test]
-fn note_edit_appending_nothing_is_refused_and_changes_nothing() {
+fn note_edit_appending_without_text_names_what_is_missing_and_changes_nothing() {
     let garden = Garden::new("note-edit-append-nothing");
     let id = plant_list(&garden);
     let before = garden.scratch.fingerprint("garden");
-    let nothing = "Nothing to append: --append takes its text from --body, --file or stdin.\n";
-    for (args, stdin) in [
-        (vec!["note", "edit", id.as_str(), "--append"], None),
-        (vec!["note", "edit", id.as_str(), "--append"], Some("  \n")),
-        (
-            vec![
-                "note",
-                "edit",
-                id.as_str(),
-                "--title",
-                "Seed order",
-                "--append",
-            ],
-            None,
-        ),
-        (
-            vec![
-                "note",
-                "edit",
-                id.as_str(),
-                "--title",
-                "Seed order",
-                "--append",
-            ],
-            Some(""),
-        ),
+    let nothing_to_change =
+        "Nothing to change: pass --title, or text with --body, --file or on stdin.\n";
+    let append_needs_text = "--append needs text, with --body, --file or on stdin.\n";
+    let append = vec!["note", "edit", id.as_str(), "--append"];
+    let retitle = vec![
+        "note",
+        "edit",
+        id.as_str(),
+        "--title",
+        "Seed order",
+        "--append",
+    ];
+    for (args, stdin, refusal) in [
+        (&append, None, nothing_to_change),
+        (&append, Some(""), nothing_to_change),
+        (&append, Some("  \n"), nothing_to_change),
+        (&retitle, None, append_needs_text),
+        (&retitle, Some(""), append_needs_text),
+        (&retitle, Some("  \n"), append_needs_text),
     ] {
         let run = match stdin {
-            Some(text) => garden.wb_with_stdin(&args, text),
-            None => garden.wb(&args),
+            Some(text) => garden.wb_with_stdin(args, text),
+            None => garden.wb(args),
         };
         assert_eq!(
             (run.code, run.stdout.as_str(), run.stderr.as_str()),
-            (1, "", nothing),
+            (1, "", refusal),
             "{args:?} with stdin {stdin:?}"
         );
     }
     assert_eq!(garden.scratch.fingerprint("garden"), before);
+}
+
+#[test]
+fn note_edit_appending_empty_text_keeps_the_body() {
+    let garden = Garden::new("note-edit-append-empty");
+    let id = plant_list(&garden);
+    let ids = [(PLANT, id.as_str())];
+    let body = |garden: &Garden| {
+        text_of(
+            &garden.wb(&["note", "show", &id, "--json"]).ok().json(),
+            "body",
+        )
+    };
+    let original = body(&garden);
+    for (args, stdin, file) in [
+        (vec!["--append", "--body", ""], None, "plant-list"),
+        (vec!["--append", "--file", "-"], Some(""), "plant-list"),
+        (
+            vec!["--title", "Seed order", "--append", "--body", ""],
+            None,
+            "seed-order",
+        ),
+    ] {
+        let mut all = vec!["note", "edit", id.as_str()];
+        all.extend_from_slice(&args);
+        let run = match stdin {
+            Some(text) => garden.wb_with_stdin(&all, text),
+            None => garden.wb(&all),
+        };
+        assert_eq!(
+            (
+                run.code,
+                garden.normalise(&run.stdout, &ids),
+                run.stderr.as_str()
+            ),
+            (
+                0,
+                format!("Changed nPLANT0: <tmp>/ws/garden/{file}-nPLANT0.md\n"),
+                ""
+            ),
+            "{args:?} with stdin {stdin:?}"
+        );
+        assert_eq!(body(&garden), original, "{args:?} changed the body");
+    }
+    let note = garden.wb(&["note", "show", &id, "--json"]).ok().json();
+    assert_eq!(text_of(&note, "title"), "Seed order");
 }
 
 #[test]
