@@ -10,12 +10,13 @@ const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <comm
   eval <body>                run <body> as an async function in the page and print its value
   type <text>                type <text> one character at a time as system text input
   key <key> [modifier ..] [down|up]
-                             press one key (Escape, Enter, Tab, Backspace, Space, ArrowUp, ArrowDown, Equal, Minus, Digit0, Digit1, Digit2),
+                             press one key (Escape, Enter, Tab, Backspace, Space, ArrowUp, ArrowDown, Equal, Minus, Digit0, Digit1, Digit2, KeyA),
                              with Meta, Control, Alt or Shift held; down or up sends only that half
   click <selector> [count]   click the centre of the first element matching <selector>; count 2 double-clicks
-  drag <x> <y> <to x> <to y> [right] [space]
+  drag <x> <y> <to x> <to y> [right] [space] [modifier ..]
                              press at (x, y), move there in 10 steps with the button held, let go;
-                             right uses the right button, space holds Space during the drag
+                             right uses the right button, space holds Space during the drag,
+                             Meta, Control, Alt or Shift are held for the whole drag
   wheel <x> <y> <dx> <dy> [modifier ..]
                              scroll by (dx, dy) pixels at (x, y); Control or Meta held zooms
   applied                    how many operations the app has applied, by kind and note
@@ -36,6 +37,7 @@ const KEYS: readonly Key[] = [
   "Digit0",
   "Digit1",
   "Digit2",
+  "KeyA",
 ];
 const MODIFIERS: readonly Modifier[] = ["Meta", "Control", "Alt", "Shift"];
 const DRAG_STEPS = 10;
@@ -162,12 +164,13 @@ async function poke(base: string, command: string, rest: readonly string[]): Pro
       const [x, y, toX, toY] = [0, 1, 2, 3].map((index) => number(rest, index, "a coordinate"));
       const button = rest.includes("right") ? "right" : "left";
       const space = rest.includes("space");
+      const modifiers = modifiersIn(rest.slice(4));
       const at = (step: number) => ({
         x: (x ?? 0) + (((toX ?? 0) - (x ?? 0)) * step) / DRAG_STEPS,
         y: (y ?? 0) + (((toY ?? 0) - (y ?? 0)) * step) / DRAG_STEPS,
       });
       const pointer = (step: number, phase: string) =>
-        send(base, "POST", "/pointer", JSON.stringify({ ...at(step), phase, button }));
+        send(base, "POST", "/pointer", JSON.stringify({ ...at(step), phase, button, modifiers }));
       if (space) {
         await send(base, "POST", "/key", JSON.stringify({ key: "Space", phase: "down" }));
       }
@@ -179,7 +182,7 @@ async function poke(base: string, command: string, rest: readonly string[]): Pro
       if (space) {
         await send(base, "POST", "/key", JSON.stringify({ key: "Space", phase: "up" }));
       }
-      return { dragged: { from: at(0), to: at(DRAG_STEPS), button, space } };
+      return { dragged: { from: at(0), to: at(DRAG_STEPS), button, space, modifiers } };
     }
     case "wheel": {
       const [x, y, dx, dy] = [0, 1, 2, 3].map((index) => number(rest, index, "a number"));

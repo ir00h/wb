@@ -697,7 +697,7 @@ struct ClickRequest {
 }
 
 #[cfg(target_os = "macos")]
-const KEYS: [(&str, macos::Key); 12] = [
+const KEYS: [(&str, macos::Key); 13] = [
     ("Escape", key(53, "\u{1b}")),
     ("Enter", key(36, "\r")),
     ("Tab", key(48, "\t")),
@@ -710,6 +710,7 @@ const KEYS: [(&str, macos::Key); 12] = [
     ("Digit0", key(29, "0")),
     ("Digit1", key(18, "1")),
     ("Digit2", key(19, "2")),
+    ("KeyA", key(0, "a")),
 ];
 
 #[cfg(target_os = "macos")]

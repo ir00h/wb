@@ -18,7 +18,8 @@ export type Key =
   | "Minus"
   | "Digit0"
   | "Digit1"
-  | "Digit2";
+  | "Digit2"
+  | "KeyA";
 
 export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
 
