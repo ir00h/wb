@@ -812,6 +812,36 @@ fn an_edit_that_looks_for_the_note_while_another_writer_renames_it_is_applied() 
     );
 }
 
+fn renamed_by_another_writer_during_the_next_look(garden: &Garden, note: &NoteId, title: &str) {
+    let (other_writer, renamed, title) = (garden.board.clone(), note.clone(), title.to_owned());
+    at_the_next(Moment::AfterTheListing, move |_| {
+        thread::spawn(move || other_writer.apply(set_title(&renamed, &title)))
+            .join()
+            .expect("title change")
+            .expect("title changed");
+    });
+}
+
+#[test]
+fn a_reader_that_looks_for_the_note_while_another_writer_renames_it_finds_it() {
+    let garden = Garden::new("read-during-a-rename");
+    let note = garden.add_note("Harvest log", "Monday: peas.");
+
+    renamed_by_another_writer_during_the_next_look(&garden, &note.id, "Harvest log 2027");
+    let read = garden.board.note(&note.id);
+    renamed_by_another_writer_during_the_next_look(&garden, &note.id, "Harvest log 2028");
+    let file = garden.board.note_file(&note.id);
+
+    assert!(
+        matches!(&read, Ok(read) if read.title == "Harvest log 2027"),
+        "a note read while another writer renamed it answered {read:?}"
+    );
+    assert!(
+        matches!(&file, Ok(file) if file.note.title == "Harvest log 2028" && file.path.exists()),
+        "the file of a note looked up while another writer renamed it answered {file:?}"
+    );
+}
+
 #[test]
 fn an_edit_that_sees_two_files_of_a_note_whose_lock_is_held_waits_for_the_lock() {
     let garden = Garden::new("two-files-under-a-lock");

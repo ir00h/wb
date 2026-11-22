@@ -89,11 +89,22 @@ impl Board {
     }
 
     pub fn note(&self, id: &NoteId) -> Result<Note, Error> {
-        Ok(self.find(id)?.note)
+        Ok(self.find_for_a_reader(id)?.note)
     }
 
     pub fn note_file(&self, id: &NoteId) -> Result<NoteFile, Error> {
-        Ok(self.note_file_of(self.find(id)?))
+        Ok(self.note_file_of(self.find_for_a_reader(id)?))
+    }
+
+    fn find_for_a_reader(&self, id: &NoteId) -> Result<Found, Error> {
+        let key = LockKey::Note(id.clone());
+        match self.find(id) {
+            Err(_) if self.locks.was_ever_taken(&key) => {
+                let _no_writer_renames_it_now = self.lock(&key, &format!("the note `{id}`"))?;
+                self.find(id)
+            }
+            found => found,
+        }
     }
 
     pub fn notes(&self) -> Result<Vec<NoteFile>, Error> {
