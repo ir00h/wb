@@ -63,7 +63,10 @@ function targetOf(element: EventTarget | null): Target {
   if (element.closest(CONTROLS) !== null) {
     return "control";
   }
-  return element.closest("[data-card]") !== null ? "card" : "empty";
+  if (element.closest("[data-card]") !== null) {
+    return "card";
+  }
+  return element.closest("[data-section]") !== null ? "sectionTitle" : "empty";
 }
 
 function focusOf(element: EventTarget | null): Focus {
@@ -308,7 +311,7 @@ export function Canvas({ snapshot, problem }: Props) {
     }
   };
   const onContextMenu = (event: MouseEvent) => {
-    if (targetOf(event.target) === "card" || targetOf(event.target) === "empty") {
+    if (["card", "empty", "sectionTitle"].includes(targetOf(event.target))) {
       event.preventDefault();
     }
   };

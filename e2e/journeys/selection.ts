@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { cardsShown, centreOf, type PageCard, readBoard } from "../board-page.ts";
+import { cardsShown, centreOf, launchGarden, type PageCard, readBoard } from "../board-page.ts";
 import type { Journey, Point, PointerOptions, RunningApp } from "../driver.ts";
 import { addNote, wbPath } from "../garden.ts";
 
@@ -164,6 +164,25 @@ export const selection: Journey = {
     await selectionIs(app, all, "5 cards selected");
     await app.click({ x: first.box.x + first.box.width + 200, y: middle(first).y });
     await selectionIs(app, [], null);
+    await app.quit();
+  },
+};
+
+export const sectionTitleKeepsSelection: Journey = {
+  name: "a click on a section title keeps the selection",
+  async run(driver) {
+    const { app, garden } = await launchGarden(driver);
+    const all = Object.values(garden.notes);
+    await app.press("KeyA", { modifiers: ["Meta"] });
+    await selectionIs(app, all, "4 cards selected");
+    for (const section of [garden.sections.beds, garden.sections.raised]) {
+      await clickChangesNothing(
+        app,
+        `[data-section="${section}"] .section-title`,
+        all,
+        "4 cards selected",
+      );
+    }
     await app.quit();
   },
 };

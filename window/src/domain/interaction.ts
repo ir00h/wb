@@ -30,7 +30,14 @@ export const START_DISTANCE = 4;
 
 export type Button = "primary" | "secondary" | "other";
 
-export type Target = "card" | "editingCard" | "empty" | "control" | "text" | "tool";
+export type Target =
+  | "card"
+  | "editingCard"
+  | "empty"
+  | "sectionTitle"
+  | "control"
+  | "text"
+  | "tool";
 
 export type Focus = "canvas" | "control" | "text";
 
@@ -158,8 +165,8 @@ export const PRESSES: readonly PressRow[] = [
   { targets: ["control"], intent: null },
   { targets: ["card"], shift: true, intent: "toggle" },
   { targets: ["card"], intent: "select" },
-  { targets: ["empty"], shift: true, intent: "box" },
-  { targets: ["empty"], intent: "pan" },
+  { targets: ["empty", "sectionTitle"], shift: true, intent: "box" },
+  { targets: ["empty", "sectionTitle"], intent: "pan" },
 ];
 
 function fits(row: PressRow, press: Press, mods: Mods): boolean {

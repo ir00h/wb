@@ -523,6 +523,24 @@ describe("selection", () => {
     ],
     ["a click on empty space clears", selected(a, b), [press(600, 400), lift(600, 400)], []],
     [
+      "a click on a section title keeps",
+      selected(a, b),
+      [press(300, 200, "primary", "sectionTitle"), lift(300, 200)],
+      [a, b],
+    ],
+    [
+      "a drag on a section title pans and keeps",
+      selected(a, b),
+      [press(300, 200, "primary", "sectionTitle"), move(350, 200), lift(350, 200)],
+      [a, b],
+    ],
+    [
+      "a ⇧-drag from a section title draws a box",
+      selected(a),
+      [press(240, 50, "primary", "sectionTitle", SHIFT), ...acrossBCD.map((p) => move(p.x, p.y))],
+      [a, b, c, d],
+    ],
+    [
       "a click on the selection bar keeps",
       selected(a, b),
       [press(400, 20, "primary", "tool"), lift(400, 20)],

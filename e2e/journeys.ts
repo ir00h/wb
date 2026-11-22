@@ -9,7 +9,7 @@ import { outsideChanges } from "./journeys/outside-changes.ts";
 import { panZoom } from "./journeys/pan-zoom.ts";
 import { quitDuringAConflict, quitKeepsTypedText } from "./journeys/quit.ts";
 import { removedNote } from "./journeys/removed-note.ts";
-import { selection } from "./journeys/selection.ts";
+import { sectionTitleKeepsSelection, selection } from "./journeys/selection.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
 
 export const JOURNEYS: readonly Journey[] = [
@@ -26,5 +26,6 @@ export const JOURNEYS: readonly Journey[] = [
   quitDuringAConflict,
   panZoom,
   selection,
+  sectionTitleKeepsSelection,
   look,
 ];
