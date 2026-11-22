@@ -860,6 +860,46 @@ fn renamed_by_another_writer_during_the_next_look(garden: &Garden, note: &NoteId
     });
 }
 
+#[cfg(unix)]
+#[test]
+fn a_reader_of_a_removed_note_on_a_board_that_cannot_be_written_finds_no_note() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let garden = Garden::new("removed-on-a-read-only-board");
+    let note = garden.add_note("Harvest log", "Monday: peas.");
+    garden
+        .board
+        .apply(append(&note.id, "Tuesday: kale."))
+        .expect("append");
+    fs::remove_file(garden.file_of(&note)).expect("another program removes the note");
+    let locks = garden.folder().join(".locks");
+    let mut folders = vec![locks.clone(), garden.folder()];
+    folders.extend(
+        fs::read_dir(&locks)
+            .expect("locks folder")
+            .map(|entry| entry.expect("lock file").path()),
+    );
+    let set_mode = |mode: u32| {
+        for path in &folders {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("permissions");
+        }
+    };
+    set_mode(0o555);
+
+    let read = garden.board.note(&note.id);
+    let file = garden.board.note_file(&note.id);
+
+    set_mode(0o755);
+    assert!(
+        matches!(&read, Err(Error::NoteNotFound { note: missing }) if *missing == note.id),
+        "a removed note on a board that cannot be written answered {read:?}"
+    );
+    assert!(
+        matches!(&file, Err(Error::NoteNotFound { note: missing }) if *missing == note.id),
+        "the file of a removed note on a board that cannot be written answered {file:?}"
+    );
+}
+
 #[test]
 fn a_reader_that_looks_for_the_note_while_another_writer_renames_it_finds_it() {
     let garden = Garden::new("read-during-a-rename");

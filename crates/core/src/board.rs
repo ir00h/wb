@@ -99,9 +99,12 @@ impl Board {
     fn find_for_a_reader(&self, id: &NoteId) -> Result<Found, Error> {
         let key = LockKey::Note(id.clone());
         match self.find(id) {
-            Err(_) if self.locks.was_ever_taken(&key) => {
-                let _no_writer_renames_it_now = self.lock(&key, &format!("the note `{id}`"))?;
-                self.find(id)
+            Err(first_look) if self.locks.was_ever_taken(&key) => {
+                match self.lock(&key, &format!("the note `{id}`")) {
+                    Ok(_no_writer_renames_it_now) => self.find(id),
+                    Err(busy @ Error::Busy { .. }) => Err(busy),
+                    Err(_no_writer_can_take_it_either) => Err(first_look),
+                }
             }
             found => found,
         }
