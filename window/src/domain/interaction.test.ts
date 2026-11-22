@@ -569,10 +569,10 @@ describe("selection", () => {
     ["a replaced board clears", selected(a, b), [{ type: "boardReplaced" }], []],
     ["a note removed from outside leaves", selected(a, b), [{ type: "noteRemoved", note: a }], [b]],
     [
-      "a double click keeps what was selected",
+      "a double click selects that card alone",
       selected(a, b),
-      [{ type: "doubleClicked", note: c }],
-      [a, b],
+      [...click(c), ...click(c), { type: "doubleClicked", note: c }],
+      [c],
     ],
   ])("%s", (_name, from, events, expected) => {
     expect(shown(walk(from, events).selection)).toEqual(expected);
