@@ -97,7 +97,15 @@ function countColours(pixels: Uint8Array, pixelBytes: number, atMost: number): n
   return seen.size;
 }
 
-export async function readPng(path: string, countColoursUpTo = 16): Promise<Png> {
+export type Pixels = {
+  readonly width: number;
+  readonly height: number;
+  readonly pixelBytes: number;
+  readonly pixels: Uint8Array;
+  readonly bytes: number;
+};
+
+export async function decodePng(path: string): Promise<Pixels> {
   const file = await readFile(path);
   if (!SIGNATURE.every((byte, index) => file[index] === byte)) {
     throw new Error(`${path} is not a PNG file`);
@@ -109,11 +117,16 @@ export async function readPng(path: string, countColoursUpTo = 16): Promise<Png>
       `${path} is a PNG this reader does not decode (colour type ${header.colourType}, bit depth ${header.bitDepth}, interlace ${header.interlace})`,
     );
   }
-  const pixels = unfilter(inflateSync(data), header, pixelBytes);
   return {
     width: header.width,
     height: header.height,
+    pixelBytes,
+    pixels: unfilter(inflateSync(data), header, pixelBytes),
     bytes: file.length,
-    colours: countColours(pixels, pixelBytes, countColoursUpTo),
   };
+}
+
+export async function readPng(path: string, countColoursUpTo = 16): Promise<Png> {
+  const { width, height, pixelBytes, pixels, bytes } = await decodePng(path);
+  return { width, height, bytes, colours: countColours(pixels, pixelBytes, countColoursUpTo) };
 }

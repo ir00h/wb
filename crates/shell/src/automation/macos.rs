@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 
 use block2::RcBlock;
+use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
 use objc2_foundation::{NSData, NSPoint, NSRange, NSRect, NSString};
@@ -81,6 +82,74 @@ pub fn snapshot(platform: &PlatformWebview, reply: Sender<Result<Vec<u8>, String
     }
 }
 
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CgSize {
+    width: f64,
+    height: f64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct CgRect {
+    origin: CgPoint,
+    size: CgSize,
+}
+
+const ONLY_THE_GIVEN_WINDOW: u32 = 1 << 3;
+const WITHOUT_FRAME_SHADOW: u32 = 1;
+const AT_BEST_RESOLUTION: u32 = 1 << 3;
+
+pub fn capture(platform: &PlatformWebview, reply: Sender<Result<Vec<u8>, String>>) {
+    match window_number(platform) {
+        Ok(number) => {
+            std::thread::spawn(move || reply.send(composited_window(number)));
+        }
+        Err(error) => {
+            let _ = reply.send(Err(error));
+        }
+    }
+}
+
+fn composited_window(number: isize) -> Result<Vec<u8>, String> {
+    let id =
+        u32::try_from(number).map_err(|_| format!("window number {number} is no window id"))?;
+    let bounds_of_the_window = CgRect {
+        origin: CgPoint {
+            x: f64::INFINITY,
+            y: f64::INFINITY,
+        },
+        size: CgSize {
+            width: 0.0,
+            height: 0.0,
+        },
+    };
+    unsafe {
+        let image = CGWindowListCreateImage(
+            bounds_of_the_window,
+            ONLY_THE_GIVEN_WINDOW,
+            id,
+            WITHOUT_FRAME_SHADOW | AT_BEST_RESOLUTION,
+        );
+        if image.is_null() {
+            return Err("the window server returned no image of the window".to_owned());
+        }
+        let bitmap: Allocated<AnyObject> = msg_send![class!(NSBitmapImageRep), alloc];
+        let bitmap: Option<Retained<AnyObject>> = msg_send![bitmap, initWithCGImage: image];
+        CFRelease(image);
+        let bitmap = bitmap.ok_or("the window's image is not a bitmap")?;
+        let properties: *mut AnyObject = msg_send![class!(NSDictionary), dictionary];
+        let png: *mut NSData = msg_send![
+            &*bitmap,
+            representationUsingType: PNG_FILE_TYPE,
+            properties: properties
+        ];
+        png.as_ref()
+            .map(NSData::to_vec)
+            .ok_or_else(|| "the window's image could not be encoded as PNG".to_owned())
+    }
+}
+
 fn png_of(image: *mut AnyObject) -> Result<Vec<u8>, String> {
     let image = unsafe { image.as_ref() }.ok_or("the web view returned no snapshot")?;
     unsafe {
@@ -138,6 +207,12 @@ unsafe extern "C" {
     fn CGEventSetLocation(event: *mut std::ffi::c_void, location: CgPoint);
     fn CGEventSetFlags(event: *mut std::ffi::c_void, flags: u64);
     fn CFRelease(object: *const std::ffi::c_void);
+    fn CGWindowListCreateImage(
+        bounds: CgRect,
+        list: u32,
+        window: u32,
+        options: u32,
+    ) -> *mut std::ffi::c_void;
 }
 
 pub struct Key {

@@ -29,7 +29,7 @@ const LISTENING_ANNOUNCEMENT: &str = "AUTOMATION_LISTENING";
 const TEST_RUN_TITLE: &str = "Whiteboard test run, do not use";
 const SETTLE_COMMAND: &str = "settle_evaluation";
 const EVALUATION_TIMEOUT: Duration = Duration::from_secs(10);
-const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, POST /pointer, POST /wheel, GET /snapshot, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
+const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, POST /pointer, POST /wheel, GET /snapshot, GET /capture, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
 #[cfg(unix)]
 const RUNNER_POLL: Duration = Duration::from_millis(200);
 
@@ -495,6 +495,7 @@ enum Route {
     Pointer,
     Wheel,
     Snapshot,
+    Capture,
     Window,
     Applied,
     Close,
@@ -512,6 +513,7 @@ impl Route {
             (Method::Post, "/pointer") => Some(Route::Pointer),
             (Method::Post, "/wheel") => Some(Route::Wheel),
             (Method::Get, "/snapshot") => Some(Route::Snapshot),
+            (Method::Get, "/capture") => Some(Route::Capture),
             (Method::Get, "/window") => Some(Route::Window),
             (Method::Get, "/applied") => Some(Route::Applied),
             (Method::Post, "/close") => Some(Route::Close),
@@ -556,6 +558,7 @@ fn serve(server: &Server, window: &WebviewWindow, background: bool, token: &Toke
                     Err(reply) => reply,
                 },
                 Some(Route::Snapshot) => snapshot(window),
+                Some(Route::Capture) => capture(window),
                 Some(Route::Window) => window_facts(window, background),
                 Some(Route::Applied) => operation_counts(),
                 Some(Route::Close) => match window.close() {
@@ -670,6 +673,19 @@ fn snapshot(window: &WebviewWindow) -> Reply {
 #[cfg(not(target_os = "macos"))]
 fn snapshot(_window: &WebviewWindow) -> Reply {
     Reply::Failed("snapshots of the web view exist only on macOS".to_owned())
+}
+
+#[cfg(target_os = "macos")]
+fn capture(window: &WebviewWindow) -> Reply {
+    match on_main_thread(window, macos::capture).and_then(|png| png) {
+        Ok(png) => Reply::Png(png),
+        Err(error) => Reply::Failed(error),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn capture(_window: &WebviewWindow) -> Reply {
+    Reply::Failed("captures of the window exist only on macOS".to_owned())
 }
 
 #[cfg(target_os = "macos")]

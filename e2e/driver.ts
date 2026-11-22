@@ -93,6 +93,7 @@ export interface RunningApp {
   wheel(at: Point, scroll: Scroll): Promise<void>;
   operations(): Promise<readonly OperationCount[]>;
   snapshot(path: string): Promise<void>;
+  capture(path: string): Promise<void>;
   window(): Promise<WindowFacts>;
   askToQuit(way: WayOut): Promise<void>;
   exited(timeout: number): Promise<boolean>;

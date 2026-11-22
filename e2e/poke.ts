@@ -20,6 +20,7 @@ const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <comm
                              scroll by (dx, dy) pixels at (x, y); Control or Meta held zooms
   applied                    how many operations the app has applied, by kind and note
   snapshot <file>            save a PNG of the page
+  capture <file>             save a PNG of the window as the window server shows it
   quit                       quit the app`;
 
 const KEYS: readonly Key[] = [
@@ -207,6 +208,13 @@ async function poke(base: string, command: string, rest: readonly string[]): Pro
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, new Uint8Array(await response.arrayBuffer()));
       return { snapshot: file };
+    }
+    case "capture": {
+      const file = resolve(argument(rest, 0, "<file>"));
+      const response = await send(base, "GET", "/capture");
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, new Uint8Array(await response.arrayBuffer()));
+      return { capture: file };
     }
     case "quit":
       await send(base, "POST", "/quit");

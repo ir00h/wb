@@ -320,6 +320,12 @@ class ChannelApp implements RunningApp {
     await writeFile(path, new Uint8Array(await response.arrayBuffer()));
   }
 
+  async capture(path: string): Promise<void> {
+    const response = await this.#request("GET", "/capture");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, new Uint8Array(await response.arrayBuffer()));
+  }
+
   async window(): Promise<WindowFacts> {
     const response = await this.#request("GET", "/window");
     return (await response.json()) as WindowFacts;
