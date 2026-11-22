@@ -403,4 +403,22 @@ mod tests {
         std::thread::sleep(ANSWER_LIMIT * 3);
         assert_eq!(settled.take(), []);
     }
+
+    #[test]
+    fn a_terminate_request_while_the_app_waits_to_leave_is_answered_when_it_leaves() {
+        let (_, ask) = counted();
+        let settled = Settled::default();
+        let closing = Closing::new(ask, settled.signal(), WINDOW_ANSWER_LIMIT);
+        let in_flight = closing.operation();
+        let leaving = {
+            let closing = Arc::clone(&closing);
+            std::thread::spawn(move || closing.answer(CloseAnswer::Leave))
+        };
+        std::thread::sleep(ANSWER_LIMIT);
+        assert_eq!(closing.terminate_requested(), TerminateReply::Later);
+        assert_eq!(settled.take(), []);
+        drop(in_flight);
+        leaving.join().expect("left");
+        assert_eq!(settled.take(), [Settle::ReplyToTerminate(true)]);
+    }
 }
