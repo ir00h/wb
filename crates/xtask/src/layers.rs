@@ -84,6 +84,7 @@ const LAYERS: &[Layer] = &[
 ];
 
 const ROOT_MANIFEST: &str = "Cargo.toml";
+const PROGRAM_KINDS: [&str; 3] = ["bin", "example", "bench"];
 const UNSAFE_CODE_HOMES: [&str; 2] = [
     "crates/shell/src/automation/macos.rs",
     "crates/shell/src/macos.rs",
@@ -143,8 +144,9 @@ struct Package {
     manifest: String,
     library_root: Option<String>,
     build_script: Option<String>,
-    binaries: Vec<String>,
+    programs: Vec<String>,
     dependencies: Vec<(String, Kind)>,
+    features: BTreeMap<String, Vec<String>>,
     features_turned_on: Vec<FeatureUse>,
 }
 
@@ -205,30 +207,49 @@ fn table_findings(packages: &BTreeMap<String, Package>) -> Vec<Finding> {
     findings
 }
 
+fn features_reaching(seam: &Seam, packages: &BTreeMap<String, Package>) -> Vec<String> {
+    let mut reaching = vec![seam.feature.to_owned()];
+    let Some(owner) = packages.get(seam.package) else {
+        return reaching;
+    };
+    while let Some(next) = owner.features.iter().find_map(|(feature, turned_on)| {
+        (!reaching.contains(feature) && turned_on.iter().any(|entry| reaching.contains(entry)))
+            .then(|| feature.clone())
+    }) {
+        reaching.push(next);
+    }
+    reaching
+}
+
 fn seam_findings(packages: &BTreeMap<String, Package>) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (name, package) in packages {
-        for used in &package.features_turned_on {
-            let Some(seam) = SEAMS
-                .iter()
-                .find(|seam| seam.package == used.package && seam.feature == used.feature)
-            else {
-                continue;
-            };
-            if name == seam.package && used.kind == Kind::Dev {
-                continue;
+    for seam in SEAMS {
+        let reaching = features_reaching(seam, packages);
+        for (name, package) in packages {
+            for used in &package.features_turned_on {
+                if used.package != seam.package || !reaching.contains(&used.feature) {
+                    continue;
+                }
+                if name == seam.package && used.kind == Kind::Dev {
+                    continue;
+                }
+                let through = if used.feature == seam.feature {
+                    String::new()
+                } else {
+                    format!(", which turns on `{}`,", seam.feature)
+                };
+                findings.push(Finding::whole(
+                    &package.manifest,
+                    format!(
+                        "{name} turns on the feature `{}` of {}{through} as a {} dependency; only the tests of {} itself may, because it {}",
+                        used.feature,
+                        seam.package,
+                        used.kind.name(),
+                        seam.package,
+                        seam.purpose
+                    ),
+                ));
             }
-            findings.push(Finding::whole(
-                &package.manifest,
-                format!(
-                    "{name} turns on the feature `{}` of {} as a {} dependency; only the tests of {} itself may, because it {}",
-                    seam.feature,
-                    seam.package,
-                    used.kind.name(),
-                    seam.package,
-                    seam.purpose
-                ),
-            ));
         }
     }
     findings
@@ -291,10 +312,10 @@ fn target_findings(package: &Package) -> Vec<Finding> {
             "a pure package must be a library",
         ));
     }
-    findings.extend(package.binaries.iter().map(|binary| {
+    findings.extend(package.programs.iter().map(|program| {
         Finding::whole(
-            binary,
-            "a pure package has no binary, because a binary builds with the standard library and its file, process and network access; move the program into wb or xtask",
+            program,
+            "a pure package has no binary, example or bench, because each builds with the standard library and its file, process and network access; move the program into wb or xtask",
         )
     }));
     findings
@@ -370,8 +391,26 @@ fn package_facts(package: &Value, root: &Path) -> Package {
         manifest: relative(root, package["manifest_path"].as_str()).unwrap_or_default(),
         library_root: paths_of("lib").into_iter().next(),
         build_script: paths_of("custom-build").into_iter().next(),
-        binaries: paths_of("bin"),
+        programs: PROGRAM_KINDS
+            .iter()
+            .flat_map(|kind| paths_of(kind))
+            .collect(),
         dependencies,
+        features: package["features"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(feature, turned_on)| {
+                let turned_on = turned_on
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
+                (feature.clone(), turned_on)
+            })
+            .collect(),
         features_turned_on: features_turned_on(package),
     }
 }
@@ -598,6 +637,51 @@ mod tests {
     }
 
     #[test]
+    fn a_feature_that_turns_the_volume_seam_on_through_other_features_is_refused() {
+        let metadata = r#"{
+            "workspace_members": ["core", "cli"],
+            "packages": [
+                {
+                    "id": "core",
+                    "name": "wb-core",
+                    "manifest_path": "/repo/crates/core/Cargo.toml",
+                    "features": {
+                        "default": ["chosen-volume"],
+                        "chosen-volume": ["any-volume"],
+                        "any-volume": ["volume-seam"],
+                        "volume-seam": [],
+                        "unrelated": []
+                    },
+                    "dependencies": [],
+                    "targets": []
+                },
+                {
+                    "id": "cli",
+                    "name": "wb",
+                    "manifest_path": "/repo/crates/cli/Cargo.toml",
+                    "features": {},
+                    "dependencies": [
+                        { "name": "wb-core", "kind": null, "features": ["any-volume", "unrelated"] }
+                    ],
+                    "targets": []
+                }
+            ]
+        }"#;
+        let packages = parse_metadata(metadata, Path::new("/repo")).expect("the metadata is valid");
+        let found: Vec<String> = seam_findings(&packages)
+            .into_iter()
+            .map(|finding| finding.to_string())
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                "crates/cli/Cargo.toml: wb turns on the feature `any-volume` of wb-core, which turns on `volume-seam`, as a normal dependency; only the tests of wb-core itself may, because it lets a caller choose how the core writes instead of probing the volume",
+                "crates/core/Cargo.toml: wb-core turns on the feature `chosen-volume` of wb-core, which turns on `volume-seam`, as a normal dependency; only the tests of wb-core itself may, because it lets a caller choose how the core writes instead of probing the volume",
+            ]
+        );
+    }
+
+    #[test]
     fn a_package_missing_from_the_table_fails() {
         assert_eq!(
             messages(&packages(&[("wb-sync", &[])])),
@@ -620,6 +704,8 @@ mod tests {
                     { "kind": ["lib"], "src_path": "/repo/crates/model/src/lib.rs" },
                     { "kind": ["bin"], "src_path": "/repo/crates/model/src/bin/dump.rs" },
                     { "kind": ["bin"], "src_path": "/repo/crates/model/tools/main.rs" },
+                    { "kind": ["example"], "src_path": "/repo/crates/model/examples/dump.rs" },
+                    { "kind": ["bench"], "src_path": "/repo/crates/model/benches/parse.rs" },
                     { "kind": ["test"], "src_path": "/repo/crates/model/tests/notes.rs" }
                 ]
             }]
@@ -632,8 +718,10 @@ mod tests {
         assert_eq!(
             found,
             vec![
-                "crates/model/src/bin/dump.rs: a pure package has no binary, because a binary builds with the standard library and its file, process and network access; move the program into wb or xtask",
-                "crates/model/tools/main.rs: a pure package has no binary, because a binary builds with the standard library and its file, process and network access; move the program into wb or xtask",
+                "crates/model/src/bin/dump.rs: a pure package has no binary, example or bench, because each builds with the standard library and its file, process and network access; move the program into wb or xtask",
+                "crates/model/tools/main.rs: a pure package has no binary, example or bench, because each builds with the standard library and its file, process and network access; move the program into wb or xtask",
+                "crates/model/examples/dump.rs: a pure package has no binary, example or bench, because each builds with the standard library and its file, process and network access; move the program into wb or xtask",
+                "crates/model/benches/parse.rs: a pure package has no binary, example or bench, because each builds with the standard library and its file, process and network access; move the program into wb or xtask",
             ]
         );
     }
