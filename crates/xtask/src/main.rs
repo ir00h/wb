@@ -9,13 +9,14 @@ mod process;
 mod purity;
 mod shapes;
 mod shell;
+mod speed;
 mod window;
 mod window_rules;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: cargo xtask check [step] | cargo xtask bindings\nsteps: ";
+const USAGE: &str = "usage: cargo xtask check [step] | cargo xtask bindings | cargo xtask speed edit [--base <commit>]\nsteps: ";
 
 fn repository_root() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -49,6 +50,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["speed", "edit"] => speed::edit(&root, speed::DEFAULT_BASE),
+        ["speed", "edit", "--base", base] => speed::edit(&root, base),
         _ => print_usage(),
     }
 }
