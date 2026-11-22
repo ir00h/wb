@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { access, cp, mkdir, rm, writeFile } from "node:fs/promises";
+import { loadavg } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import { ChannelDriver } from "../channel.ts";
@@ -7,7 +8,7 @@ import { addNote, BOARD, plantGarden } from "../garden.ts";
 import { claimRunFolder, removeAbandonedRuns, sweepReport } from "../scratch.ts";
 
 const NOTES = 500;
-const LAUNCHES = 5;
+const LAUNCHES = 9;
 const CARDS_WAIT_MS = 30_000;
 const ALLOWED_RISE = 0.25;
 const SECTIONS: readonly string[] = ["Beds", "Beds / Raised beds", "Harvest", "none"];
@@ -18,9 +19,13 @@ const USAGE =
   "usage: node e2e/speed/open.ts [--base <commit>] [--out <file>]\n" +
   `  builds the app at <commit> (origin/main unless given) and at this checkout, plants one board of ${NOTES} notes,\n` +
   `  launches the two builds ${LAUNCHES} times each in background mode, in turn and the base first after one launch of each that is not counted, and times the launch to the first card painted;\n` +
-  `  fails when the median of this checkout is more than ${ALLOWED_RISE * 100}% over the median of <commit>`;
+  `  fails when the least launch of this checkout is more than ${ALLOWED_RISE * 100}% over the least launch of <commit>`;
 
 const run = promisify(execFile);
+const load = () =>
+  loadavg()
+    .map((average) => average.toFixed(2))
+    .join(" ");
 const root = resolve(import.meta.dirname, "../..");
 const speedFolder = join(root, "target", "speed");
 
@@ -300,9 +305,12 @@ try {
   const board = join(scratch, "board");
   await plantBoard(board);
   const planted = join(board, BOARD);
+  const loadBefore = load();
+  console.log(`load   ${loadBefore} before the launches`);
   const [measuredBase, measuredHead] = await measure(base, head, planted, scratch);
-  const limit = measuredBase.median * (1 + ALLOWED_RISE);
-  const verdict = measuredHead.median <= limit ? "pass" : "FAIL";
+  const loadAfter = load();
+  const limit = measuredBase.min * (1 + ALLOWED_RISE);
+  const verdict = measuredHead.min <= limit ? "pass" : "FAIL";
   const report = {
     probe: "open",
     notes: NOTES,
@@ -311,6 +319,7 @@ try {
     base: { ref: chosen.base, ...measuredBase },
     head: { dirty, ...measuredHead },
     limit: Math.round(limit),
+    load: { before: loadBefore, after: loadAfter },
     verdict,
   };
   for (const measured of [measuredBase, measuredHead]) {
@@ -319,7 +328,7 @@ try {
     );
   }
   console.log(
-    `${verdict}   open: head median ${measuredHead.median} ms, base median ${measuredBase.median} ms, limit ${Math.round(limit)} ms (${ALLOWED_RISE * 100}% over the base)`,
+    `${verdict}   open: head least ${measuredHead.min} ms, base least ${measuredBase.min} ms, limit ${Math.round(limit)} ms (${ALLOWED_RISE * 100}% over the base); load ${loadAfter}`,
   );
   if (chosen.out !== null) {
     await writeFile(chosen.out, `${JSON.stringify(report, null, 2)}\n`);

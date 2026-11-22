@@ -9,7 +9,7 @@ use crate::process;
 
 pub const DEFAULT_BASE: &str = "origin/main";
 const NOTES: usize = 2000;
-const EDITS: usize = 20;
+const EDITS: usize = 60;
 const WARM_UP_ROUNDS: usize = 1;
 const ALLOWED_SLOWDOWN: f64 = 1.25;
 const BODY_LINES: usize = 40;
@@ -28,16 +28,17 @@ impl Timings {
         sorted[sorted.len() / 2]
     }
 
+    fn least(&self) -> Duration {
+        self.took.iter().min().copied().unwrap_or_default()
+    }
+
     fn line(&self) -> String {
-        let (least, most) = (
-            self.took.iter().min().copied().unwrap_or_default(),
-            self.took.iter().max().copied().unwrap_or_default(),
-        );
+        let most = self.took.iter().max().copied().unwrap_or_default();
         format!(
-            "{:<28} median {:>7.1} ms  min {:>7.1} ms  max {:>7.1} ms",
+            "{:<28} least {:>7.1} ms  median {:>7.1} ms  max {:>7.1} ms",
             self.label,
+            milliseconds(self.least()),
             milliseconds(self.median()),
-            milliseconds(least),
             milliseconds(most)
         )
     }
@@ -79,7 +80,7 @@ fn measure_edit(root: &Path, base: &str) -> Result<bool, String> {
     let measured = (|| {
         let (template, note) = synthetic_board(&head_wb, &scratch.join("template"))?;
         println!(
-            "one `wb note edit --append` on a board of {NOTES} notes, median of {EDITS}, base and head in turn; load {}",
+            "one `wb note edit --append` on a board of {NOTES} notes, least of {EDITS}, base and head in turn, the first of each round swapped every round; load {}",
             load()
         );
         let workspaces = [scratch.join("base"), scratch.join("head")];
@@ -88,19 +89,17 @@ fn measure_edit(root: &Path, base: &str) -> Result<bool, String> {
         }
         let mut took = [Vec::with_capacity(EDITS), Vec::with_capacity(EDITS)];
         let rounds = WARM_UP_ROUNDS + EDITS;
+        let binaries = [&base_wb, &head_wb];
         for round in 0..rounds {
-            for ((binary, workspace), took) in [&base_wb, &head_wb]
-                .into_iter()
-                .zip(&workspaces)
-                .zip(&mut took)
-            {
-                let edit_took = time_edit(binary, workspace, &note, round)?;
+            let first = round % 2;
+            for side in [first, 1 - first] {
+                let edit_took = time_edit(binaries[side], &workspaces[side], &note, round)?;
                 if round >= WARM_UP_ROUNDS {
-                    took.push(edit_took);
+                    took[side].push(edit_took);
                 }
             }
         }
-        for (binary, workspace) in [&base_wb, &head_wb].into_iter().zip(&workspaces) {
+        for (binary, workspace) in binaries.into_iter().zip(&workspaces) {
             every_edit_landed(binary, workspace, &note, rounds)?;
         }
         let [base_took, head_took] = took;
@@ -118,14 +117,18 @@ fn measure_edit(root: &Path, base: &str) -> Result<bool, String> {
     })();
     let _ = fs::remove_dir_all(&scratch);
     let (base, head) = measured?;
-    let ratio = milliseconds(head.median()) / milliseconds(base.median());
-    let passes = ratio <= ALLOWED_SLOWDOWN;
+    let (ratio, passes) = verdict(&base, &head);
     println!(
-        "head / base {ratio:.2}, limit {ALLOWED_SLOWDOWN:.2}: {}; load {}",
+        "least head / least base {ratio:.2}, limit {ALLOWED_SLOWDOWN:.2}: {}; load {}",
         if passes { "pass" } else { "FAIL" },
         load()
     );
     Ok(passes)
+}
+
+fn verdict(base: &Timings, head: &Timings) -> (f64, bool) {
+    let ratio = milliseconds(head.least()) / milliseconds(base.least());
+    (ratio, ratio <= ALLOWED_SLOWDOWN)
 }
 
 fn build(source: &Path, target: &Path) -> Result<PathBuf, String> {
@@ -294,4 +297,40 @@ fn load() -> String {
                 .to_owned()
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn timings(label: &str, took_ms: &[u64]) -> Timings {
+        Timings {
+            label: label.to_owned(),
+            took: took_ms.iter().copied().map(Duration::from_millis).collect(),
+        }
+    }
+
+    #[test]
+    fn edits_slowed_by_the_machine_but_not_by_wb_pass() {
+        let base = timings("base", &[28, 29, 30, 31, 32, 33, 34]);
+        let head = timings("head", &[28, 90, 120, 160, 200, 31, 250]);
+        assert!(
+            verdict(&base, &head).1,
+            "slowed by the machine alone, yet it failed\n{}\n{}",
+            base.line(),
+            head.line()
+        );
+    }
+
+    #[test]
+    fn a_wb_slower_at_every_edit_fails() {
+        let base = timings("base", &[28, 90, 120, 160, 200, 31, 250]);
+        let head = timings("head", &[68, 69, 70, 71, 72, 73, 74]);
+        assert!(
+            !verdict(&base, &head).1,
+            "40 ms slower at every edit, yet it passed\n{}\n{}",
+            base.line(),
+            head.line()
+        );
+    }
 }
