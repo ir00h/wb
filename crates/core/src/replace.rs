@@ -254,6 +254,7 @@ pub mod hook {
         BeforeTheRename,
         AfterTheListing,
         BeforeTheRecord,
+        TheLogRead,
     }
 
     thread_local! {

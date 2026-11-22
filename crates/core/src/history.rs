@@ -74,7 +74,10 @@ impl NoteHistory {
     }
 
     pub fn read(&self) -> Result<History, Error> {
-        let log = read_if_there(&self.folder.join(LOG_FILE))?;
+        let path = self.folder.join(LOG_FILE);
+        #[cfg(test)]
+        crate::replace::hook::run(crate::replace::hook::Moment::TheLogRead, &path);
+        let log = read_if_there(&path)?;
         let head = read_if_there(&self.folder.join(HEAD_FILE))?;
         Ok(History::read(
             log.as_deref()
@@ -90,18 +93,32 @@ impl NoteHistory {
         fs::read_to_string(&path).map_err(io_failure(&path))
     }
 
-    pub fn capture(&self, held: &Held, content: &str, born: Option<Moment>) -> Result<(), Error> {
+    pub fn capture(
+        &self,
+        held: &Held,
+        content: &str,
+        born: Option<Moment>,
+    ) -> Result<History, Error> {
         let history = self.read()?;
         let moment = match born {
             Some(born) if history.is_empty() => born,
             _ => Moment::now(),
         };
-        self.record_onto(held, &history, content, &Author::Outside, moment)
+        self.record_onto(held, history, content, &Author::Outside, moment)
     }
 
-    pub fn record(&self, held: &Held, content: &str, author: &Author) -> Result<(), Error> {
-        let history = self.read()?;
-        self.record_onto(held, &history, content, author, Moment::now())
+    pub fn record(&self, held: &Held, content: &str, author: &Author) -> Result<History, Error> {
+        self.record_after(held, self.read()?, content, author)
+    }
+
+    pub fn record_after(
+        &self,
+        held: &Held,
+        history: History,
+        content: &str,
+        author: &Author,
+    ) -> Result<History, Error> {
+        self.record_onto(held, history, content, author, Moment::now())
     }
 
     pub fn move_head(&self, held: &Held, version: &Version, author: &Author) -> Result<(), Error> {
@@ -117,20 +134,24 @@ impl NoteHistory {
     fn record_onto(
         &self,
         held: &Held,
-        history: &History,
+        mut history: History,
         content: &str,
         author: &Author,
         moment: Moment,
-    ) -> Result<(), Error> {
+    ) -> Result<History, Error> {
         self.check(held)?;
         let hash = sha256_hex(content.as_bytes());
         let Some(version) = history.record(&hash, author, moment.at(), new_version_id(moment))
         else {
-            return Ok(());
+            return Ok(history);
         };
         self.store_object(&hash, content)?;
-        self.append(&Event::Version(version.clone()))?;
-        self.write_head(&version.id)
+        let id = version.id.clone();
+        let event = Event::Version(version);
+        self.append(&event)?;
+        self.write_head(&id)?;
+        history.take(event);
+        Ok(history)
     }
 
     fn check(&self, held: &Held) -> Result<(), Error> {

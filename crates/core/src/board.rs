@@ -320,8 +320,7 @@ impl Board {
         let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
-            self.capture(&held, &history, &found)?;
-            let versions = history.read()?;
+            let versions = self.capture(&held, &history, &found)?;
             let version = versions
                 .find(key)
                 .ok_or_else(|| Error::VersionNotFound {
@@ -349,7 +348,7 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
-    fn capture(&self, held: &Held, history: &NoteHistory, found: &Found) -> Result<(), Error> {
+    fn capture(&self, held: &Held, history: &NoteHistory, found: &Found) -> Result<History, Error> {
         history.capture(
             held,
             &render_content(&found.note),
@@ -364,7 +363,7 @@ impl Board {
         found: &Found,
         edited: Note,
     ) -> Result<Option<Note>, Error> {
-        self.capture(held, history, found)?;
+        let versions = self.capture(held, history, found)?;
         let text = render(&edited);
         if !self.replace_note(held, found, &edited, &text)? {
             return Ok(None);
@@ -375,7 +374,7 @@ impl Board {
             &self.folder.join(&found.name),
         );
         history
-            .record(held, &render_content(&edited), &self.author)
+            .record_after(held, versions, &render_content(&edited), &self.author)
             .map_err(not_recorded(&edited.id))?;
         Ok(Some(as_written(&text, edited)))
     }

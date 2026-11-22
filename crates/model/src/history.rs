@@ -114,7 +114,7 @@ impl History {
         history
     }
 
-    fn take(&mut self, event: Event) {
+    pub fn take(&mut self, event: Event) {
         match &event {
             Event::Version(version) => {
                 self.created.get_or_insert(version.at);

@@ -1,6 +1,8 @@
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -311,6 +313,32 @@ fn a_text_written_from_outside_is_kept_as_a_version_before_an_earlier_one_is_mad
         garden.says_now(&note.id),
         garden.said(&note.id, &history.versions()[0])
     );
+}
+
+fn count_the_reads_of_logs(count: Rc<Cell<u32>>) {
+    at_the_next(Moment::TheLogRead, move |_| {
+        count.set(count.get() + 1);
+        count_the_reads_of_logs(count);
+    });
+}
+
+#[test]
+fn an_edit_and_a_head_move_read_the_note_s_log_once() {
+    let garden = Garden::new("one-read", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let reads = Rc::new(Cell::new(0));
+    count_the_reads_of_logs(Rc::clone(&reads));
+
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    assert_eq!(reads.get(), 1, "reads of the log by one edit");
+
+    reads.set(0);
+    garden.board.set_head(&note.id, "v1").expect("head");
+    assert_eq!(reads.get(), 1, "reads of the log by one head move");
+    assert_eq!(garden.history(&note.id).versions().len(), 2);
 }
 
 #[test]
