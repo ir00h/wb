@@ -70,6 +70,10 @@ function focusOf(element: EventTarget | null): Focus {
   return element.closest('button, a, [role="menu"]') !== null ? "control" : "canvas";
 }
 
+function onDevicePixels(offset: number): number {
+  return Math.round(offset * devicePixelRatio) / devicePixelRatio;
+}
+
 function dotShift(offset: number, step: number): number {
   return (((offset + DOT_MARGIN) % step) + step) % step;
 }
@@ -86,7 +90,7 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
     let rest: ReturnType<typeof setTimeout> | undefined;
     const place = (view: View) => {
       if (world.current !== null) {
-        world.current.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom / painted})`;
+        world.current.style.transform = `translate(${onDevicePixels(view.x)}px, ${onDevicePixels(view.y)}px) scale(${view.zoom / painted})`;
       }
     };
     const paint = () => {
@@ -94,18 +98,6 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
         scaled.current.style.transform = `scale(${painted})`;
         scaled.current.style.setProperty("--inverse-zoom", String(1 / painted));
       }
-    };
-    const dropLayerForAFrame = () => {
-      const layer = world.current;
-      if (layer === null) {
-        return;
-      }
-      layer.style.willChange = "auto";
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          layer.style.willChange = "";
-        }),
-      );
     };
     const repaint = () => {
       if (useWindow.getState().gliding) {
@@ -116,7 +108,6 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
       painted = view.zoom;
       paint();
       place(view);
-      dropLayerForAFrame();
     };
     const show = (view: View) => {
       place(view);

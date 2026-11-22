@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { type Box, centreOf, launchGarden } from "../board-page.ts";
 import type { Journey, Key, Point, PointerOptions, RunningApp } from "../driver.ts";
+import { describe, isSharp, readSharpness, viewAtRest, watchView } from "../sharpness.ts";
 
 const CARD_WIDTH = 236;
 const DRAG_STEPS = 8;
@@ -167,17 +168,18 @@ function largestTitle(): number {
   );
 }
 
-function watchLayer(): null {
-  const world = document.querySelector<HTMLElement>(".world");
-  const seen: string[] = [];
-  (window as { __layer?: string[] }).__layer = seen;
-  if (world !== null) {
-    new MutationObserver(() => seen.push(world.style.willChange)).observe(world, {
-      attributes: true,
-      attributeFilter: ["style"],
-    });
-  }
-  return null;
+async function textIsSharp(
+  app: RunningApp,
+  artifacts: string,
+  after: string,
+  name: string,
+): Promise<void> {
+  await viewAtRest(app, false);
+  const reading = await readSharpness(app, artifacts, `pan-zoom-sharp-after-${name}`);
+  assert.ok(
+    isSharp(reading),
+    `after ${after} the window shows the text blurred: ${describe(reading)}`,
+  );
 }
 
 function keepNativeMenusAway(): null {
@@ -193,6 +195,7 @@ export const panZoom: Journey = {
     const { app, garden } = await launchGarden(driver);
     const card = `[data-card="${garden.notes.tomato}"]`;
     await viewIs(app, { x: 0, y: 0, zoom: 1 });
+    await watchView(app);
     const start = await boxOf(app, card);
     assert.equal(await app.evaluate(largestTitle), 15, "section titles are 15 px at 100%");
     await app.snapshot(join(artifacts, "pan-zoom-before.png"));
@@ -256,7 +259,6 @@ export const panZoom: Journey = {
     await viewIs(app, { zoom: 0.8 });
     near((await boxOf(app, card)).width, CARD_WIDTH * 0.8, "⌘- zooms the card out");
 
-    await app.evaluate(watchLayer);
     const far = 0.8 ** 6;
     for (let press = 0; press < 5; press += 1) {
       await app.press("Minus", { modifiers: ["Meta"] });
@@ -266,13 +268,6 @@ export const panZoom: Journey = {
     assert.ok(
       title * far >= 12,
       `at ${Math.round(far * 100)}% the largest section title is ${title} px, ${title * far} px on screen`,
-    );
-    await app.waitFor(
-      () => {
-        const seen = (window as { __layer?: string[] }).__layer ?? [];
-        return seen.includes("auto") && seen.at(-1) === "" ? seen : null;
-      },
-      { timeout: 5_000 },
     );
 
     await app.press("Digit1", { modifiers: ["Shift"] });
@@ -302,6 +297,24 @@ export const panZoom: Journey = {
       everything !== null && everything > 4,
       "⇧1 brings every frame and card into the canvas",
     );
+    await textIsSharp(app, artifacts, "⇧1", "fit");
+    await app.wheel(await centreOf(app, `${card} .card-title`), {
+      dy: -30,
+      modifiers: ["Control"],
+    });
+    await textIsSharp(app, artifacts, "a pinch", "pinch");
+    await app.press("Equal", { modifiers: ["Meta"] });
+    await textIsSharp(app, artifacts, "⌘=", "zoom-in");
+    for (let press = 0; press < 3; press += 1) {
+      await app.press("Minus", { modifiers: ["Meta"] });
+    }
+    await textIsSharp(app, artifacts, "⌘- three times", "zoom-out");
+    for (let press = 0; press < 4; press += 1) {
+      await app.press("Minus", { modifiers: ["Meta"] });
+    }
+    await textIsSharp(app, artifacts, "⌘- to a quarter", "quarter");
+    await app.press("Digit1", { modifiers: ["Shift"] });
+    await textIsSharp(app, artifacts, "⇧1 again", "fit-again");
 
     const before = await app.evaluate(readView);
     await app.pointer(empty, "down");
