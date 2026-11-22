@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { type Box, centreOf, launchGarden } from "../board-page.ts";
-import type { Journey, Point, PointerOptions, RunningApp } from "../driver.ts";
+import type { Journey, Key, Point, PointerOptions, RunningApp } from "../driver.ts";
 
 const CARD_WIDTH = 236;
 const DRAG_STEPS = 8;
@@ -317,7 +317,9 @@ export const panZoom: Journey = {
     assert.doesNotMatch(await app.evaluate(interactionKind), /panning/);
 
     await app.press("Digit0", { modifiers: ["Meta"] });
-    const steady = await viewIs(app, { zoom: 1 });
+    await viewIs(app, { zoom: 1 });
+    await app.press("Equal", { modifiers: ["Meta"] });
+    const steady = await viewIs(app, { zoom: 1.25 });
     await app.click(await centreOf(app, `${card} .card-title`), 2);
     await app.waitFor(
       (selector) => document.activeElement === document.querySelector(`${selector} [data-editor]`),
@@ -325,9 +327,29 @@ export const panZoom: Journey = {
       card,
     );
     await app.press("Space");
-    await app.press("Equal", { modifiers: ["Meta"] });
-    await app.press("Minus", { modifiers: ["Meta"] });
-    await app.press("Digit0", { modifiers: ["Meta"] });
+    const zoomKeys: readonly (readonly [Key, string])[] = [
+      ["Equal", "⌘="],
+      ["Minus", "⌘-"],
+      ["Digit0", "⌘0"],
+    ];
+    for (const [zoomKey, name] of zoomKeys) {
+      await app.press(zoomKey, { modifiers: ["Meta"] });
+      await app.typeText("x");
+      await app.waitFor(
+        (selector) =>
+          (
+            document.querySelector(`${selector} [data-editor]`) as HTMLTextAreaElement | null
+          )?.value.endsWith("x") === true,
+        { timeout: 3_000 },
+        card,
+      );
+      assert.deepEqual(
+        await app.evaluate(readView),
+        steady,
+        `${name} in the editor leaves the view at 125%`,
+      );
+      await app.press("Backspace");
+    }
     const keyed = await editorText(app, card);
     assert.ok(
       keyed?.endsWith(" ") === true,
