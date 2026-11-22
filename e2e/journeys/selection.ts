@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { cardsShown, centreOf, launchGarden, type PageCard, readBoard } from "../board-page.ts";
+import {
+  cardsShown,
+  centreOf,
+  launchGarden,
+  openEditor,
+  type PageCard,
+  readBoard,
+} from "../board-page.ts";
 import type { Journey, Point, PointerOptions, RunningApp } from "../driver.ts";
 import { addNote, wbPath } from "../garden.ts";
 
@@ -90,6 +97,36 @@ async function clickChangesNothing(
   await selectionIs(app, ids, bar);
 }
 
+type Keys = { __keys?: { readonly code: string; readonly prevented: boolean }[] };
+
+async function selectAllPrevented(app: RunningApp): Promise<boolean> {
+  await app.evaluate(() => {
+    const page = window as unknown as Keys;
+    page.__keys = [];
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        page.__keys?.push({ code: event.code, prevented: event.defaultPrevented });
+      },
+      { once: true },
+    );
+  });
+  await app.press("KeyA", { modifiers: ["Meta"] });
+  const seen = await app.waitFor(
+    () => {
+      const keys = (window as unknown as Keys).__keys ?? [];
+      return keys.length === 1 ? keys : null;
+    },
+    { timeout: 3_000 },
+  );
+  assert.ok(seen !== null, "the key reached the page");
+  assert.deepEqual(
+    seen.map((key) => key.code),
+    ["KeyA"],
+  );
+  return seen.every((key) => key.prevented);
+}
+
 function middle(card: PageCard): Point {
   return { x: card.box.x + card.box.width / 2, y: card.box.y + card.box.height / 2 };
 }
@@ -164,6 +201,15 @@ export const selection: Journey = {
     await selectionIs(app, all, "5 cards selected");
     await app.click({ x: first.box.x + first.box.width + 200, y: middle(first).y });
     await selectionIs(app, [], null);
+
+    await openEditor(app, third.id);
+    await selectionIs(app, [third.id], null);
+    assert.equal(await selectAllPrevented(app), false, "⌘A in the editor is left to the text");
+    await selectionIs(app, [third.id], null);
+    await app.press("Escape");
+    await app.waitFor(() => document.querySelector("[data-editor]") === null, { timeout: 3_000 });
+    assert.equal(await selectAllPrevented(app), true, "⌘A on the canvas selects the cards");
+    await selectionIs(app, all, "5 cards selected");
     await app.quit();
   },
 };
