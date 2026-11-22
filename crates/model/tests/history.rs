@@ -68,6 +68,13 @@ fn versions_are_labelled_by_their_first_line_and_found_by_label_or_id() {
     );
     assert_eq!(history.find("v3"), None);
     assert_eq!(history.find("v0"), None);
+    for written_otherwise in ["v02", "v+2", " v2 ", "v2 ", "V2", "2", "v"] {
+        assert_eq!(
+            history.find(written_otherwise),
+            None,
+            "{written_otherwise:?}"
+        );
+    }
     assert_eq!(history.label(&id(SECOND)), "v2");
     assert_eq!(history.versions()[1].author, Author::Outside);
 }

@@ -326,10 +326,11 @@ impl Board {
                 .find(key)
                 .ok_or_else(|| Error::VersionNotFound {
                     note: id.clone(),
-                    version: key.trim().to_owned(),
+                    version: key.to_owned(),
                 })?
                 .clone();
             if versions.head().is_some_and(|head| head.id == version.id) {
+                history.move_head(&held, &version, &self.author)?;
                 return Ok(Outcome::Applied {
                     note: NoteCard::of(&found.note, &sections),
                 });

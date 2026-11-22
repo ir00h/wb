@@ -182,14 +182,12 @@ impl History {
 
     #[must_use]
     pub fn find(&self, key: &str) -> Option<&Version> {
-        let key = key.trim();
         self.by_id(key).or_else(|| {
-            let place = key
-                .strip_prefix(LABEL_PREFIX)?
-                .parse::<usize>()
-                .ok()?
-                .checked_sub(1)?;
-            self.versions.get(place)
+            let place = key.strip_prefix(LABEL_PREFIX)?.parse::<usize>().ok()?;
+            if format!("{LABEL_PREFIX}{place}") != key {
+                return None;
+            }
+            self.versions.get(place.checked_sub(1)?)
         })
     }
 

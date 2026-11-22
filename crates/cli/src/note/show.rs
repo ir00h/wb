@@ -53,7 +53,7 @@ pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
     let (note, version) = match version {
         Some(key) => {
             let Some(found) = history.find(key) else {
-                return Err(no_version(&id, key.trim()));
+                return Err(no_version(&id, key));
             };
             (
                 board.board.version_of(&file, found)?,

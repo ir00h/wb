@@ -202,6 +202,67 @@ fn a_version_the_note_lacks_is_refused_by_show_and_head() {
 }
 
 #[test]
+fn a_label_not_written_as_the_history_prints_it_is_refused_by_show_and_head() {
+    let garden = Garden::new("note-version-written-otherwise");
+    let id = plant_list_edited_three_times(&garden);
+    let file = format!("garden/plant-list-spring-{id}.md");
+    let before = garden.scratch.read(&file);
+    for key in ["v02", "v+2", " v2 "] {
+        for args in [
+            vec!["note", "show", &id, "--version", key],
+            vec!["note", "head", &id, key],
+        ] {
+            let run = garden.wb(&args);
+            assert_eq!(
+                (run.code, run.stderr),
+                (
+                    1,
+                    format!(
+                        "The note {id} has no version {key}; `wb note history {id}` lists them.\n"
+                    )
+                ),
+                "{args:?}"
+            );
+        }
+    }
+    assert_eq!(garden.scratch.read(&file), before);
+}
+
+#[test]
+fn note_head_names_the_version_as_it_was_given_and_logs_every_move() {
+    let garden = Garden::new("note-head-as-given");
+    let id = plant_list_edited_three_times(&garden);
+    let log = format!("garden/.history/{id}/log.jsonl");
+    let second = garden
+        .scratch
+        .read(&log)
+        .lines()
+        .nth(1)
+        .and_then(|line| serde_json::from_str::<Value>(line).ok())
+        .and_then(|line| line["id"].as_str().map(str::to_owned))
+        .expect("the second version's id");
+
+    let run = garden.wb(&["note", "head", &id, &second]).ok();
+    assert_eq!(
+        run.stdout.lines().next(),
+        Some(format!("{id} now says what {second} says: Plant list, spring").as_str())
+    );
+    for key in [second.as_str(), "v2"] {
+        let lines_before = garden.scratch.read(&log).lines().count();
+        garden.wb(&["note", "head", &id, key]).ok();
+        let written = garden.scratch.read(&log);
+        assert_eq!(written.lines().count(), lines_before + 1, "{key}");
+        assert!(
+            written
+                .lines()
+                .last()
+                .is_some_and(|line| line.starts_with(&format!("{{\"head\":\"{second}\""))),
+            "{written}"
+        );
+    }
+}
+
+#[test]
 fn a_note_written_by_another_program_has_no_history_until_its_next_change() {
     let garden = Garden::new("note-no-history");
     fs::write(

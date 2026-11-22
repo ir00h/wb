@@ -137,15 +137,10 @@ pub fn head(cx: &Context, text: &str, version: &str) -> Result<HeadSet> {
         fail!("the note {id} changed while its head was being set; nothing was written")
     }
     let file = live(&board, &id)?;
-    let head = board
-        .board
-        .history(&file.note.id)?
-        .head_label()
-        .unwrap_or_else(|| version.trim().to_owned());
     Ok(HeadSet {
         title: label(&file.note),
         path: file.path.display().to_string(),
-        head,
+        head: version.to_owned(),
         id,
         board: board.id.to_string(),
     })
