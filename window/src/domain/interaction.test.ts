@@ -70,6 +70,8 @@ describe("a press", () => {
     ["primary on a card", START, press(10, 10, "primary", "card"), "pressing"],
     ["primary on the card being edited", START, press(10, 10, "primary", "editingCard"), "idle"],
     ["primary on a control", START, press(10, 10, "primary", "control"), "idle"],
+    ["primary on a canvas tool", START, press(10, 10, "primary", "tool"), "idle"],
+    ["secondary on a canvas tool", START, press(10, 10, "secondary", "tool"), "idle"],
     ["the middle button on empty space", START, press(10, 10, "other"), "idle"],
     [
       "shift and primary on empty space",
@@ -520,6 +522,12 @@ describe("selection", () => {
       [a],
     ],
     ["a click on empty space clears", selected(a, b), [press(600, 400), lift(600, 400)], []],
+    [
+      "a click on the selection bar keeps",
+      selected(a, b),
+      [press(400, 20, "primary", "tool"), lift(400, 20)],
+      [a, b],
+    ],
     ["a ⇧-click on empty space keeps", selected(a, b), box(at(600, 400), [], SHIFT), [a, b]],
     [
       "a drag on empty space pans and keeps",

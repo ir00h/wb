@@ -30,7 +30,7 @@ export const START_DISTANCE = 4;
 
 export type Button = "primary" | "secondary" | "other";
 
-export type Target = "card" | "editingCard" | "empty" | "control" | "text";
+export type Target = "card" | "editingCard" | "empty" | "control" | "text" | "tool";
 
 export type Focus = "canvas" | "control" | "text";
 
@@ -151,7 +151,7 @@ type PressRow = {
 };
 
 export const PRESSES: readonly PressRow[] = [
-  { button: "any", targets: ["text", "editingCard"], intent: null },
+  { button: "any", targets: ["text", "editingCard", "tool"], intent: null },
   { button: "secondary", intent: "pan" },
   { button: "primary", space: true, intent: "pan" },
   { button: "other", intent: null },

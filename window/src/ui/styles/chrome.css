@@ -109,6 +109,7 @@
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   box-shadow: var(--menu-shadow);
+  cursor: default;
 }
 .selection-bar {
   left: 50%;

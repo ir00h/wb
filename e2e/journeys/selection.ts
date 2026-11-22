@@ -66,6 +66,30 @@ async function drag(app: RunningApp, from: Point, to: Point, options: PointerOpt
   await app.pointer(to, "up", options);
 }
 
+type Releases = { __releases?: number };
+
+async function clickChangesNothing(
+  app: RunningApp,
+  selector: string,
+  ids: readonly string[],
+  bar: string | null,
+) {
+  await app.evaluate(() => {
+    const page = window as unknown as Releases;
+    page.__releases = 0;
+    window.addEventListener(
+      "pointerup",
+      () => {
+        page.__releases = (page.__releases ?? 0) + 1;
+      },
+      { once: true },
+    );
+  });
+  await app.click(await centreOf(app, selector));
+  await app.waitFor(() => (window as unknown as Releases).__releases === 1, { timeout: 3_000 });
+  await selectionIs(app, ids, bar);
+}
+
 function middle(card: PageCard): Point {
   return { x: card.box.x + card.box.width / 2, y: card.box.y + card.box.height / 2 };
 }
@@ -123,6 +147,17 @@ export const selection: Journey = {
     const all = cards.map((card) => card.id);
     await app.press("KeyA", { modifiers: ["Meta"] });
     await selectionIs(app, all, "5 cards selected");
+    await clickChangesNothing(app, "[data-selection-count]", all, "5 cards selected");
+    const cursors = await app.evaluate(() =>
+      [".selection-bar", "[data-selection-count]"].map((selector) => [
+        selector,
+        getComputedStyle(document.querySelector(selector) ?? document.body).cursor,
+      ]),
+    );
+    assert.deepEqual(cursors, [
+      [".selection-bar", "default"],
+      ["[data-selection-count]", "default"],
+    ]);
     await app.click(await centreOf(app, "[data-clear-selection]"));
     await selectionIs(app, [], null);
     await app.press("KeyA", { modifiers: ["Meta"] });

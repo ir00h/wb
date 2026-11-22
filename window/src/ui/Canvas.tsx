@@ -21,6 +21,7 @@ const DOT_STEP = 26;
 const DOT_MARGIN = 80;
 const DOTS_HIDDEN_BELOW = 0.25;
 const ZOOM_REST_MS = 160;
+const TOOLBAR = '[role="toolbar"]';
 const CONTROLS = "button, a, input, textarea, select, [contenteditable], [data-no-drag]";
 
 const BUTTON_BITS: readonly (readonly [Button, number])[] = [
@@ -52,6 +53,9 @@ function targetOf(element: EventTarget | null): Target {
   }
   if (element.closest("textarea") !== null) {
     return "text";
+  }
+  if (element.closest(TOOLBAR) !== null) {
+    return "tool";
   }
   if (element.closest("[data-card].editing") !== null) {
     return "editingCard";
