@@ -7,6 +7,7 @@ use thiserror::Error;
 use crate::config::{HUE_MAX, HUE_MIN};
 use crate::id::{BoardId, NoteId};
 use crate::sections::SectionRef;
+use crate::tag::Tag;
 
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 #[serde(
@@ -77,4 +78,10 @@ pub enum Invalid {
     HueOutOfRange,
     #[error("a board needs a name")]
     EmptyBoardName,
+    #[error("the note has no tag `{tag}`")]
+    NoSuchTag { tag: Tag, tags: Vec<Tag> },
+    #[error(
+        "the front matter key `{key}` cannot be set this way: the app owns it, or it would not read back as written"
+    )]
+    UnusableKey { key: String },
 }

@@ -112,10 +112,55 @@ pub enum Op {
         note: NoteId,
         edit: NoteEdit,
     },
+    SetKeys {
+        note: NoteId,
+        keys: KeysEdit,
+    },
     SetHead {
         note: NoteId,
         head: Change<String>,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct KeysEdit {
+    pub tags: Option<TagsChange>,
+    pub source: Option<Change<String>>,
+    pub extra: Option<ExtraChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum TagsChange {
+    Set(Change<Vec<Tag>>),
+    Adjust { add: Vec<Tag>, remove: Vec<Tag> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum ExtraChange {
+    Set(Change<Vec<ExtraKey>>),
+    Put { keys: Vec<ExtraKey> },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ExtraKey {
+    pub key: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

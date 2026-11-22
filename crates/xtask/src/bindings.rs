@@ -7,9 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSnapshot, BoardUpdate, Boards,
-    BodyChange, CallFailure, Change, CloseAnswer, DraftSection, Error, Invalid, NoteCard,
-    NoteDraft, NoteEdit, NoteId, Op, OpenBoard, Outcome, SectionId, SectionNode, SectionPath,
-    SectionRef, TITLE_BAR, Tag, TagHue,
+    BodyChange, CallFailure, Change, CloseAnswer, DraftSection, Error, ExtraChange, ExtraKey,
+    Invalid, KeysEdit, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard, Outcome, SectionId,
+    SectionNode, SectionPath, SectionRef, TITLE_BAR, Tag, TagHue, TagsChange,
 };
 
 use crate::finding;
@@ -39,6 +39,10 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     Change::<String>::export_all(config)?;
     BodyChange::export_all(config)?;
     NoteEdit::export_all(config)?;
+    ExtraKey::export_all(config)?;
+    ExtraChange::export_all(config)?;
+    TagsChange::export_all(config)?;
+    KeysEdit::export_all(config)?;
     Op::export_all(config)?;
     Outcome::export_all(config)?;
     BoardEvent::export_all(config)?;

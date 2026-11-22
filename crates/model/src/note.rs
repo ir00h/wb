@@ -392,7 +392,7 @@ fn key_line(line: &str) -> Option<(&str, &str)> {
     (!key.is_empty()).then_some((key, value))
 }
 
-fn can_keep(key: &str, value: &str) -> bool {
+pub(crate) fn can_keep(key: &str, value: &str) -> bool {
     key_line(&format!("{key}:")).is_some_and(|(read_back, _)| read_back == key)
         && !KNOWN_KEYS.contains(&key)
         && can_keep_value(value)

@@ -1,0 +1,259 @@
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::{Run, Scratch, text_of};
+use serde_json::Value;
+
+const BOARD: &str = "garden";
+const LOCKS: &str = ".locks";
+const HISTORY: &str = ".history";
+const LOG: &str = "log.jsonl";
+const NOTE_EXTENSION: &str = "md";
+const STEPS: &str = include_str!("recorded.json");
+
+struct Recorded {
+    scratch: Scratch,
+    names: Vec<(String, String)>,
+}
+
+impl Recorded {
+    fn new(name: &str) -> Recorded {
+        let mut recorded = Recorded {
+            scratch: Scratch::new(name),
+            names: Vec::new(),
+        };
+        recorded.scratch.wb(&["board", "add", "Garden"]).ok();
+        for (name, args) in [
+            ("BEDS", vec!["Beds"]),
+            ("TRAYS", vec!["Seed trays"]),
+            ("SPRING", vec!["Spring", "--parent", "Beds"]),
+        ] {
+            let mut all = vec!["--board", BOARD, "section", "add", "--json"];
+            all.extend(args);
+            let id = text_of(&recorded.scratch.wb(&all).ok().json(), "id");
+            recorded.names.push((name.to_owned(), id));
+        }
+        let (beds, trays) = (recorded.id("BEDS"), recorded.id("TRAYS"));
+        recorded.change_config(|config| {
+            for section in config["sections"].as_array_mut().expect("sections") {
+                if section["id"] == beds.as_str() {
+                    section["next"] = Value::from(trays.as_str());
+                } else if section["name"] == "Spring" {
+                    section["next"] = Value::from("sgone00");
+                }
+            }
+        });
+        recorded.add(
+            "PLANT",
+            &[
+                "--title",
+                "Plant list",
+                "--section",
+                "Beds",
+                "--tag",
+                "plan",
+                "--body",
+                "Beans and peas.",
+            ],
+        );
+        recorded.add(
+            "SEED",
+            &[
+                "--title",
+                "Seed order",
+                "--section",
+                "none",
+                "--body",
+                "Order early.",
+            ],
+        );
+        recorded.add(
+            "COMPOST",
+            &[
+                "--title",
+                "Compost",
+                "--section",
+                "Seed trays",
+                "--body",
+                "Turn it.",
+            ],
+        );
+        recorded.add(
+            "HERBS",
+            &[
+                "--title",
+                "Herbs",
+                "--section",
+                "Beds / Spring",
+                "--body",
+                "Basil.",
+            ],
+        );
+        recorded.write(
+            "rules-nrules01.md",
+            "---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n",
+        );
+        let compost = recorded.id("COMPOST");
+        recorded.write(&format!("files/{compost}/bed map.txt"), "map\n");
+        recorded
+    }
+
+    fn board(&self) -> std::path::PathBuf {
+        self.scratch.workspace().join(BOARD)
+    }
+
+    fn id(&self, name: &str) -> String {
+        self.names
+            .iter()
+            .find(|(known, _)| known == name)
+            .map_or_else(
+                || panic!("no note or section named {name} yet"),
+                |(_, id)| id.clone(),
+            )
+    }
+
+    fn write(&self, relative: &str, text: &str) {
+        let path = self.board().join(relative);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
+        fs::write(path, text).expect("written");
+    }
+
+    fn change_config(&self, change: impl FnOnce(&mut Value)) {
+        let path = self.board().join("board.config.json");
+        let mut config: Value =
+            serde_json::from_str(&fs::read_to_string(&path).expect("config")).expect("JSON");
+        change(&mut config);
+        fs::write(
+            &path,
+            serde_json::to_string_pretty(&config).expect("JSON") + "\n",
+        )
+        .expect("config written");
+    }
+
+    fn wb<S: AsRef<str>>(&self, args: &[S]) -> Run {
+        let args: Vec<String> = args
+            .iter()
+            .map(|arg| {
+                self.names
+                    .iter()
+                    .find(|(name, _)| name == arg.as_ref())
+                    .map_or_else(|| arg.as_ref().to_owned(), |(_, id)| id.clone())
+            })
+            .collect();
+        let mut all = vec!["--board", BOARD];
+        all.extend(args.iter().map(String::as_str));
+        self.scratch.wb(&all)
+    }
+
+    fn add(&mut self, name: &str, args: &[&str]) {
+        let mut all = vec!["note", "add", "--json"];
+        all.extend_from_slice(args);
+        let id = text_of(&self.wb(&all).ok().json(), "id");
+        self.names.push((name.to_owned(), id));
+    }
+
+    fn clean(&self, text: &str) -> String {
+        let mut text = self
+            .scratch
+            .normalise(text, &[])
+            .trim_end_matches('\n')
+            .to_owned();
+        for (name, id) in &self.names {
+            let mut capital = id.clone();
+            capital[..1].make_ascii_uppercase();
+            text = text.replace(id.as_str(), name).replace(&capital, name);
+        }
+        text
+    }
+
+    fn compare(&self, step: &Value, run: &Run) {
+        let expected = step["answer"].as_str().expect("the recorded answer");
+        let answered = format!(
+            "--- stdout\n{}\n--- stderr\n{}\n--- exit {}\n",
+            self.clean(&run.stdout),
+            self.clean(&run.stderr),
+            run.code
+        );
+        assert_eq!(answered, expected, "wb {}", step["run"]);
+    }
+
+    fn disk(&self, expected: &str) {
+        let (mut files, mut notes, mut versions) = (Vec::new(), Vec::new(), Vec::new());
+        self.walk(&self.board(), ".", &mut files, &mut notes, &mut versions);
+        files.sort();
+        notes.sort();
+        versions.sort();
+        let mut out = files;
+        out.push(String::new());
+        for (path, text) in notes {
+            out.push(format!("## {path}"));
+            out.push(text);
+        }
+        out.push("## versions".to_owned());
+        out.extend(versions);
+        assert_eq!(out.join("\n") + "\n", expected);
+    }
+
+    fn walk(
+        &self,
+        folder: &Path,
+        relative: &str,
+        files: &mut Vec<String>,
+        notes: &mut Vec<(String, String)>,
+        versions: &mut Vec<String>,
+    ) {
+        for entry in fs::read_dir(folder)
+            .expect("a folder of the board")
+            .flatten()
+        {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = entry.path();
+            if relative == "." && name == LOCKS {
+                continue;
+            }
+            if relative == "." && name == HISTORY {
+                for note in fs::read_dir(&path).expect("history").flatten() {
+                    let log = fs::read_to_string(note.path().join(LOG)).unwrap_or_default();
+                    let id = note.file_name().to_string_lossy().into_owned();
+                    versions.push(format!("{} {}", self.clean(&id), log.lines().count()));
+                }
+                continue;
+            }
+            let shown = format!("{relative}/{name}");
+            if path.is_dir() {
+                self.walk(&path, &shown, files, notes, versions);
+                continue;
+            }
+            files.push(self.clean(&shown));
+            if path
+                .extension()
+                .is_some_and(|extension| extension == NOTE_EXTENSION)
+            {
+                let text = fs::read_to_string(&path).expect("a note");
+                notes.push((self.clean(&shown), self.clean(&text) + "\n"));
+            }
+        }
+    }
+}
+
+fn words(args: &[Value]) -> Vec<&str> {
+    args.iter()
+        .map(|arg| arg.as_str().expect("a word"))
+        .collect()
+}
+
+#[test]
+fn the_note_commands_answer_and_write_as_recorded() {
+    let recorded = Recorded::new("recorded");
+    let steps: Vec<Value> = serde_json::from_str(STEPS).expect("the recorded steps");
+    for step in &steps {
+        if let Some(expected) = step["disk"].as_str() {
+            recorded.disk(expected);
+        } else {
+            let run = recorded.wb(&words(step["run"].as_array().expect("a command")));
+            recorded.compare(step, &run);
+        }
+    }
+}

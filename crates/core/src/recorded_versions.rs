@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BodyChange, Change, Error, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome,
-    Version, render_content,
+    Author, BodyChange, Change, Error, ExtraChange, ExtraKey, History, KeysEdit, NoteCard,
+    NoteDraft, NoteEdit, NoteId, Op, Outcome, Tag, TagsChange, Version, render_content,
 };
 
 use crate::history::NoteHistory;
@@ -351,6 +351,57 @@ fn an_edit_and_a_head_move_read_the_note_s_log_once() {
     reads.set(0);
     garden.board.apply(head(&note.id, "v1")).expect("head");
     assert_eq!(reads.get(), 1, "reads of the log by one head move");
+    assert_eq!(garden.history(&note.id).versions().len(), 2);
+}
+
+#[test]
+fn setting_tags_and_keys_records_a_version_and_a_stale_base_writes_nothing() {
+    let garden = Garden::new("set-keys", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let tags = |base: Option<&[&str]>, to: &[&str]| Op::SetKeys {
+        note: note.id.clone(),
+        keys: KeysEdit {
+            tags: Some(TagsChange::Set(Change {
+                base: base.map(Tag::list),
+                to: Tag::list(to),
+            })),
+            extra: Some(ExtraChange::Put {
+                keys: vec![ExtraKey {
+                    key: "variety".to_owned(),
+                    value: "San Marzano".to_owned(),
+                }],
+            }),
+            ..KeysEdit::default()
+        },
+    };
+
+    let outcome = garden
+        .board
+        .apply(tags(Some(&[]), &["plan", "watering"]))
+        .expect("set");
+    let Outcome::Applied { note: card } = outcome else {
+        panic!("setting tags answered {outcome:?}");
+    };
+    assert_eq!(card.tags, Tag::list(&["plan", "watering"]));
+    assert_eq!(
+        fs::read_to_string(garden.file_of(&note.id)).expect("note file"),
+        format!(
+            "---\nid: {}\ntags: [plan, watering]\nvariety: San Marzano\n---\n\n# Plant list\n\nTomatoes.\n",
+            note.id
+        )
+    );
+    assert_eq!(authors(&garden.history(&note.id)), ["wb", "wb"]);
+
+    let before = fs::read(garden.file_of(&note.id)).expect("note file");
+    let outcome = garden
+        .board
+        .apply(tags(Some(&["plan"]), &["kale"]))
+        .expect("set");
+    assert!(matches!(outcome, Outcome::Conflict { .. }), "{outcome:?}");
+    assert_eq!(
+        fs::read(garden.file_of(&note.id)).expect("note file"),
+        before
+    );
     assert_eq!(garden.history(&note.id).versions().len(), 2);
 }
 

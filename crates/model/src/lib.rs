@@ -27,7 +27,7 @@ pub use calls::{
 pub use config::{
     BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, SectionEntry, TagColour,
 };
-pub use edit::{StaleBase, edit_note};
+pub use edit::{NoteState, Refused, StaleBase, edit_note, extra_keys, inverse, set_keys};
 pub use error::{Error, Invalid};
 pub use hash::sha256_hex;
 pub use history::{Author, Event, HISTORY_FOLDER, History, IDLE_MS, Version, VersionId};
@@ -42,6 +42,6 @@ pub use section_path::{
 pub use sections::{SectionNode, SectionRef, SectionTree};
 pub use tag::{EmptyTag, Tag};
 pub use wire::{
-    BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, NoteCard, NoteDraft,
-    NoteEdit, Op, Outcome, TagHue, diff,
+    BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,
+    KeysEdit, NoteCard, NoteDraft, NoteEdit, Op, Outcome, TagHue, TagsChange, diff,
 };

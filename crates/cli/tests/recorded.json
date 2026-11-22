@@ -1,0 +1,98 @@
+[
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "watering", "--add-tag", "#Spring Work"],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering, spring-work\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "plan", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PLANT\",\n  \"path\": \"<tmp>/ws/garden/plant-list-PLANT.md\",\n  \"tags\": [\n    \"plan\",\n    \"watering\",\n    \"spring-work\"\n  ],\n  \"source\": \"\",\n  \"extra\": {}\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--rm-tag", "spring-work"],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--rm-tag", "roses"],
+    "answer": "--- stdout\n\n--- stderr\nPLANT has no tag \"roses\"; its tags are: plan, watering.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "SEED", "--rm-tag", "roses"],
+    "answer": "--- stdout\n\n--- stderr\nSEED has no tag \"roses\"; its tags are: -.\n--- exit 1\n"
+  },
+  {
+    "run": [
+      "note",
+      "set",
+      "PLANT",
+      "--source",
+      "garden diary, 17 Nov",
+      "--key",
+      "supersedes=n1",
+      "--key",
+      "colour = red"
+    ],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering\nsource: garden diary, 17 Nov\ncolour: red\nsupersedes: n1\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "supersedes=n2", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PLANT\",\n  \"path\": \"<tmp>/ws/garden/plant-list-PLANT.md\",\n  \"tags\": [\n    \"plan\",\n    \"watering\"\n  ],\n  \"source\": \"garden diary, 17 Nov\",\n  \"extra\": {\n    \"colour\": \"red\",\n    \"supersedes\": \"n2\"\n  }\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "supersedes=", "--source", ""],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering\ncolour: red\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "nothing="],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering\ncolour: red\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT"],
+    "answer": "--- stdout\n\n--- stderr\nNothing to change: pass --add-tag, --rm-tag, --source or --key.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "section=Beds"],
+    "answer": "--- stdout\n\n--- stderr\n\"section\" says where the note sits and is changed only by moving it: use `wb note mv` instead of --key.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "Order=1"],
+    "answer": "--- stdout\n\n--- stderr\n\"Order\" says where the note sits and is changed only by moving it: use `wb note mv` instead of --key.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "id=n9"],
+    "answer": "--- stdout\n\n--- stderr\n\"id\" belongs to the app and cannot be set with --key; use --add-tag, --rm-tag or --source instead.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "tags=x"],
+    "answer": "--- stdout\n\n--- stderr\n\"tags\" belongs to the app and cannot be set with --key; use --add-tag, --rm-tag or --source instead.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "bad key=1"],
+    "answer": "--- stdout\n\n--- stderr\n\"bad key\" is not a usable front matter key: use letters, digits, -, _ and .\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", "supersedes"],
+    "answer": "--- stdout\n\n--- stderr\n--key takes name=value, like supersedes=n1, not \"supersedes\".\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--key", ".x=1"],
+    "answer": "--- stdout\n\n--- stderr\n\".x\" is not a usable front matter key: use letters, digits, -, _ and .\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "Bad Tag!"],
+    "answer": "--- stdout\n\n--- stderr\n\"Bad Tag!\" is not a well-formed tag: use lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "nmissing", "--add-tag", "x"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nmissing on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "plan"],
+    "answer": "--- stdout\nChanged PLANT: tags plan, watering\ncolour: red\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 6\nSEED 1\n"
+  }
+]

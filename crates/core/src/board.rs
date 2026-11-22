@@ -5,10 +5,9 @@ use std::time::Duration;
 
 use wb_model::{
     Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, Change,
-    DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteEdit, NoteId, Op,
-    Outcome, Parsed, Placement, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version,
-    clean_body, clean_title, edit_note, file_name, parse, render, render_content, text,
-    with_content,
+    DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId, Op, Outcome, Parsed,
+    Placement, Refused, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version, clean_body,
+    clean_title, edit_note, file_name, parse, render, render_content, set_keys, text, with_content,
 };
 
 use crate::failure::{
@@ -162,7 +161,12 @@ impl Board {
                 hue,
             } => self.add_section(&name, parent.as_ref(), &note, hue),
             Op::AddNote { draft } => self.add_note(&draft),
-            Op::EditNote { note, edit } => self.edit_note(&note, &edit),
+            Op::EditNote { note, edit } => {
+                self.change_note(&note, |found, _| edit_note(found, &edit))
+            }
+            Op::SetKeys { note, keys } => {
+                self.change_note(&note, |found, _| set_keys(found, &keys))
+            }
             Op::SetHead { note, head } => self.set_head(&note, &head),
         }
     }
@@ -285,7 +289,11 @@ impl Board {
         }
     }
 
-    fn edit_note(&self, id: &NoteId, edit: &NoteEdit) -> Result<Outcome, Error> {
+    fn change_note(
+        &self,
+        id: &NoteId,
+        change: impl Fn(&Note, &SectionTree) -> Result<Note, Refused>,
+    ) -> Result<Outcome, Error> {
         let key = LockKey::Note(id.clone());
         if let Err(refusal) = self.find(id)
             && !self.locks.was_ever_taken(&key)
@@ -297,10 +305,14 @@ impl Board {
         let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
-            let Ok(edited) = edit_note(&found.note, edit) else {
-                return Ok(Outcome::Conflict {
-                    current: NoteCard::of(&found.note, &sections),
-                });
+            let edited = match change(&found.note, &sections) {
+                Ok(edited) => edited,
+                Err(Refused::Stale(_)) => {
+                    return Ok(Outcome::Conflict {
+                        current: NoteCard::of(&found.note, &sections),
+                    });
+                }
+                Err(Refused::Invalid(problem)) => return Err(Error::Invalid { problem }),
             };
             if edited == found.note {
                 return Ok(Outcome::Applied {

@@ -1,8 +1,8 @@
 use serde_json::json;
 use wb_model::{
     BoardEvent, BoardId, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, Note,
-    NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, SectionId, SectionNode, SectionRef,
-    StaleBase, Tag, TagHue, diff, edit_note, parse, render,
+    NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Refused, SectionId, SectionNode,
+    SectionRef, StaleBase, Tag, TagHue, diff, edit_note, parse, render,
 };
 
 fn note_id(text: &str) -> NoteId {
@@ -124,14 +124,17 @@ fn an_edit_whose_base_no_longer_matches_is_refused() {
         title: None,
         body: Some(BodyChange::Set(set(Some("Potatoes"), "Beans"))),
     };
-    assert_eq!(edit_note(&plant_list(), &stale_body), Err(StaleBase::Body));
+    assert_eq!(
+        edit_note(&plant_list(), &stale_body),
+        Err(Refused::Stale(StaleBase::Body))
+    );
     let stale_title = NoteEdit {
         title: Some(set(Some("Seed list"), "Plants")),
         body: Some(BodyChange::Set(set(Some("Tomatoes"), "Beans"))),
     };
     assert_eq!(
         edit_note(&plant_list(), &stale_title),
-        Err(StaleBase::Title)
+        Err(Refused::Stale(StaleBase::Title))
     );
 }
 

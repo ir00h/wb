@@ -2,6 +2,7 @@ mod add;
 mod edit;
 mod history;
 mod list;
+mod set;
 mod show;
 
 use std::fs;
@@ -93,6 +94,35 @@ pub enum NoteCommand {
         body: BodyArgs,
     },
     #[command(
+        about = "Change a note's tags, source or other front matter keys",
+        long_about = "Change a note's tags, its source, or other front matter keys (`--key supersedes=n1`; an empty value, `--key supersedes=`, removes the key). The keys the app owns cannot be set with --key: id, kind and board (what the note is), tags and source (use --add-tag, --rm-tag, --source), and section, stack and order (where it sits: `wb note mv`).\n\nJSON: {id, path, tags, source, extra: {key: value}}",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note set n3 --add-tag watering --rm-tag plan\n  wb --workspace boards --board garden note set n3 --key supersedes=n1 --source \"garden diary, 17 Nov\""
+    )]
+    Set {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(
+            long = "add-tag",
+            value_name = "TAG",
+            help = "Add a tag. Repeat for more"
+        )]
+        add_tags: Vec<String>,
+        #[arg(
+            long = "rm-tag",
+            value_name = "TAG",
+            help = "Take a tag off. Repeat for more"
+        )]
+        rm_tags: Vec<String>,
+        #[arg(long, help = "Where the note came from, shown small on the card")]
+        source: Option<String>,
+        #[arg(
+            long = "key",
+            value_name = "NAME=VALUE",
+            help = "A front matter key, as `name=value`. Repeat for more"
+        )]
+        keys: Vec<String>,
+    },
+    #[command(
         about = "Replace a note's title or body, or add to its body",
         long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - or --append is given, so changing a title never replaces the body by accident. --append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed.\n\nJSON: {id, path, title}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note edit n3 --title \"Plant list, spring\"\n  echo \"Add peas.\" | wb --workspace boards --board garden note edit n3 --append"
@@ -157,6 +187,21 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
                 body: read_body(body)?,
             };
             emit(cx.json, &add::add(cx, request)?, add::render)
+        }
+        NoteCommand::Set {
+            id,
+            add_tags,
+            rm_tags,
+            source,
+            keys,
+        } => {
+            let change = set::NoteChange {
+                add_tags,
+                rm_tags,
+                source,
+                keys,
+            };
+            emit(cx.json, &set::set(cx, &id, change)?, set::render)
         }
         NoteCommand::Edit {
             id,
