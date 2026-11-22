@@ -234,5 +234,107 @@
   },
   {
     "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./pile-three-PILE3.md\n./pile-top-PILE.md\n./pile-two-PILE2.md\n./plant-list-PLANT.md\n./pots-POTS.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./pile-three-PILE3.md\n---\nid: PILE3\nsection: Beds\nstack: Pile\n---\n\n# Pile three\n\n## ./pile-top-PILE.md\n---\nid: PILE\nsection: Beds\n---\n\n# Pile top\n\n## ./pile-two-PILE2.md\n---\nid: PILE2\nsection: Seed trays\n---\n\n# Pile two\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Seed trays\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./pots-POTS.md\n---\nid: POTS\nsection: Shed / Pots / Clay\n---\n\n# Pots\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPILE 1\nPILE2 1\nPILE3 1\nPLANT 6\nPOTS 1\nSEED 1\n"
+  },
+  {
+    "run": ["note", "rm", "SEED"],
+    "answer": "--- stdout\nMoved SEED to the trash: <tmp>/ws/garden/.trash/seed-order-SEED.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "rm", "COMPOST", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COMPOST\",\n  \"board\": \"garden\",\n  \"trashed\": \"<tmp>/ws/garden/.trash/compost-COMPOST.md\",\n  \"attachments\": \"<tmp>/ws/garden/.trash/files/COMPOST\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "rm", "SEED"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note SEED on board garden; it is in the trash, and `wb note restore SEED` brings it back.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "show", "SEED"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note SEED on board garden; it is in the trash, and `wb note restore SEED` brings it back.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "edit", "SEED", "--title", "X"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note SEED on board garden; it is in the trash, and `wb note restore SEED` brings it back.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "SEED", "--add-tag", "x"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note SEED on board garden; it is in the trash, and `wb note restore SEED` brings it back.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "SEED", "--section", "Beds"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note SEED on board garden; it is in the trash, and `wb note restore SEED` brings it back.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "rm", "nrules01"],
+    "answer": "--- stdout\n\n--- stderr\nThe note nrules01 holds the rules of board garden, which agents read before they work on it; pass --force to delete them anyway.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "rm", "nmissing"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nmissing on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "disk": "./.trash/compost-COMPOST.md\n./.trash/files/COMPOST/bed map.txt\n./.trash/seed-order-SEED.md\n./board.config.json\n./board.json\n./herbs-HERBS.md\n./pile-three-PILE3.md\n./pile-top-PILE.md\n./pile-two-PILE2.md\n./plant-list-PLANT.md\n./pots-POTS.md\n./rules-nrules01.md\n\n## ./.trash/compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./.trash/seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./pile-three-PILE3.md\n---\nid: PILE3\nsection: Beds\nstack: Pile\n---\n\n# Pile three\n\n## ./pile-top-PILE.md\n---\nid: PILE\nsection: Beds\n---\n\n# Pile top\n\n## ./pile-two-PILE2.md\n---\nid: PILE2\nsection: Seed trays\n---\n\n# Pile two\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Seed trays\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./pots-POTS.md\n---\nid: POTS\nsection: Shed / Pots / Clay\n---\n\n# Pots\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## versions\nCOMPOST 1\nHERBS 1\nPILE 1\nPILE2 1\nPILE3 1\nPLANT 6\nPOTS 1\nSEED 1\n"
+  },
+  {
+    "run": ["note", "list", "--deleted"],
+    "answer": "--- stdout\nID       TITLE       SECTION     TAGS\nSEED  Seed order  -           -\nCOMPOST  Compost     Seed trays  -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "list", "--deleted", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"SEED\",\n    \"title\": \"Seed order\",\n    \"section\": null,\n    \"stack\": null,\n    \"order\": null,\n    \"tags\": [],\n    \"path\": \"<tmp>/ws/garden/.trash/seed-order-SEED.md\"\n  },\n  {\n    \"id\": \"COMPOST\",\n    \"title\": \"Compost\",\n    \"section\": \"Seed trays\",\n    \"stack\": null,\n    \"order\": null,\n    \"tags\": [],\n    \"path\": \"<tmp>/ws/garden/.trash/compost-COMPOST.md\"\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "list", "--deleted", "--tag", "plan"],
+    "answer": "--- stdout\nNo notes.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "restore", "SEED"],
+    "answer": "--- stdout\nRestored SEED: <tmp>/ws/garden/seed-order-SEED.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "restore", "SEED"],
+    "answer": "--- stdout\n\n--- stderr\nSEED is on board garden already, not in its trash.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "restore", "nmissing"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nmissing in the trash of board garden; `wb note list --deleted` lists what is there.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "restore", "COMPOST", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COMPOST\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/compost-COMPOST.md\",\n  \"section\": \"Seed trays\",\n  \"attachments\": true\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "rm", "nrules01", "--force", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"nrules01\",\n  \"board\": \"garden\",\n  \"trashed\": \"<tmp>/ws/garden/.trash/rules-nrules01.md\",\n  \"attachments\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "restore", "nrules01"],
+    "answer": "--- stdout\nRestored nrules01: <tmp>/ws/garden/rules-nrules01.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "quietly": ["note", "rm", "HERBS"]
+  },
+  {
+    "then": "remove the section Spring"
+  },
+  {
+    "run": ["note", "restore", "HERBS", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"HERBS\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/herbs-HERBS.md\",\n  \"section\": null,\n  \"attachments\": false\n}\n--- stderr\nNote: HERBS named the section \"Beds / Spring\", which the board no longer has; its card goes back where it was. Move it with `wb note mv`.\n--- exit 0\n"
+  },
+  {
+    "quietly": ["note", "rm", "HERBS"]
+  },
+  {
+    "then": "write another file where Herbs goes back"
+  },
+  {
+    "run": ["note", "restore", "HERBS"],
+    "answer": "--- stdout\n\n--- stderr\n<tmp>/ws/garden/herbs-HERBS.md already exists.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "list", "--deleted", "--section", "Beds"],
+    "answer": "--- stdout\nNo notes.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./.trash/herbs-HERBS.md\n./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./pile-three-PILE3.md\n./pile-top-PILE.md\n./pile-two-PILE2.md\n./plant-list-PLANT.md\n./pots-POTS.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./.trash/herbs-HERBS.md\n---\nid: HERBS\n---\n\n# Herbs\n\nBasil.\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: nother1\n---\n\n# Herbs\n\n## ./pile-three-PILE3.md\n---\nid: PILE3\nsection: Beds\nstack: Pile\n---\n\n# Pile three\n\n## ./pile-top-PILE.md\n---\nid: PILE\nsection: Beds\n---\n\n# Pile top\n\n## ./pile-two-PILE2.md\n---\nid: PILE2\nsection: Seed trays\n---\n\n# Pile two\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Seed trays\ntags: [plan, watering]\ncolour: red\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./pots-POTS.md\n---\nid: POTS\nsection: Shed / Pots / Clay\n---\n\n# Pots\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPILE 1\nPILE2 1\nPILE3 1\nPLANT 6\nPOTS 1\nSEED 1\n"
   }
 ]

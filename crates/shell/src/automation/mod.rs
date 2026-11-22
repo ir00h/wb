@@ -80,6 +80,14 @@ impl Operation {
                 kind: "moveNote",
                 note: Some(note.to_string()),
             },
+            Op::RemoveNote { note } => Operation {
+                kind: "removeNote",
+                note: Some(note.to_string()),
+            },
+            Op::RestoreNote { note } => Operation {
+                kind: "restoreNote",
+                note: Some(note.to_string()),
+            },
             Op::SetHead { note, .. } => Operation {
                 kind: "setHead",
                 note: Some(note.to_string()),

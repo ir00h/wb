@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use wb_model::{Error, Note, NoteId, Parsed, parse};
 
@@ -143,7 +144,28 @@ pub fn find(folder: &Path, id: &NoteId) -> Result<Option<Found>, Error> {
     }
 }
 
-pub fn trashed_ids(board: &Path) -> Result<Vec<NoteId>, Error> {
-    let trashed = scan(&board.join(TRASH_FOLDER))?;
-    Ok(trashed.notes.into_iter().map(|file| file.note.id).collect())
+pub fn trash(board: &Path) -> Result<Vec<Found>, Error> {
+    let folder = board.join(TRASH_FOLDER);
+    let mut newest: Vec<(SystemTime, Found)> = Vec::new();
+    for name in note_file_names(&folder)? {
+        let Read::Note(file) = read(&folder, name)? else {
+            continue;
+        };
+        let changed = fs::metadata(folder.join(&file.name))
+            .and_then(|entry| entry.modified())
+            .unwrap_or(UNIX_EPOCH);
+        match newest
+            .iter_mut()
+            .find(|(_, kept)| kept.note.id == file.note.id)
+        {
+            Some(kept) if kept.0 <= changed => *kept = (changed, *file),
+            Some(_) => {}
+            None => newest.push((changed, *file)),
+        }
+    }
+    Ok(newest.into_iter().map(|(_, file)| file).collect())
+}
+
+pub fn trashed(board: &Path, id: &NoteId) -> Result<Option<Found>, Error> {
+    Ok(trash(board)?.into_iter().find(|file| &file.note.id == id))
 }

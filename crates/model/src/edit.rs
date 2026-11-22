@@ -210,7 +210,11 @@ pub fn extra_keys(note: &Note) -> Vec<ExtraKey> {
 #[must_use]
 pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -> Option<Op> {
     match op {
-        Op::AddSection { .. } | Op::AddNote { .. } => None,
+        Op::AddSection { .. } => None,
+        Op::AddNote { .. } | Op::RestoreNote { .. } => Some(Op::RemoveNote {
+            note: after?.note.id.clone(),
+        }),
+        Op::RemoveNote { note } => before.map(|_| Op::RestoreNote { note: note.clone() }),
         Op::EditNote { note, .. } => {
             let (before, after) = (&before?.note, &after?.note);
             Some(Op::EditNote {

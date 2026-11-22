@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use wb_model::{BOARD_FILE, CONFIG_FILE, NoteId};
 
+use crate::folder::TRASH_FOLDER;
 use crate::lock::{Held, LockKey};
 use crate::volume::{Creation, Replacement, Volume, platform};
 
@@ -113,6 +114,27 @@ pub fn rename_note(held: &Held, id: &NoteId, from: &str, to: &str) -> io::Result
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Renamed::Gone),
         Err(error) => Err(error),
     }
+}
+
+pub fn trash_note(held: &Held, id: &NoteId, name: &str) -> io::Result<Renamed> {
+    held.temporary_file(&LockKey::Note(id.clone()))?;
+    let trash = held.board().join(TRASH_FOLDER);
+    fs::create_dir_all(&trash)?;
+    let (from, to) = (held.board().join(name), trash.join(name));
+    match fs::rename(&from, &to) {
+        Ok(()) => {
+            sync_folder_of(&from);
+            sync_folder_of(&to);
+            Ok(Renamed::Done)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Renamed::Gone),
+        Err(error) => Err(error),
+    }
+}
+
+pub fn restore_note(held: &Held, id: &NoteId, name: &str) -> io::Result<Renamed> {
+    let trashed = Path::new(TRASH_FOLDER).join(name);
+    rename_note(held, id, &trashed.to_string_lossy(), name)
 }
 
 fn rename_after_a_look(from: &Path, to: &Path) -> io::Result<()> {

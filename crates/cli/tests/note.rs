@@ -1018,3 +1018,57 @@ fn twenty_processes_appending_to_one_note_all_land() {
         refused.len()
     );
 }
+
+fn kept_anywhere(garden: &Garden, id: &str, text: &str) -> bool {
+    let board = garden.scratch.workspace().join("garden");
+    let mut places = vec![board.join(".trash")];
+    places.push(board.join(".history").join(id).join("objects"));
+    places.iter().any(|folder| {
+        fs::read_dir(folder).is_ok_and(|entries| {
+            entries
+                .flatten()
+                .any(|entry| fs::read_to_string(entry.path()).is_ok_and(|kept| kept.contains(text)))
+        })
+    })
+}
+
+#[test]
+fn a_removal_and_an_edit_at_once_never_bring_the_note_back_or_lose_the_edit() {
+    let garden = Garden::new("remove-while-editing");
+    for round in 0..12 {
+        let id = garden.add_note(&["--title", "Plant list", "--body", "Tomatoes."]);
+        let text = format!("Kept text {round}.");
+        let edit: Vec<String> = ["--board", "garden", "note", "edit", &id, "--title"]
+            .map(String::from)
+            .into_iter()
+            .chain([
+                format!("Renamed {round}"),
+                "--append".to_owned(),
+                "--body".to_owned(),
+                text.clone(),
+            ])
+            .collect();
+        let remove: Vec<String> = ["--board", "garden", "note", "rm", &id]
+            .map(String::from)
+            .into();
+        let runs = garden.scratch.start_together(&[edit, remove]);
+        let (edited, removed) = (&runs[0], &runs[1]);
+        assert_eq!(removed.code, 0, "round {round}: {}", removed.stderr);
+        let shown = garden.wb(&["note", "show", &id]);
+        assert_eq!(
+            shown.stderr,
+            format!(
+                "There is no note {id} on board garden; it is in the trash, and `wb note restore {id}` brings it back.\n"
+            ),
+            "round {round}: the note is on the board after its removal"
+        );
+        if edited.code == 0 {
+            assert!(
+                kept_anywhere(&garden, &id, &text),
+                "round {round}: the edit landed but its text is neither in the trash nor in a version"
+            );
+        } else {
+            assert_eq!(shown.stderr, edited.stderr, "round {round}");
+        }
+    }
+}

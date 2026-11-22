@@ -38,6 +38,12 @@ pub enum Error {
         "the note `{note}` was written, but its version was not recorded: {cause}; its next change records it"
     )]
     NotRecorded { note: NoteId, cause: String },
+    #[error("the note `{note}` is on this board already, not in its trash")]
+    NoteOnBoard { note: NoteId },
+    #[error("there is no note `{note}` in the trash of this board")]
+    NotInTrash { note: NoteId },
+    #[error("`{path}` already exists")]
+    FileExists { path: String },
     #[error("there is no section {section} on this board")]
     SectionNotFound { section: SectionRef },
     #[error("{problem}")]

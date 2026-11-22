@@ -11,14 +11,16 @@ use wb_model::{
     with_content,
 };
 
+use crate::attachments;
 use crate::failure::{
     io_failure, kept_changing, lock_failure, malformed, not_a_plain_file, not_recorded,
 };
-use crate::folder::{self, Found};
+use crate::folder::{self, Found, TRASH_FOLDER};
 use crate::history::{Moment, NoteHistory};
 use crate::lock::{BoardLocks, Held, LockKey};
 use crate::replace::{
     Created, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
+    restore_note, trash_note,
 };
 use crate::{config, ids};
 
@@ -137,6 +139,18 @@ impl Board {
             .or_else(|| Moment::birth_of(&file.path).map(Moment::at)))
     }
 
+    pub fn trashed(&self) -> Result<Vec<NoteFile>, Error> {
+        let trash = self.folder.join(TRASH_FOLDER);
+        Ok(folder::trash(&self.folder)?
+            .into_iter()
+            .map(|found| NoteFile {
+                path: trash.join(&found.name),
+                name: found.name,
+                note: found.note,
+            })
+            .collect())
+    }
+
     pub fn notes(&self) -> Result<Vec<NoteFile>, Error> {
         Ok(folder::scan(&self.folder)?
             .notes
@@ -171,6 +185,8 @@ impl Board {
             Op::MoveNote { note, place } => {
                 self.change_note(&note, |found, sections| move_note(found, &place, sections))
             }
+            Op::RemoveNote { note } => self.remove_note(&note),
+            Op::RestoreNote { note } => self.restore_note(&note),
             Op::SetHead { note, head } => self.set_head(&note, &head),
         }
     }
@@ -338,6 +354,64 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
+    fn remove_note(&self, id: &NoteId) -> Result<Outcome, Error> {
+        let key = LockKey::Note(id.clone());
+        if let Err(refusal) = self.find(id)
+            && !self.locks.was_ever_taken(&key)
+        {
+            return Err(refusal);
+        }
+        let held = self.lock(&key, &format!("the note `{id}`"))?;
+        let sections = self.sections()?;
+        for _ in 0..config::ATTEMPTS {
+            let found = self.find(id)?;
+            let path = self.folder.join(&found.name);
+            match trash_note(&held, id, &found.name).map_err(io_failure(&path))? {
+                Renamed::Done => {
+                    attachments::trash(&held, id).map_err(io_failure(&path))?;
+                    return Ok(Outcome::Applied {
+                        note: NoteCard::of(&found.note, &sections),
+                    });
+                }
+                Renamed::Gone | Renamed::Taken => {}
+            }
+        }
+        Err(kept_changing(&self.folder))
+    }
+
+    fn restore_note(&self, id: &NoteId) -> Result<Outcome, Error> {
+        let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
+        match self.find(id) {
+            Ok(_) | Err(Error::DuplicateNote { .. }) => {
+                return Err(Error::NoteOnBoard { note: id.clone() });
+            }
+            Err(Error::NoteNotFound { .. }) => {}
+            Err(error) => return Err(error),
+        }
+        let sections = self.sections()?;
+        for _ in 0..config::ATTEMPTS {
+            let Some(trashed) = folder::trashed(&self.folder, id)? else {
+                return Err(Error::NotInTrash { note: id.clone() });
+            };
+            let path = self.folder.join(&trashed.name);
+            match restore_note(&held, id, &trashed.name).map_err(io_failure(&path))? {
+                Renamed::Done => {
+                    attachments::restore(&held, id).map_err(io_failure(&path))?;
+                    return Ok(Outcome::Applied {
+                        note: NoteCard::of(&trashed.note, &sections),
+                    });
+                }
+                Renamed::Taken => {
+                    return Err(Error::FileExists {
+                        path: path.display().to_string(),
+                    });
+                }
+                Renamed::Gone => {}
+            }
+        }
+        Err(kept_changing(&self.folder))
+    }
+
     fn set_head(&self, id: &NoteId, wanted: &Change<String>) -> Result<Outcome, Error> {
         let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
         let sections = self.sections()?;
@@ -466,9 +540,9 @@ impl Board {
             .map(|file| file.note.id.into())
             .collect();
         taken.extend(
-            folder::trashed_ids(&self.folder)?
+            folder::trash(&self.folder)?
                 .into_iter()
-                .map(String::from),
+                .map(|file| file.note.id.into()),
         );
         if let Ok(file) = read_board_file(&self.folder) {
             taken.extend(file.card_ids().map(str::to_owned));

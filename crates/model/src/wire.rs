@@ -126,6 +126,12 @@ pub enum Op {
         note: NoteId,
         place: Change<Place>,
     },
+    RemoveNote {
+        note: NoteId,
+    },
+    RestoreNote {
+        note: NoteId,
+    },
     SetHead {
         note: NoteId,
         head: Change<String>,

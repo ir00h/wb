@@ -177,6 +177,25 @@ impl Recorded {
         self.names.push((name.to_owned(), id));
     }
 
+    fn then(&self, change: &str) {
+        match change {
+            "remove the section Spring" => self.change_config(|config| {
+                config["sections"]
+                    .as_array_mut()
+                    .expect("sections")
+                    .retain(|section| section["name"] != "Spring");
+            }),
+            "write another file where Herbs goes back" => {
+                let herbs = self.id("HERBS");
+                self.write(
+                    &format!("herbs-{herbs}.md"),
+                    "---\nid: nother1\n---\n\n# Herbs\n",
+                );
+            }
+            other => panic!("no step called {other}"),
+        }
+    }
+
     fn compare(&self, step: &Value, run: &Run) {
         let expected = step["answer"].as_str().expect("the recorded answer");
         let answered = format!(
@@ -261,6 +280,8 @@ fn the_note_commands_answer_and_write_as_recorded() {
         let names = step["names"].as_str();
         if let Some(expected) = step["disk"].as_str() {
             recorded.disk(expected);
+        } else if let Some(change) = step["then"].as_str() {
+            recorded.then(change);
         } else if let Some(args) = step["quietly"].as_array() {
             let run = recorded.wb(&words(args)).ok();
             recorded.name_from(names, &run);

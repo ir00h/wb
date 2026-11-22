@@ -5,6 +5,7 @@ mod list;
 mod mv;
 mod set;
 mod show;
+mod trash;
 
 use std::fs;
 use std::io::{IsTerminal, Read};
@@ -171,6 +172,26 @@ pub enum NoteCommand {
         id: String,
     },
     #[command(
+        about = "Delete a note: its file moves to the board's .trash",
+        long_about = "Delete a note: its file moves to the board's .trash folder; its attachments move to .trash/files/<id>. `wb note restore` brings both back. The board's rules note is deleted only with --force.\n\nJSON: {id, board, trashed, attachments}; `attachments` is where they went, or null.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note rm n3\n  wb --workspace boards --board garden note restore n3"
+    )]
+    Rm {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(long, help = "Delete it also when it is the board's rules")]
+        force: bool,
+    },
+    #[command(
+        about = "Bring a deleted note back from the board's .trash",
+        long_about = "Bring a deleted note back from the board's .trash folder, with its attachments. `wb note list --deleted` lists what can be restored.\n\nJSON: {id, board, path, section, attachments}; `attachments` is true when they came back too.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note list --deleted\n  wb --workspace boards --board garden note restore n3"
+    )]
+    Restore {
+        #[arg(help = "The note's id")]
+        id: String,
+    },
+    #[command(
         about = "Replace a note's title or body, or add to its body",
         long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - or --append is given, so changing a title never replaces the body by accident. --append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed.\n\nJSON: {id, path, title}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note edit n3 --title \"Plant list, spring\"\n  echo \"Add peas.\" | wb --workspace boards --board garden note edit n3 --append"
@@ -267,6 +288,14 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             mv::render_moved,
         ),
         NoteCommand::Next { id } => emit(cx.json, &mv::move_next(cx, &id)?, mv::render_moved_on),
+        NoteCommand::Rm { id, force } => emit(
+            cx.json,
+            &trash::remove(cx, &id, force)?,
+            trash::render_removed,
+        ),
+        NoteCommand::Restore { id } => {
+            emit(cx.json, &trash::restore(cx, &id)?, trash::render_restored)
+        }
         NoteCommand::Edit {
             id,
             title,
@@ -323,6 +352,16 @@ fn note_ref(cx: &Context, text: &str) -> Result<(BoardRef, String)> {
 }
 
 fn not_found(board: &BoardRef, id: &str) -> Failure {
+    let in_the_trash = board
+        .board
+        .trashed()
+        .is_ok_and(|trashed| trashed.iter().any(|file| file.note.id.as_str() == id));
+    if in_the_trash {
+        return Failure(format!(
+            "there is no note {id} on board {}; it is in the trash, and `wb note restore {id}` brings it back",
+            board.id
+        ));
+    }
     Failure(format!(
         "there is no note {id} on board {}; `wb note list` shows the notes there are",
         board.id

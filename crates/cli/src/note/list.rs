@@ -31,6 +31,11 @@ pub struct FilterArgs {
     tags: Vec<String>,
     #[arg(
         long,
+        help = "Notes in the board's trash instead of those on the board"
+    )]
+    deleted: bool,
+    #[arg(
+        long,
         help = "Also the board's rules note, which is left out otherwise"
     )]
     rules: bool,
@@ -74,9 +79,12 @@ pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
     if let Some(tag) = tags.iter().find(|tag| !tag.is_well_formed()) {
         return Err(malformed_tag(&filter.tags, tag.as_str()));
     }
-    let mut files: Vec<NoteFile> = board
-        .board
-        .notes()?
+    let notes = if filter.deleted {
+        board.board.trashed()?
+    } else {
+        board.board.notes()?
+    };
+    let mut files: Vec<NoteFile> = notes
         .into_iter()
         .filter(|file| filter.rules || !notes::is_rules(file))
         .filter(|file| tags.iter().all(|tag| file.note.tags.contains(tag)))

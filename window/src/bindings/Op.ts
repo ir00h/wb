@@ -6,4 +6,4 @@ import type { NoteId } from "./NoteId";
 import type { Place } from "./Place";
 import type { SectionRef } from "./SectionRef";
 
-export type Op = { "type": "addSection", name: string, parent: SectionRef | null, note: string, hue: number | null, } | { "type": "addNote", draft: NoteDraft, } | { "type": "editNote", note: NoteId, edit: NoteEdit, } | { "type": "setKeys", note: NoteId, keys: KeysEdit, } | { "type": "moveNote", note: NoteId, place: Change<Place>, } | { "type": "setHead", note: NoteId, head: Change<string>, };
+export type Op = { "type": "addSection", name: string, parent: SectionRef | null, note: string, hue: number | null, } | { "type": "addNote", draft: NoteDraft, } | { "type": "editNote", note: NoteId, edit: NoteEdit, } | { "type": "setKeys", note: NoteId, keys: KeysEdit, } | { "type": "moveNote", note: NoteId, place: Change<Place>, } | { "type": "removeNote", note: NoteId, } | { "type": "restoreNote", note: NoteId, } | { "type": "setHead", note: NoteId, head: Change<string>, };

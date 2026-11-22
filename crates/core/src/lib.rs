@@ -1,3 +1,4 @@
+mod attachments;
 mod board;
 mod config;
 mod failure;
@@ -9,10 +10,13 @@ pub mod lock;
 mod outside_writers;
 #[cfg(test)]
 mod recorded_versions;
+#[cfg(test)]
+mod removed_notes;
 mod replace;
 mod volume;
 mod workspace;
 
+pub use attachments::ATTACHMENTS_FOLDER;
 pub use board::{Board, NoteFile};
 pub use folder::TRASH_FOLDER;
 #[cfg(any(test, feature = "volume-seam"))]
