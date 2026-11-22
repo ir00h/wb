@@ -1,0 +1,326 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use wb_model::{
+    Author, BodyChange, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Version,
+    render_content,
+};
+
+use crate::history::NoteHistory;
+use crate::lock::{BoardLocks, LockKey};
+use crate::replace::hook::{Moment, at_the_next, before_the_next_exchange};
+use crate::{Board, Workspace};
+
+const KILLED_WRITER: &str = "WB_TEST_KILLED_BEFORE_THE_RECORD";
+const KILLED_WRITER_NOTE: &str = "WB_TEST_KILLED_BEFORE_THE_RECORD_NOTE";
+const AT_ONCE: Duration = Duration::from_millis(50);
+static SCRATCH_FOLDERS: AtomicU32 = AtomicU32::new(0);
+
+struct Garden {
+    root: PathBuf,
+    board: Board,
+}
+
+impl Garden {
+    fn new(name: &str, author: Author) -> Garden {
+        let count = SCRATCH_FOLDERS.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "wb-core-versions-{name}-{}-{count}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("scratch folder");
+        let workspace = Workspace::open(&root)
+            .expect("workspace")
+            .writing_as(author);
+        let garden = workspace.add_board("Garden", None).expect("board");
+        let board = workspace.board(&garden.id).expect("board handle");
+        Garden { root, board }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.root.join("garden")
+    }
+
+    fn add_note(&self, title: &str, body: &str) -> NoteCard {
+        let draft = NoteDraft {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            ..NoteDraft::default()
+        };
+        match self.board.apply(Op::AddNote { draft }).expect("add note") {
+            Outcome::Applied { note } => note,
+            other => panic!("adding a note answered {other:?}"),
+        }
+    }
+
+    fn file_of(&self, note: &NoteId) -> PathBuf {
+        self.folder()
+            .join(self.board.find(note).expect("note file").name)
+    }
+
+    fn history(&self, note: &NoteId) -> History {
+        self.board.history(note).expect("history")
+    }
+
+    fn said(&self, note: &NoteId, version: &Version) -> String {
+        NoteHistory::of(&self.folder(), note)
+            .content(version)
+            .expect("object")
+    }
+
+    fn says_now(&self, note: &NoteId) -> String {
+        render_content(&self.board.note(note).expect("note"))
+    }
+}
+
+impl Drop for Garden {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn append(note: &NoteId, text: &str) -> Op {
+    Op::EditNote {
+        note: note.clone(),
+        edit: NoteEdit {
+            title: None,
+            body: Some(BodyChange::Append {
+                text: text.to_owned(),
+            }),
+        },
+    }
+}
+
+fn authors(history: &History) -> Vec<String> {
+    history
+        .versions()
+        .iter()
+        .map(|version| version.author.to_string())
+        .collect()
+}
+
+fn die_as_the_writer_killed_before_its_record(root: &str) {
+    let workspace = Workspace::open(Path::new(root))
+        .expect("workspace")
+        .writing_as(Author::Wb);
+    let board = workspace
+        .board(&"garden".parse().expect("board id"))
+        .expect("board handle");
+    let note = NoteId::parse(&std::env::var(KILLED_WRITER_NOTE).expect("note")).expect("note id");
+    at_the_next(Moment::BeforeTheRecord, |_| std::process::abort());
+    let _ = board.apply(append(&note, "Tuesday: kale."));
+}
+
+#[test]
+fn an_edit_killed_between_the_note_and_its_version_is_recorded_by_the_next_write() {
+    if let Ok(root) = std::env::var(KILLED_WRITER) {
+        die_as_the_writer_killed_before_its_record(&root);
+        return;
+    }
+    let garden = Garden::new("killed-before-the-record", Author::Wb);
+    let note = garden.add_note("Harvest log", "Monday: peas.");
+    let killed = Command::new(std::env::current_exe().expect("test binary"))
+        .args([
+            "recorded_versions::an_edit_killed_between_the_note_and_its_version_is_recorded_by_the_next_write",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(KILLED_WRITER, &garden.root)
+        .env(KILLED_WRITER_NOTE, note.id.as_str())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("writer process");
+    assert!(!killed.success(), "the writer was not killed");
+
+    let snapshot = garden.board.snapshot().expect("the board opens");
+    assert_eq!(snapshot.notes.len(), 1);
+    assert_eq!(snapshot.notes[0].body, "Monday: peas.\n\nTuesday: kale.");
+    let history = garden.history(&note.id);
+    assert_eq!(
+        history.versions().len(),
+        1,
+        "the killed writer recorded its version"
+    );
+    let unrecorded = garden.says_now(&note.id);
+
+    garden
+        .board
+        .apply(append(&note.id, "Wednesday: beans."))
+        .expect("the next write");
+    let history = garden.history(&note.id);
+    assert_eq!(authors(&history), ["wb", "outside", "wb"]);
+    assert_eq!(garden.said(&note.id, &history.versions()[1]), unrecorded);
+    assert_eq!(
+        garden.said(&note.id, history.head().expect("head")),
+        garden.says_now(&note.id)
+    );
+}
+
+#[test]
+fn a_text_written_from_outside_is_kept_as_a_version_before_the_next_one() {
+    let garden = Garden::new("outside-edit", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let file = garden.file_of(&note.id);
+    let by_hand = fs::read_to_string(&file)
+        .expect("note file")
+        .replace("Tomatoes.", "Tomatoes and basil.");
+    fs::write(&file, by_hand).expect("edit by hand");
+    let by_hand = garden.says_now(&note.id);
+
+    garden
+        .board
+        .apply(append(&note.id, "Beans."))
+        .expect("edit");
+
+    let history = garden.history(&note.id);
+    assert_eq!(authors(&history), ["wb", "outside", "wb"]);
+    assert_eq!(garden.said(&note.id, &history.versions()[1]), by_hand);
+    assert_eq!(
+        history.versions()[2].parents,
+        [history.versions()[1].id.clone()]
+    );
+    assert_eq!(history.head_label().as_deref(), Some("v3"));
+}
+
+#[test]
+fn a_note_that_has_no_history_yet_is_captured_once_before_its_first_version() {
+    let garden = Garden::new("no-history", Author::Wb);
+    fs::write(
+        garden.folder().join("seed-order-n0seeds.md"),
+        "---\nid: n0seeds\n---\n\n# Seed order\n\nBeans.\n",
+    )
+    .expect("note written by another program");
+    let note = NoteId::parse("n0seeds").expect("note id");
+    let before = garden.says_now(&note);
+
+    garden.board.apply(append(&note, "Peas.")).expect("edit");
+
+    let history = garden.history(&note);
+    assert_eq!(authors(&history), ["outside", "wb"]);
+    assert_eq!(garden.said(&note, &history.versions()[0]), before);
+    assert_eq!(
+        garden.said(&note, &history.versions()[1]),
+        garden.says_now(&note)
+    );
+}
+
+#[test]
+fn a_text_another_program_wrote_between_the_read_and_the_exchange_is_kept_as_a_version() {
+    let garden = Garden::new("outside-at-the-last-moment", Author::Wb);
+    let note = garden.add_note("Harvest log", "Monday: peas.");
+    let file = garden.file_of(&note.id);
+    let late = fs::read_to_string(&file)
+        .expect("note file")
+        .replace("Monday: peas.", "Monday: peas and kale.");
+    at_the_next(Moment::BeforeTheLastLook, move |path| {
+        fs::write(path, late).expect("late edit");
+    });
+
+    garden
+        .board
+        .apply(append(&note.id, "Tuesday: beans."))
+        .expect("edit");
+
+    let history = garden.history(&note.id);
+    assert_eq!(authors(&history), ["wb", "outside", "wb"]);
+    assert!(
+        garden
+            .said(&note.id, &history.versions()[1])
+            .contains("Monday: peas and kale.\n")
+    );
+    assert!(
+        garden
+            .said(&note.id, &history.versions()[2])
+            .ends_with("Monday: peas and kale.\n\nTuesday: beans.\n")
+    );
+}
+
+#[test]
+fn the_app_amends_its_own_open_version_and_wb_makes_one_per_change() {
+    let garden = Garden::new("app-amends", Author::App);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    let history = garden.history(&note.id);
+    assert_eq!(authors(&history), ["app"]);
+    assert!(!history.versions()[0].sealed);
+    assert_eq!(
+        garden.said(&note.id, &history.versions()[0]),
+        garden.says_now(&note.id)
+    );
+
+    let wb = Workspace::open(&garden.root)
+        .expect("workspace")
+        .writing_as(Author::Wb)
+        .board(&"garden".parse().expect("board id"))
+        .expect("board");
+    wb.apply(append(&note.id, "Beans.")).expect("edit");
+    garden.board.apply(append(&note.id, "Peas.")).expect("edit");
+    assert_eq!(authors(&garden.history(&note.id)), ["app", "wb", "app"]);
+}
+
+#[test]
+fn a_version_is_never_recorded_without_the_lock_of_its_note() {
+    let garden = Garden::new("history-without-lock", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let other = garden.add_note("Seed order", "Beans.");
+    let held = BoardLocks::of_board(&garden.folder())
+        .acquire(&[LockKey::Note(other.id.clone())], AT_ONCE)
+        .expect("lock");
+    let history = NoteHistory::of(&garden.folder(), &note.id);
+
+    assert!(history.record(&held, "anything", &Author::Wb).is_err());
+    assert!(history.capture(&held, "anything", None).is_err());
+    assert_eq!(garden.history(&note.id).versions().len(), 1);
+}
+
+#[test]
+fn an_edit_never_reaches_the_history_before_its_note_file() {
+    let garden = Garden::new("note-first", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let folder = garden.folder();
+    let id = note.id.clone();
+    before_the_next_exchange(move |_| {
+        let history = NoteHistory::of(&folder, &id).read().expect("history");
+        assert_eq!(history.versions().len(), 1, "a version was recorded first");
+    });
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    assert_eq!(garden.history(&note.id).versions().len(), 2);
+}
+
+#[test]
+fn a_log_line_cut_off_by_a_crash_is_passed_over_and_the_next_line_starts_on_its_own() {
+    let garden = Garden::new("torn-line", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let log = garden
+        .folder()
+        .join(".history")
+        .join(note.id.as_str())
+        .join("log.jsonl");
+    let mut torn = fs::read_to_string(&log).expect("log");
+    torn.push_str("{\"id\":\"1a1f");
+    fs::write(&log, &torn).expect("torn line");
+
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+
+    let history = garden.history(&note.id);
+    assert_eq!(history.versions().len(), 2);
+    let written = fs::read_to_string(&log).expect("log");
+    assert!(
+        written.starts_with(&format!("{torn}\n{{\"id\":")),
+        "{written}"
+    );
+}

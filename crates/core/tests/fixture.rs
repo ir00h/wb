@@ -5,11 +5,15 @@ use std::path::{Path, PathBuf};
 
 use common::{Scratch, append, copy_tree, open_board, tree_bytes};
 use serde_json::{Value, json};
-use wb_model::{BoardConfig, NoteCard, NoteId, Outcome, Parsed, Tag, parse, render};
+use wb_model::{
+    Author, BoardConfig, NoteCard, NoteId, Outcome, Parsed, Tag, parse, render, render_content,
+    sha256_hex,
+};
 
 const GARDEN: &str = "garden";
 const SEEDS: &str = "garden/seeds";
 const TOMATO_FILE: &str = "garden/tomato-plan-for-the-south-fence-npp7oi4.md";
+const TOMATO_HISTORY: &str = "garden/.history/npp7oi4";
 const TOMATO_FRONT_MATTER: &str = "---\nid: npp7oi4\nsection: Beds / Raised beds\ntags: [vegetable, chore]\nsource: seed catalogue\nvariety: San Marzano\n---\n";
 const WRITTEN_NOTE_FOLDERS: [&str; 3] = ["garden", "garden/.trash", "garden/seeds"];
 const CONFIG_FILES: [&str; 3] = [
@@ -207,24 +211,158 @@ fn taking_a_snapshot_changes_no_byte_in_the_workspace() {
 }
 
 #[test]
-fn one_edit_changes_one_note_file_and_keeps_its_unknown_key_in_place() {
+fn one_edit_changes_one_note_file_and_adds_one_version_to_its_history() {
     let scratch = workspace_copy("fixture-edit");
     let before = tree_bytes(scratch.path());
     assert!(before[TOMATO_FILE].starts_with(TOMATO_FRONT_MATTER.as_bytes()));
+    let log_path = format!("{TOMATO_HISTORY}/log.jsonl");
+    let log_before = String::from_utf8(before[&log_path].clone()).expect("log");
 
     let tomato = NoteId::parse("npp7oi4").expect("note id");
-    let outcome = open_board(scratch.path(), GARDEN)
+    let board = scratch
+        .workspace()
+        .writing_as(Author::Wb)
+        .board(&"garden".parse().expect("board id"))
+        .expect("board");
+    let history_before = board.history(&tomato).expect("history");
+    let outcome = board
         .apply(append(&tomato, "Pinch out the side shoots."))
         .expect("edit");
     assert!(matches!(outcome, Outcome::Applied { .. }));
 
-    assert_eq!(changed_files(&scratch, &before), [TOMATO_FILE]);
     let after = fs::read_to_string(scratch.path().join(TOMATO_FILE)).expect("note file");
     assert!(after.starts_with(TOMATO_FRONT_MATTER), "{after}");
     assert!(
         after.ends_with("\n\nPinch out the side shoots.\n"),
         "{after}"
     );
+    let content = match parse(&after) {
+        Parsed::Note(note) => render_content(&note),
+        Parsed::Stray { .. } => panic!("the edited file is no note"),
+    };
+    let object = format!(
+        "{TOMATO_HISTORY}/objects/{}.md",
+        sha256_hex(content.as_bytes())
+    );
+    assert_eq!(
+        changed_files(&scratch, &before),
+        [
+            format!("{TOMATO_HISTORY}/HEAD"),
+            log_path.clone(),
+            object.clone(),
+            TOMATO_FILE.to_owned(),
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(scratch.path().join(&object)).expect("object"),
+        content
+    );
+
+    let log_after = fs::read_to_string(scratch.path().join(&log_path)).expect("log");
+    let added = log_after
+        .strip_prefix(&log_before)
+        .expect("the earlier lines of the log are kept byte for byte");
+    assert_eq!(added.lines().count(), 1, "{added}");
+    let history = board.history(&tomato).expect("history");
+    assert_eq!(
+        history.versions().len(),
+        history_before.versions().len() + 1
+    );
+    assert_eq!(
+        &history.versions()[..history_before.versions().len()],
+        history_before.versions()
+    );
+    let made = history.head().expect("head");
+    assert_eq!(history.head_label().as_deref(), Some("v7"));
+    assert_eq!(made.author, Author::Wb);
+    assert!(made.sealed);
+    assert_eq!(
+        made.parents,
+        [history_before.head().expect("earlier head").id.clone()]
+    );
+    assert_eq!(
+        fs::read_to_string(scratch.path().join(format!("{TOMATO_HISTORY}/HEAD"))).expect("HEAD"),
+        made.id.as_str()
+    );
+}
+
+#[test]
+fn every_history_of_the_board_reads_without_loss() {
+    let scratch = workspace_copy("fixture-history");
+    let board = open_board(scratch.path(), GARDEN);
+    let histories = scratch.path().join("garden/.history");
+    let mut read = Vec::new();
+    for entry in fs::read_dir(&histories).expect("history folder") {
+        let folder = entry.expect("entry").path();
+        let id =
+            NoteId::parse(&folder.file_name().expect("name").to_string_lossy()).expect("note id");
+        let history = board.history(&id).expect("history");
+        let log = fs::read_to_string(folder.join("log.jsonl")).expect("log");
+        let mut ids: Vec<String> = log
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .filter(|line| line.get("hash").is_some())
+            .filter_map(|line| line["id"].as_str().map(str::to_owned))
+            .collect();
+        ids.dedup();
+        assert_eq!(
+            history
+                .versions()
+                .iter()
+                .map(|version| version.id.to_string())
+                .collect::<Vec<_>>(),
+            ids,
+            "{id}"
+        );
+        for version in history.versions() {
+            let object = folder.join("objects").join(format!("{}.md", version.hash));
+            let text = fs::read(&object).expect("object");
+            assert_eq!(sha256_hex(&text), version.hash, "{}", object.display());
+        }
+        let head = fs::read_to_string(folder.join("HEAD")).expect("HEAD");
+        assert_eq!(history.head().expect("head").id.as_str(), head, "{id}");
+        read.push(id.to_string());
+    }
+    read.sort();
+    assert_eq!(
+        read,
+        [
+            "n0tray1", "n7adqwg", "n7sv7us", "ncffqm3", "ngd1ddx", "nivu23r", "nmrr8rt", "nn9fbyt",
+            "npp7oi4", "nprt7r1"
+        ]
+    );
+    let beans = board
+        .history(&NoteId::parse("nn9fbyt").expect("note id"))
+        .expect("history");
+    assert_eq!(
+        beans.versions().len(),
+        2,
+        "an amended version is one version"
+    );
+    assert!(
+        beans.versions()[1].sealed,
+        "a seal line seals the version it names"
+    );
+    assert_eq!(
+        beans.versions()[1].hash,
+        "462f5a66ddc206133ca7801549819c4429ec9c9f9edd3020c3eaa73b61f5250b",
+        "an amend line gives the version its newest content"
+    );
+}
+
+#[test]
+fn the_head_of_every_note_on_the_board_says_what_its_file_says() {
+    let scratch = workspace_copy("fixture-heads");
+    let board = open_board(scratch.path(), GARDEN);
+    for file in board.notes().expect("notes") {
+        let history = board.history(&file.note.id).expect("history");
+        assert_eq!(
+            history.head().map(|head| head.hash.clone()),
+            Some(sha256_hex(render_content(&file.note).as_bytes())),
+            "{}",
+            file.name
+        );
+    }
 }
 
 #[test]

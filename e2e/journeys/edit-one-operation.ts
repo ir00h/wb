@@ -78,10 +78,16 @@ export const editOneOperation: Journey = {
       { timeout: 3_000 },
       tomato,
     );
+    const history = `.history/${tomato}/`;
+    const changed = changedFiles(before, await treeHashes(board));
     assert.deepEqual(
-      changedFiles(before, await treeHashes(board)),
+      changed.filter((name) => !name.startsWith(history)),
       [file],
       "the save changed files besides the note's own",
+    );
+    assert.ok(
+      changed.includes(`${history}log.jsonl`),
+      `the save recorded no version of the note: ${changed.join(", ")}`,
     );
     await app.quit();
   },

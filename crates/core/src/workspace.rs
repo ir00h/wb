@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use wb_model::{BOARD_FILE, BoardFile, BoardId, BoardInfo, Error, Invalid, slug, text};
+use wb_model::{Author, BOARD_FILE, BoardFile, BoardId, BoardInfo, Error, Invalid, slug, text};
 
 use crate::board::{Board, read_board_file};
 use crate::failure::{io_failure, lock_failure, malformed};
@@ -26,6 +26,7 @@ pub struct Workspace {
     root: PathBuf,
     lock_deadline: Duration,
     volume: Option<Volume>,
+    author: Author,
 }
 
 impl Workspace {
@@ -39,7 +40,13 @@ impl Workspace {
             root: root.to_path_buf(),
             lock_deadline: DEFAULT_LOCK_DEADLINE,
             volume: None,
+            author: Author::App,
         })
+    }
+
+    #[must_use]
+    pub fn writing_as(self, author: Author) -> Workspace {
+        Workspace { author, ..self }
     }
 
     #[must_use]
@@ -79,6 +86,7 @@ impl Workspace {
             id.clone(),
             BoardLocks::on_volume(&folder, self.volume),
             self.lock_deadline,
+            self.author.clone(),
         ))
     }
 

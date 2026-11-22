@@ -2,10 +2,14 @@ mod board;
 mod config;
 mod failure;
 mod folder;
+mod history;
 mod ids;
 pub mod lock;
+mod log_line;
 #[cfg(test)]
 mod outside_writers;
+#[cfg(test)]
+mod recorded_versions;
 mod replace;
 mod volume;
 mod workspace;

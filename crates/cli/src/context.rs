@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use wb_core::{Board, Workspace};
-use wb_model::{BoardId, Error, SectionTree};
+use wb_model::{Author, BoardId, Error, SectionTree};
 
 use crate::error::{Failure, Result, fail};
 
@@ -54,7 +54,9 @@ impl Context {
     }
 
     pub fn workspace(&self) -> Result<Workspace> {
-        Workspace::open(&self.root).map_err(|error| match error {
+        Workspace::open(&self.root)
+            .map(|workspace| workspace.writing_as(Author::Wb))
+            .map_err(|error| match error {
             Error::WorkspaceNotFound { .. } => Failure(format!(
                 "there is no workspace at {}; pass --workspace, set {WORKSPACE_ENV}, or create a board with `wb board add`",
                 self.root.display()

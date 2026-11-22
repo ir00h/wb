@@ -4,14 +4,15 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use wb_model::{
-    BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, DraftSection, Error,
-    Invalid, Note, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Placement,
-    SectionId, SectionNode, SectionRef, SectionTree, Tag, clean_body, clean_title, edit_note,
-    file_name, parse, render, text,
+    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, DraftSection,
+    Error, History, Invalid, Note, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed,
+    Placement, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version, clean_body,
+    clean_title, edit_note, file_name, parse, render, render_content, text, with_content,
 };
 
 use crate::failure::{io_failure, kept_changing, lock_failure, malformed, not_a_plain_file};
 use crate::folder::{self, Found};
+use crate::history::{Moment, NoteHistory};
 use crate::lock::{BoardLocks, Held, LockKey};
 use crate::replace::{
     Created, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
@@ -37,15 +38,22 @@ pub struct Board {
     folder: PathBuf,
     locks: BoardLocks,
     lock_deadline: Duration,
+    author: Author,
 }
 
 impl Board {
-    pub(crate) fn at(id: BoardId, locks: BoardLocks, lock_deadline: Duration) -> Board {
+    pub(crate) fn at(
+        id: BoardId,
+        locks: BoardLocks,
+        lock_deadline: Duration,
+        author: Author,
+    ) -> Board {
         Board {
             id,
             folder: locks.board().to_path_buf(),
             locks,
             lock_deadline,
+            author,
         }
     }
 
@@ -108,6 +116,22 @@ impl Board {
             }
             found => found,
         }
+    }
+
+    pub fn history(&self, id: &NoteId) -> Result<History, Error> {
+        NoteHistory::of(&self.folder, id).read()
+    }
+
+    pub fn version_of(&self, file: &NoteFile, version: &Version) -> Result<Note, Error> {
+        let content = NoteHistory::of(&self.folder, &file.note.id).content(version)?;
+        Ok(with_content(&file.note, &content))
+    }
+
+    pub fn created(&self, file: &NoteFile) -> Result<Option<f64>, Error> {
+        Ok(self
+            .history(&file.note.id)?
+            .created()
+            .or_else(|| Moment::birth_of(&file.path).map(Moment::at)))
     }
 
     pub fn notes(&self) -> Result<Vec<NoteFile>, Error> {
@@ -245,6 +269,11 @@ impl Board {
             let path = self.folder.join(&name);
             match create_new(&held, target, text.as_bytes()).map_err(io_failure(&path))? {
                 Created::Done => {
+                    NoteHistory::of(&self.folder, &note.id).record(
+                        &held,
+                        &render_content(&note),
+                        &self.author,
+                    )?;
                     return Ok(Outcome::Applied {
                         note: NoteCard::of(&as_written(&text, note), &sections),
                     });
@@ -263,6 +292,7 @@ impl Board {
         }
         let held = self.lock(&key, &format!("the note `{id}`"))?;
         let sections = self.sections()?;
+        let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
             let Ok(edited) = edit_note(&found.note, edit) else {
@@ -275,21 +305,59 @@ impl Board {
                     note: NoteCard::of(&found.note, &sections),
                 });
             }
-            let text = render(&edited);
-            match self.rewrite(&held, &found, &edited, &text)? {
-                Replaced::Done => {
-                    return Ok(Outcome::Applied {
-                        note: NoteCard::of(&as_written(&text, edited), &sections),
-                    });
-                }
-                Replaced::Changed { .. } => {}
-                Replaced::Gone => return Err(Error::NoteNotFound { note: id.clone() }),
-                Replaced::NotAPlainFile => {
-                    return Err(not_a_plain_file(&self.folder.join(&found.name)));
-                }
+            if let Some(written) = self.write_recorded(&held, &history, &found, edited)? {
+                return Ok(Outcome::Applied {
+                    note: NoteCard::of(&written, &sections),
+                });
             }
         }
         Err(kept_changing(&self.folder))
+    }
+
+    fn capture(&self, held: &Held, history: &NoteHistory, found: &Found) -> Result<(), Error> {
+        history.capture(
+            held,
+            &render_content(&found.note),
+            Moment::birth_of(&self.folder.join(&found.name)),
+        )
+    }
+
+    fn write_recorded(
+        &self,
+        held: &Held,
+        history: &NoteHistory,
+        found: &Found,
+        edited: Note,
+    ) -> Result<Option<Note>, Error> {
+        self.capture(held, history, found)?;
+        let text = render(&edited);
+        if !self.replace_note(held, found, &edited, &text)? {
+            return Ok(None);
+        }
+        #[cfg(test)]
+        crate::replace::hook::run(
+            crate::replace::hook::Moment::BeforeTheRecord,
+            &self.folder.join(&found.name),
+        );
+        history.record(held, &render_content(&edited), &self.author)?;
+        Ok(Some(as_written(&text, edited)))
+    }
+
+    fn replace_note(
+        &self,
+        held: &Held,
+        found: &Found,
+        note: &Note,
+        text: &str,
+    ) -> Result<bool, Error> {
+        match self.rewrite(held, found, note, text)? {
+            Replaced::Done => Ok(true),
+            Replaced::Changed { .. } => Ok(false),
+            Replaced::Gone => Err(Error::NoteNotFound {
+                note: note.id.clone(),
+            }),
+            Replaced::NotAPlainFile => Err(not_a_plain_file(&self.folder.join(&found.name))),
+        }
     }
 
     fn rewrite(

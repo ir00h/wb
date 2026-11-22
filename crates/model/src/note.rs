@@ -109,51 +109,112 @@ pub fn clean_body(body: &str) -> String {
 
 #[must_use]
 pub fn parse(text: &str) -> Parsed {
-    let text = text
-        .trim_start_matches(BYTE_ORDER_MARK)
-        .replace("\r\n", "\n");
-    let (meta, rest) = split_front_matter(&text);
-    let (title, body) = split_title(rest.trim_start_matches('\n'));
-    let body = clean_body(body);
+    let fields = Fields::read(text);
+    let Some(id) = fields
+        .written("id")
+        .and_then(|value| NoteId::parse(&scalar(value)).ok())
+    else {
+        return Parsed::Stray {
+            title: fields.title,
+            body: fields.body,
+        };
+    };
+    Parsed::Note(Box::new(fields.into_note(id)))
+}
 
-    let written = |key: &str| {
-        meta.iter()
+#[must_use]
+pub fn render_content(note: &Note) -> String {
+    let content = Note {
+        kind: note.kind.clone(),
+        tags: note.tags.clone(),
+        source: note.source.clone(),
+        extra: note.extra.clone(),
+        title: note.title.clone(),
+        body: note.body.clone(),
+        ..Note::new(note.id.clone())
+    };
+    let full = render(&content);
+    let id_line = format!("{FENCE}\nid: {}\n", note.id);
+    let rest = full.strip_prefix(&id_line).unwrap_or(&full);
+    match rest.strip_prefix(&format!("{FENCE}\n\n")) {
+        Some(text) => text.to_owned(),
+        None => format!("{FENCE}\n{rest}"),
+    }
+}
+
+#[must_use]
+pub fn with_content(note: &Note, content: &str) -> Note {
+    Note {
+        placement: note.placement.clone(),
+        board: note.board.clone(),
+        ..Fields::read(content).into_note(note.id.clone())
+    }
+}
+
+struct Fields {
+    meta: Vec<(String, String)>,
+    title: String,
+    body: String,
+}
+
+impl Fields {
+    fn read(text: &str) -> Fields {
+        let text = text
+            .trim_start_matches(BYTE_ORDER_MARK)
+            .replace("\r\n", "\n");
+        let (meta, rest) = split_front_matter(&text);
+        let (title, body) = split_title(rest.trim_start_matches('\n'));
+        Fields {
+            body: clean_body(body),
+            title,
+            meta,
+        }
+    }
+
+    fn written(&self, key: &str) -> Option<&str> {
+        self.meta
+            .iter()
             .rev()
             .find(|(name, _)| name == key)
             .map(|(_, value)| value.as_str())
-    };
-    let Some(id) = written("id").and_then(|value| NoteId::parse(&scalar(value)).ok()) else {
-        return Parsed::Stray { title, body };
-    };
-    let cleaned = |key: &str| {
-        written(key)
+    }
+
+    fn cleaned(&self, key: &str) -> Option<String> {
+        self.written(key)
             .map(|value| text::trim(&scalar(value)).to_owned())
             .filter(|value| !value.is_empty())
-    };
+    }
 
-    Parsed::Note(Box::new(Note {
-        id,
-        kind: written("kind").map_or(NoteKind::Plain, NoteKind::read),
-        placement: Placement {
-            section: written("section").and_then(|value| SectionPath::parse(&scalar(value))),
-            stack: cleaned("stack"),
-            order: cleaned("order")
-                .and_then(|value| value.parse::<f64>().ok())
-                .filter(|order| order.is_finite()),
-        },
-        tags: written("tags").map(read_tags).unwrap_or_default(),
-        source: written("source").map(scalar).unwrap_or_default(),
-        board: written("board")
-            .map(scalar)
-            .filter(|board| !board.is_empty()),
-        extra: meta
-            .iter()
-            .filter(|(key, _)| !KNOWN_KEYS.contains(&key.as_str()))
-            .cloned()
-            .collect(),
-        title,
-        body,
-    }))
+    fn into_note(self, id: NoteId) -> Note {
+        Note {
+            id,
+            kind: self.written("kind").map_or(NoteKind::Plain, NoteKind::read),
+            placement: Placement {
+                section: self
+                    .written("section")
+                    .and_then(|value| SectionPath::parse(&scalar(value))),
+                stack: self.cleaned("stack"),
+                order: self
+                    .cleaned("order")
+                    .and_then(|value| value.parse::<f64>().ok())
+                    .filter(|order| order.is_finite()),
+            },
+            tags: self.written("tags").map(read_tags).unwrap_or_default(),
+            source: self.written("source").map(scalar).unwrap_or_default(),
+            board: self
+                .written("board")
+                .map(scalar)
+                .filter(|board| !board.is_empty()),
+            extra: self
+                .meta
+                .iter()
+                .filter(|(key, _)| !KNOWN_KEYS.contains(&key.as_str()))
+                .cloned()
+                .collect(),
+            title: self.title,
+            body: self.body,
+        }
+    }
 }
 
 #[must_use]

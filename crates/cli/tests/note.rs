@@ -648,7 +648,22 @@ fn note_edit_changes_the_title_body_and_file_name() {
         .into_keys()
         .filter(|name| name.contains(&id) && !name.contains("/.locks/"))
         .collect();
+    let (history, files): (Vec<String>, Vec<String>) = files
+        .into_iter()
+        .partition(|name| name.starts_with(&format!("garden/.history/{id}/")));
     assert_eq!(files, [format!("garden/plant-list-spring-{id}.md")]);
+    for kept in [
+        "a1518e169b0fd828d1d62af820ba18b845ebe211ed906997311d6e052b86cfc5",
+        "ddc494fd35a8fa99b404b251eeb8d1f5946af4aff8212b0d4d53315ae63b1477",
+        "dbb2567ee0b13e2c3bed7e03520b696810f4f754a805df65d74f54b09453c54b",
+        "ab9931a73c7d0d857886c810ef47a28063fe3cc1bb0334215f26da7d35deea0a",
+    ] {
+        assert!(
+            history.contains(&format!("garden/.history/{id}/objects/{kept}.md")),
+            "no version named {kept} in {history:?}"
+        );
+    }
+    assert_eq!(history.len(), 7, "{history:?}");
     assert_eq!(
         garden.scratch.read(&files[0]),
         format!(

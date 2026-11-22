@@ -253,6 +253,7 @@ pub mod hook {
         BeforeTheCreation,
         BeforeTheRename,
         AfterTheListing,
+        BeforeTheRecord,
     }
 
     thread_local! {
