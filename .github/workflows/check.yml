@@ -8,6 +8,7 @@ on:
 jobs:
   check:
     runs-on: macos-latest
+    timeout-minutes: 30
     env:
       WB_E2E_FOREGROUND: "1"
     steps:

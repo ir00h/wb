@@ -16,6 +16,7 @@ use wb_model::{
 pub const ROLE: &str = "WB_TEST_ROLE";
 const VOLUME: &str = "WB_TEST_VOLUME";
 const PATIENCE: Duration = Duration::from_secs(30);
+const PATIENCE_WITH_A_LOCK: Duration = Duration::from_secs(120);
 const A_BLANK_CONFIG_IS_WAITED_OUT_FOR: Duration = Duration::from_millis(125);
 const TRIALS_WITH_A_LATE_EDITOR: usize = 20;
 
@@ -119,10 +120,22 @@ pub struct Answered {
 }
 
 pub fn apply_until_it_is_not_busy(board: &Board, op: &Op) -> Answered {
+    apply_until_it_is_not_busy_within(board, op, PATIENCE_WITH_A_LOCK)
+}
+
+pub fn apply_until_it_is_not_busy_within(board: &Board, op: &Op, patience: Duration) -> Answered {
     let mut busy = 0;
+    let mut waited = Duration::ZERO;
     loop {
         match board.apply(op.clone()) {
-            Err(Error::Busy { .. }) => busy += 1,
+            Err(Error::Busy { what, waited_ms }) => {
+                busy += 1;
+                waited += Duration::from_millis(waited_ms);
+                assert!(
+                    waited < patience,
+                    "after {busy} busy answers and {waited:?} of waiting {what} is still held, so its holder never lets go"
+                );
+            }
             answer => return Answered { answer, busy },
         }
     }

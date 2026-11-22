@@ -9,8 +9,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use common::{
     Answered, ROLE, Scratch, add_note, add_section, append, apply_until_it_is_not_busy,
-    every_test_passes_again_without_an_exchange, files_holding, open_board, open_workspace,
-    set_body, set_title, setting, spawn_role, wait_for,
+    apply_until_it_is_not_busy_within, every_test_passes_again_without_an_exchange, files_holding,
+    open_board, open_workspace, set_body, set_title, setting, spawn_role, wait_for,
 };
 use wb_core::TRASH_FOLDER;
 use wb_core::lock::{BoardLocks, LockError, LockKey};
@@ -626,7 +626,7 @@ fn a_title_change_a_body_change_and_an_append_at_once_each_keep_the_others() {
                 thread::spawn(move || {
                     let board = open_board(&workspace, GARDEN);
                     start.wait();
-                    board.apply(op)
+                    apply_until_it_is_not_busy(&board, &op).answer
                 })
             })
             .collect();
@@ -712,6 +712,39 @@ fn a_lock_still_keeps_writers_out_after_its_holder_replaced_and_renamed_the_file
         matches!(config_answer, Err(Error::Busy { .. })),
         "a writer got into the config whose lock was held, after the holder replaced the file: {config_answer:?}"
     );
+}
+
+const PATIENCE_WITH_A_LOCK_NEVER_RELEASED: Duration = Duration::from_secs(1);
+const A_WRITER_GIVES_UP_WITHIN: Duration = Duration::from_secs(20);
+
+#[test]
+fn a_writer_that_meets_a_lock_never_released_gives_up_within_its_patience() {
+    let scratch = Scratch::new("never-released");
+    let board = scratch.garden();
+    let note = add_note(&board, "Harvest log", "Monday: peas.");
+    let _never_released = BoardLocks::of_board(&scratch.path().join(GARDEN))
+        .acquire(&[LockKey::Note(note.id.clone())], LONG_DEADLINE)
+        .expect("holder lock");
+    let writer = open_workspace(scratch.path())
+        .with_lock_deadline(HELD_DEADLINE)
+        .board(&GARDEN.parse().expect("board id"))
+        .expect("board");
+    let op = append(&note.id, "Tuesday: kale.");
+    let (answer, answered) = mpsc::channel();
+    thread::spawn(move || {
+        let waited = std::panic::catch_unwind(|| {
+            apply_until_it_is_not_busy_within(&writer, &op, PATIENCE_WITH_A_LOCK_NEVER_RELEASED)
+                .answer
+        });
+        let _ = answer.send(waited);
+    });
+    match answered.recv_timeout(A_WRITER_GIVES_UP_WITHIN) {
+        Ok(Err(_gave_up)) => {}
+        Ok(Ok(answer)) => panic!("a writer got past a lock that is never released: {answer:?}"),
+        Err(mpsc::RecvTimeoutError::Timeout | mpsc::RecvTimeoutError::Disconnected) => panic!(
+            "a writer still waits for a lock that is never released after {A_WRITER_GIVES_UP_WITHIN:?}, so such a lock hangs the tests"
+        ),
+    }
 }
 
 #[test]
