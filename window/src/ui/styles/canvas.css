@@ -118,10 +118,11 @@
 }
 .card.selected,
 .card.editing {
+  --screen-px: max(1px, calc(1px * var(--inverse-zoom, 1)));
   z-index: 1001;
   border-color: var(--accent);
-  outline: 1px solid var(--accent);
-  box-shadow: 0 0 0 2px #000;
+  outline: var(--screen-px) solid var(--accent);
+  box-shadow: 0 0 0 calc(2 * var(--screen-px)) #000;
 }
 .card-tag {
   display: flex;

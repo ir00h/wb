@@ -566,5 +566,14 @@
       "gap": "normal",
       "outline": "3px none rgb(245, 245, 245)"
     }
+  },
+  "zoomedOut": {
+    "zoom": 0.04,
+    "elements": {
+      "cardSelected": {
+        "outline": "25px solid rgb(158, 184, 250)",
+        "box-shadow": "rgb(0, 0, 0) 0px 0px 0px 50px"
+      }
+    }
   }
 }

@@ -6,10 +6,26 @@ import type { Journey, Point, RunningApp } from "../driver.ts";
 
 const SPEC = new URL("../look-spec.json", import.meta.url);
 
+type Elements = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 type Spec = {
   readonly properties: readonly string[];
-  readonly elements: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly elements: Elements;
+  readonly zoomedOut: { readonly zoom: number; readonly elements: Elements };
 };
+
+function isElements(value: unknown): value is Elements {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.values(value).every(
+      (styles: unknown) =>
+        typeof styles === "object" &&
+        styles !== null &&
+        Object.values(styles).every((style: unknown) => typeof style === "string"),
+    )
+  );
+}
 
 function isSpec(value: unknown): value is Spec {
   return (
@@ -19,14 +35,14 @@ function isSpec(value: unknown): value is Spec {
     Array.isArray(value.properties) &&
     value.properties.every((property: unknown) => typeof property === "string") &&
     "elements" in value &&
-    typeof value.elements === "object" &&
-    value.elements !== null &&
-    Object.values(value.elements).every(
-      (styles: unknown) =>
-        typeof styles === "object" &&
-        styles !== null &&
-        Object.values(styles).every((style: unknown) => typeof style === "string"),
-    )
+    isElements(value.elements) &&
+    "zoomedOut" in value &&
+    typeof value.zoomedOut === "object" &&
+    value.zoomedOut !== null &&
+    "zoom" in value.zoomedOut &&
+    typeof value.zoomedOut.zoom === "number" &&
+    "elements" in value.zoomedOut &&
+    isElements(value.zoomedOut.elements)
   );
 }
 
@@ -39,6 +55,72 @@ export type Difference = {
 
 const FROM_THE_CORNER = 40;
 const BOX_SIZE = 60;
+const ZOOM_OUT_PRESSES = 15;
+
+async function compare(
+  app: RunningApp,
+  elements: Elements,
+  selectors: Readonly<Record<string, string>>,
+  table: string[],
+): Promise<readonly Difference[]> {
+  const wanted = Object.entries(elements).map(([element, styles]) => {
+    const selector = selectors[element];
+    if (selector === undefined) {
+      throw new Error(`the look journey has no element for ${element} of the specification`);
+    }
+    return { element, selector, properties: Object.keys(styles) };
+  });
+  const actual = await app.evaluate(
+    (requests) =>
+      Object.fromEntries(
+        requests.map(({ element, selector, properties }) => {
+          const found = document.querySelector(selector);
+          const style = found === null ? null : getComputedStyle(found);
+          return [
+            element,
+            Object.fromEntries(
+              properties.map((property) => [property, style?.getPropertyValue(property) ?? null]),
+            ),
+          ];
+        }),
+      ),
+    wanted,
+  );
+  const rows: Difference[] = [];
+  for (const [element, styles] of Object.entries(elements)) {
+    for (const [property, expected] of Object.entries(styles)) {
+      const seen = actual[element]?.[property] ?? null;
+      table.push(`| ${element} | ${property} | \`${expected}\` | \`${seen}\` |`);
+      if (seen !== expected) {
+        rows.push({ element, property, expected, actual: seen });
+      }
+    }
+  }
+  return rows;
+}
+
+async function zoomOutTo(app: RunningApp, zoom: number): Promise<void> {
+  for (let press = 0; press < ZOOM_OUT_PRESSES; press += 1) {
+    await app.press("Minus", { modifiers: ["Meta"] });
+  }
+  await app.waitFor(
+    (wanted) => {
+      const world = document.querySelector(".world");
+      const scaled = document.querySelector(".world-scale");
+      if (world === null || scaled === null) {
+        return false;
+      }
+      return (
+        new DOMMatrix(getComputedStyle(world).transform).a === 1 &&
+        new DOMMatrix(getComputedStyle(scaled).transform).a === wanted &&
+        getComputedStyle(scaled).getPropertyValue("--inverse-zoom") === String(1 / wanted) &&
+        document.getAnimations().length === 0
+      );
+    },
+    { timeout: 5_000 },
+    zoom,
+  );
+}
 
 async function showSelection(app: RunningApp, first: string, second: string): Promise<Point> {
   await app.click(await centreOf(app, `[data-card="${first}"] .card-title`));
@@ -114,43 +196,15 @@ export const look: Journey = {
       selectionBox: "[data-selection-box]",
     };
     const boxEnd = await showSelection(app, plants, peas);
-    const wanted = Object.entries(spec.elements).map(([element, styles]) => {
-      const selector = selectors[element];
-      if (selector === undefined) {
-        throw new Error(`the look journey has no element for ${element} of the specification`);
-      }
-      return { element, selector, properties: Object.keys(styles) };
-    });
-    const actual = await app.evaluate(
-      (requests) =>
-        Object.fromEntries(
-          requests.map(({ element, selector, properties }) => {
-            const found = document.querySelector(selector);
-            const style = found === null ? null : getComputedStyle(found);
-            return [
-              element,
-              Object.fromEntries(
-                properties.map((property) => [property, style?.getPropertyValue(property) ?? null]),
-              ),
-            ];
-          }),
-        ),
-      wanted,
-    );
-    const rows: Difference[] = [];
     const table: string[] = ["| element | property | expected | actual |", "|---|---|---|---|"];
-    for (const [element, styles] of Object.entries(spec.elements)) {
-      for (const [property, expected] of Object.entries(styles)) {
-        const seen = actual[element]?.[property] ?? null;
-        table.push(`| ${element} | ${property} | \`${expected}\` | \`${seen}\` |`);
-        if (seen !== expected) {
-          rows.push({ element, property, expected, actual: seen });
-        }
-      }
-    }
-    await writeFile(join(artifacts, "look-comparison.md"), `${table.join("\n")}\n`);
+    const rows = [...(await compare(app, spec.elements, selectors, table))];
     await app.snapshot(join(artifacts, "look.png"));
     await app.pointer(boxEnd, "up", { modifiers: ["Shift"] });
+    await zoomOutTo(app, spec.zoomedOut.zoom);
+    table.push(`| at ${spec.zoomedOut.zoom * 100}% | | | |`);
+    rows.push(...(await compare(app, spec.zoomedOut.elements, selectors, table)));
+    await writeFile(join(artifacts, "look-comparison.md"), `${table.join("\n")}\n`);
+    await app.snapshot(join(artifacts, "look-zoomed-out.png"));
     assert.deepEqual(
       rows,
       [],
