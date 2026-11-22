@@ -20,7 +20,7 @@ export const START_DISTANCE = 4;
 
 export type Button = "primary" | "secondary" | "other";
 
-export type Target = "card" | "editingCard" | "empty" | "control";
+export type Target = "card" | "editingCard" | "empty" | "control" | "text";
 
 export type Mods = {
   readonly meta: boolean;
@@ -118,7 +118,7 @@ const EVERY_STATE: readonly Kind[] = ["idle", "pressing", "panning", "editing"];
 type Press = { readonly button: Button; readonly space: boolean; readonly target: Target };
 
 type PressRow = {
-  readonly button?: Button;
+  readonly button?: Button | "any";
   readonly space?: boolean;
   readonly targets?: readonly Target[];
   readonly shift?: boolean;
@@ -126,11 +126,12 @@ type PressRow = {
 };
 
 export const PRESSES: readonly PressRow[] = [
+  { button: "any", targets: ["text", "editingCard"], intent: null },
   { button: "secondary", intent: "pan" },
   { button: "primary", space: true, intent: "pan" },
   { button: "other", intent: null },
   { targets: ["control"], intent: null },
-  { targets: ["card", "editingCard"], intent: null },
+  { targets: ["card"], intent: null },
   { targets: ["empty"], shift: true, intent: null },
   { targets: ["empty"], intent: "pan" },
 ];
@@ -138,7 +139,7 @@ export const PRESSES: readonly PressRow[] = [
 function fits(row: PressRow, press: Press, mods: Mods): boolean {
   return (
     (row.targets === undefined || row.targets.includes(press.target)) &&
-    (row.button ?? "primary") === press.button &&
+    (row.button === "any" || (row.button ?? "primary") === press.button) &&
     (row.space === undefined || row.space === press.space) &&
     (row.shift === undefined || row.shift === mods.shift)
   );
@@ -327,7 +328,7 @@ function move(input: Input, at: Point, buttons: readonly Button[]): Step {
 }
 
 function scroll(input: Input, event: Extract<InputEvent, { type: "scrolled" }>): Step {
-  if (event.target === "control") {
+  if (event.target === "control" || event.target === "text") {
     return unchanged(input);
   }
   if (event.mods.meta || event.mods.ctrl) {

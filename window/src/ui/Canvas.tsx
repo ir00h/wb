@@ -48,14 +48,16 @@ function targetOf(element: EventTarget | null): Target {
   if (!(element instanceof Element)) {
     return "empty";
   }
+  if (element.closest("textarea") !== null) {
+    return "text";
+  }
+  if (element.closest("[data-card].editing") !== null) {
+    return "editingCard";
+  }
   if (element.closest(CONTROLS) !== null) {
     return "control";
   }
-  const card = element.closest("[data-card]");
-  if (card !== null) {
-    return card.classList.contains("editing") ? "editingCard" : "card";
-  }
-  return "empty";
+  return element.closest("[data-card]") !== null ? "card" : "empty";
 }
 
 function isTyping(element: EventTarget | null): boolean {
@@ -169,7 +171,7 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
     };
     const onWheel = (event: WheelEvent) => {
       const target = targetOf(event.target);
-      if (target === "control") {
+      if (target === "control" || target === "text") {
         return;
       }
       event.preventDefault();
@@ -318,7 +320,7 @@ export function Canvas({ snapshot, problem }: Props) {
     }
   };
   const onContextMenu = (event: MouseEvent) => {
-    if (targetOf(event.target) !== "control") {
+    if (targetOf(event.target) === "card" || targetOf(event.target) === "empty") {
       event.preventDefault();
     }
   };

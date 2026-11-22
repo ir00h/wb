@@ -75,6 +75,23 @@ describe("a press", () => {
     expect(run([press(100, 100), move(104, 100)]).interaction.kind).toBe("panning");
   });
 
+  it.each<[string, Input, Button, Target]>([
+    ["the right button in the text", editing, "secondary", "text"],
+    ["the right button on the card being edited", editing, "secondary", "editingCard"],
+    ["the middle button in the text", editing, "other", "text"],
+    ["the primary button in the text", editing, "primary", "text"],
+    [
+      "the primary button in the text with Space held",
+      run([key("Space")], editing),
+      "primary",
+      "text",
+    ],
+  ])("inside the editor leaves the editor open: %s", (_name, from, button, target) => {
+    const pressed = step(from, press(10, 10, button, target), CONTEXT);
+    expect(pressed.state).toBe(from);
+    expect(pressed.effects).toEqual([]);
+  });
+
   it("on empty space closes the editor and starts a pan", () => {
     const pressed = step(editing, press(10, 10), CONTEXT);
     expect(pressed.state.interaction.kind).toBe("pressing");
@@ -146,7 +163,7 @@ describe("no state stays in a drag after the button is up", () => {
     ["secondary"],
     ["primary", "secondary"],
   ];
-  const targets: readonly Target[] = ["empty", "card", "editingCard", "control"];
+  const targets: readonly Target[] = ["empty", "card", "editingCard", "control", "text"];
 
   it("holds for 2,000 random sequences of presses, moves, keys and ends", () => {
     for (let round = 0; round < 2_000; round += 1) {

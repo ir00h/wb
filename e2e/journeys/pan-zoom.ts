@@ -113,6 +113,28 @@ async function drag(app: RunningApp, from: Point, by: Point, options: PointerOpt
   await app.pointer({ x: from.x + by.x, y: from.y + by.y }, "up", options);
 }
 
+function editorText(app: RunningApp, card: string): Promise<string | null> {
+  return app.evaluate(
+    (selector) =>
+      (document.querySelector(`${selector} [data-editor]`) as HTMLTextAreaElement | null)?.value ??
+      null,
+    card,
+  );
+}
+
+function caretToEnd(card: string): null {
+  const editor = document.querySelector(`${card} [data-editor]`);
+  if (editor instanceof HTMLTextAreaElement) {
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+  return null;
+}
+
+function keepNativeMenusAway(): null {
+  window.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
+  return null;
+}
+
 const interactionKind = () => document.querySelector(".canvas")?.className ?? "";
 
 export const panZoom: Journey = {
@@ -229,16 +251,21 @@ export const panZoom: Journey = {
     await app.press("Equal", { modifiers: ["Meta"] });
     await app.press("Minus", { modifiers: ["Meta"] });
     await app.press("Digit0", { modifiers: ["Meta"] });
-    await app.typeText("=");
-    const typed = await app.evaluate(
-      (selector) =>
-        (document.querySelector(`${selector} [data-editor]`) as HTMLTextAreaElement | null)
-          ?.value ?? null,
-      card,
-    );
+    const keyed = await editorText(app, card);
     assert.ok(
-      typed?.endsWith(" =") === true,
-      `the editor took the typed text, not the canvas: ${typed}`,
+      keyed?.endsWith(" ") === true,
+      `Space went into the editor, not the canvas: ${keyed}`,
+    );
+    await app.evaluate(keepNativeMenusAway);
+    const text = await centreOf(app, `${card} [data-editor]`);
+    await app.pointer(text, "down", { button: "right" });
+    await app.pointer(text, "up", { button: "right" });
+    await app.evaluate(caretToEnd, card);
+    await app.typeText("=");
+    assert.equal(
+      await editorText(app, card),
+      `${keyed}=`,
+      "a right press in the text leaves the editor open and the next key goes into it",
     );
     assert.deepEqual(
       await app.evaluate(readView),
