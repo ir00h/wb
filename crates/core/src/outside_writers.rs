@@ -553,6 +553,30 @@ fn an_append_keeps_an_outside_change_of_the_same_length_at_the_start() {
     );
 }
 
+#[test]
+fn an_append_keeps_a_paragraph_another_program_put_in_the_middle_at_the_last_moment() {
+    let garden = Garden::new("outside-adds-in-the-middle");
+    let body = "Monday: peas.\n\nTuesday: kale.\n\nThursday: beans.\n\nFriday: chard.\n\nSaturday: leeks.\n\nSunday: rest.";
+    let note = garden.add_note("Harvest log", body);
+    let file = garden.file_of(&note);
+    let outside = fs::read_to_string(&file)
+        .expect("note file")
+        .replace("Tuesday: kale.\n", "Tuesday: kale.\n\nWednesday: onions.\n");
+
+    let written_outside = outside.clone();
+    when_the_core_can_still_see_it(move |file| {
+        fs::write(file, written_outside).expect("outside edit");
+    });
+    let answer = garden.board.apply(append(&note.id, "Next week: sow."));
+
+    let now = fs::read_to_string(&file).expect("note file");
+    assert_eq!(
+        now,
+        outside.clone() + "\nNext week: sow.\n",
+        "the paragraph another program put in the middle is gone, answered {answer:?}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn an_edit_that_cannot_land_answers_an_error_and_writes_nothing() {
@@ -646,6 +670,20 @@ fn a_config_holding_only_white_space_at_the_last_moment_is_waited_out_and_never_
     assert!(
         matches!(answer, Ok(Outcome::SectionAdded { .. })),
         "{answer:?}"
+    );
+}
+
+#[test]
+fn a_config_holding_a_windows_line_end_at_the_last_moment_is_waited_out() {
+    let (answer, now) = a_section_added_while_an_editor_saves_the_config(|config| {
+        fs::write(config, "\r\n").expect("the editor leaves one empty line");
+        let saving = config.to_path_buf();
+        Box::new(move || fs::write(saving, SAVED_BY_THE_EDITOR).expect("editor save"))
+    });
+
+    assert!(
+        now.contains("\"theme\": \"meadow\"") && now.contains("\"name\": \"Beds\""),
+        "the config the editor was saving was replaced by an empty one with the section, answered {answer:?}:\n{now}"
     );
 }
 
