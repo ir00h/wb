@@ -67,16 +67,6 @@ function isTyping(element: EventTarget | null): boolean {
   );
 }
 
-type GestureEvent = UIEvent & {
-  readonly scale: number;
-  readonly clientX: number;
-  readonly clientY: number;
-};
-
-function isGesture(event: Event): event is GestureEvent {
-  return "scale" in event && "clientX" in event;
-}
-
 function dotShift(offset: number, step: number): number {
   return (((offset + DOT_MARGIN) % step) + step) % step;
 }
@@ -184,36 +174,15 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
         target,
       });
     };
-    let pinchScale = 1;
-    const onGestureStart = (event: Event) => {
-      event.preventDefault();
-      pinchScale = 1;
-    };
-    const onGestureChange = (event: Event) => {
-      event.preventDefault();
-      if (!isGesture(event) || event.scale <= 0) {
-        return;
-      }
-      input({
-        type: "pinched",
-        at: pointAt(event.clientX, event.clientY),
-        factor: event.scale / pinchScale,
-      });
-      pinchScale = event.scale;
-    };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);
     node.addEventListener("wheel", onWheel, { passive: false });
-    node.addEventListener("gesturestart", onGestureStart);
-    node.addEventListener("gesturechange", onGestureChange);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
       node.removeEventListener("wheel", onWheel);
-      node.removeEventListener("gesturestart", onGestureStart);
-      node.removeEventListener("gesturechange", onGestureChange);
     };
   }, [canvas, context]);
 }

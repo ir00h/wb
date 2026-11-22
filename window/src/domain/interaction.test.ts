@@ -200,7 +200,7 @@ describe("no state stays in a drag after the button is up", () => {
   });
 });
 
-describe("scrolling and pinching", () => {
+describe("scrolling, and pinching as a ⌃-scroll", () => {
   it("scrolling pans by the scroll distance", () => {
     const scrolled = run([
       { type: "scrolled", at: at(10, 10), dx: 12, dy: 720, mods: NONE, target: "card" },
@@ -250,18 +250,15 @@ describe("scrolling and pinching", () => {
       for (const point of points) {
         for (const factor of factors) {
           const from = { ...START, view };
-          const events: readonly InputEvent[] = [
-            { type: "pinched", at: point, factor },
-            {
+          for (const mods of [{ ...NONE, ctrl: true }, CMD]) {
+            const event: InputEvent = {
               type: "scrolled",
               at: point,
               dx: 0,
               dy: -Math.log(factor) * 100,
-              mods: { ...NONE, ctrl: true },
+              mods,
               target: "empty",
-            },
-          ];
-          for (const event of events) {
+            };
             const after = step(from, event, CONTEXT).state.view;
             const before = toWorld(view, point);
             const now = toWorld(after, point);

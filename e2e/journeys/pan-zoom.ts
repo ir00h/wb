@@ -142,6 +142,23 @@ function caretToEnd(card: string): null {
   return null;
 }
 
+function gestureOfOnePinch(x: number, y: number, scale: number): null {
+  const canvas = document.querySelector(".canvas");
+  const fire = (type: string, value: number) => {
+    const event = new UIEvent(type, { bubbles: true, cancelable: true });
+    Object.defineProperties(event, {
+      scale: { value },
+      clientX: { value: x },
+      clientY: { value: y },
+    });
+    canvas?.dispatchEvent(event);
+  };
+  fire("gesturestart", 1);
+  fire("gesturechange", scale);
+  fire("gestureend", scale);
+  return null;
+}
+
 function keepNativeMenusAway(): null {
   window.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
   return null;
@@ -188,8 +205,9 @@ export const panZoom: Journey = {
     near(scrolled.y - start.y, -145, "a scroll moves the card by the scrolled distance");
 
     const anchor = empty;
-    await app.wheel(anchor, { dy: -30, modifiers: ["Control"] });
     const pinchZoom = Math.exp(0.3);
+    await app.evaluate(gestureOfOnePinch, anchor.x, anchor.y, pinchZoom);
+    await app.wheel(anchor, { dy: -30, modifiers: ["Control"] });
     await viewIs(app, { zoom: pinchZoom });
     const zoomed = await boxOf(app, card);
     near(

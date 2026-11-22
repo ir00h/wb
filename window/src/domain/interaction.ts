@@ -71,7 +71,6 @@ export type InputEvent =
       readonly mods: Mods;
       readonly target: Target;
     }
-  | { readonly type: "pinched"; readonly at: Point; readonly factor: number }
   | {
       readonly type: "keyDown";
       readonly code: string;
@@ -380,8 +379,6 @@ export function step(input: Input, event: InputEvent, context: Context): Step {
       return move(input, event.at, event.buttons);
     case "scrolled":
       return scroll(input, event);
-    case "pinched":
-      return withView(input, zoomAt(input.view, event.at, event.factor));
     case "keyDown":
       return keyDown(input, event, context);
     case "keyUp":
