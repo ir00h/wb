@@ -1,33 +1,39 @@
 import { cp, rm, writeFile } from "node:fs/promises";
+import { loadavg } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ChannelDriver } from "../channel.ts";
-import type { Point, RunningApp } from "../driver.ts";
+import type { Point, PointerOptions, RunningApp } from "../driver.ts";
 import { BOARD } from "../garden.ts";
 import { claimRunFolder, removeAbandonedRuns, sweepReport } from "../scratch.ts";
 import { buildApp, cargoBuild, command, NOTES, plantBoard, root } from "./common.ts";
 
-const PAN_MS = 3_000;
-const CLOCK_MS = 1_000;
-const BUSY_MS = 30;
-const LIMIT_MS = 16.7;
+const LIMIT_MS = 4;
 const PERCENTILE = 0.95;
+const ROUNDS = 5;
+const STEPS = 300;
 const STEP_PX = 6;
+const SWING_STEPS = 50;
 const POINTER_EVERY_MS = 8;
-const SWING_PX = 300;
+const LEAST_SHARE_OF_STEPS = 0.9;
 const CARDS_WAIT_MS = 30_000;
-const LEAST_FRAMES_PER_SECOND = 20;
 const USAGE =
   "usage: node e2e/speed/pan.ts [--out <file>]\n" +
-  `  builds the app at this checkout, plants one board of ${NOTES} notes, launches it in background mode,\n` +
-  "  first proves that the hidden window keeps a frame clock and that a slow frame shows in it,\n" +
-  `  then pans the canvas with the right button held, one pointer move every ${POINTER_EVERY_MS} ms, for ${PAN_MS / 1000} seconds and records the time between frames;\n` +
-  `  fails when the ${PERCENTILE * 100}th percentile is over ${LIMIT_MS} ms by more than one step of the page clock, and exits 3 when frame times cannot be measured`;
+  `  builds the app at this checkout, plants one board of ${NOTES} notes and launches it in background mode;\n` +
+  `  moves the pointer along one path ${ROUNDS} times at rest and ${ROUNDS} times panning with the right button held, in turn,\n` +
+  `  ${STEPS} moves each, one every ${POINTER_EVERY_MS} ms, and times the page's work for every move: its script, then the style and layout it leaves;\n` +
+  `  fails when the ${PERCENTILE * 100}th percentile of the work per pan move is over ${LIMIT_MS} ms,\n` +
+  `  and exits 3 when the moves at rest did not arrive, the pan drew nothing, or the work per move at rest is already over ${LIMIT_MS} ms;
+` +
+  "  a page too slow for every move gets fewer, coalesced ones, so the count of pan moves decides nothing, nor do the frame times printed";
 
-type Frames = {
-  readonly intervals: readonly number[];
-  readonly moves: number;
+type Segment = {
+  readonly work: readonly number[];
+  readonly frames: readonly number[];
+  readonly drawn: number;
 };
+
+type Side = "rest" | "pan";
 
 function options(): { readonly out: string | null } {
   try {
@@ -39,67 +45,61 @@ function options(): { readonly out: string | null } {
   }
 }
 
-function startRecording(busyMs: number): null {
-  const page = window as unknown as {
-    __frames?: { intervals: number[]; moves: number; running: boolean; observer: MutationObserver };
-  };
+const load = () =>
+  loadavg()
+    .map((average) => average.toFixed(2))
+    .join(" ");
+
+type PageRecord = {
+  work: number[];
+  frames: number[];
+  drawn: number;
+  started: number;
+  lastFrame: number | null;
+};
+
+function installRecorder(): null {
+  const page = window as unknown as { __pan?: PageRecord };
   const world = document.querySelector(".world");
-  const record = {
-    intervals: [] as number[],
-    moves: 0,
-    running: true,
-    observer: new MutationObserver(() => {
-      record.moves += 1;
-    }),
-  };
-  if (world !== null) {
-    record.observer.observe(world, { attributes: true, attributeFilter: ["style"] });
+  if (world === null) {
+    throw new Error("the page has no .world");
   }
-  page.__frames = record;
-  let last: number | null = null;
+  const record: PageRecord = { work: [], frames: [], drawn: 0, started: 0, lastFrame: null };
+  page.__pan = record;
+  new MutationObserver(() => {
+    record.drawn += 1;
+  }).observe(world, { attributes: true, attributeFilter: ["style"] });
+  window.addEventListener(
+    "pointermove",
+    () => {
+      record.started = performance.now();
+    },
+    { capture: true },
+  );
+  window.addEventListener("pointermove", () => {
+    void getComputedStyle(world).transform;
+    void document.body.offsetHeight;
+    record.work.push(performance.now() - record.started);
+  });
   const frame = (now: number) => {
-    if (!record.running) {
-      return;
+    if (record.lastFrame !== null) {
+      record.frames.push(now - record.lastFrame);
     }
-    if (last !== null) {
-      record.intervals.push(now - last);
-    }
-    last = now;
-    const until = performance.now() + busyMs;
-    let clock = performance.now();
-    while (clock < until) {
-      clock = performance.now();
-    }
+    record.lastFrame = now;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   return null;
 }
 
-function stopRecording(): { intervals: number[]; moves: number } {
-  const page = window as unknown as {
-    __frames?: { intervals: number[]; moves: number; running: boolean; observer: MutationObserver };
-  };
-  const record = page.__frames;
-  if (record === undefined) {
-    return { intervals: [], moves: 0 };
-  }
-  record.running = false;
-  record.observer.disconnect();
-  return { intervals: record.intervals, moves: record.moves };
-}
-
-function clockResolution(): number {
-  let least = Number.POSITIVE_INFINITY;
-  let last = performance.now();
-  for (let sample = 0; sample < 200_000 && least > 0.001; sample += 1) {
-    const now = performance.now();
-    if (now > last) {
-      least = Math.min(least, now - last);
-      last = now;
-    }
-  }
-  return Math.round(least * 1000) / 1000;
+function takeRecord(): Segment {
+  const record = (window as unknown as { __pan: PageRecord }).__pan;
+  const taken = { work: record.work, frames: record.frames, drawn: record.drawn };
+  record.work = [];
+  record.frames = [];
+  record.drawn = 0;
+  record.lastFrame = null;
+  return taken;
 }
 
 function percentile(values: readonly number[], share: number): number {
@@ -107,58 +107,47 @@ function percentile(values: readonly number[], share: number): number {
   return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? Number.NaN;
 }
 
-function summary(frames: Frames) {
-  const round = (value: number) => Math.round(value * 100) / 100;
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+function summary(segments: readonly Segment[]) {
+  const work = segments.flatMap((segment) => segment.work);
+  const frames = segments.flatMap((segment) => segment.frames);
   return {
-    frames: frames.intervals.length,
-    moves: frames.moves,
-    median: round(percentile(frames.intervals, 0.5)),
-    p95: round(percentile(frames.intervals, PERCENTILE)),
-    max: round(Math.max(...frames.intervals)),
+    moves: work.length,
+    drawn: segments.reduce((sum, segment) => sum + segment.drawn, 0),
+    workMean: round2(work.reduce((sum, ms) => sum + ms, 0) / work.length),
+    workMedian: round2(percentile(work, 0.5)),
+    workP95: round2(percentile(work, PERCENTILE)),
+    workMost: round2(Math.max(...work)),
+    frameMedian: round2(percentile(frames, 0.5)),
+    frameP95: round2(percentile(frames, PERCENTILE)),
   };
 }
 
-async function record(
-  app: RunningApp,
-  ms: number,
-  busyMs: number,
-  during?: () => Promise<void>,
-): Promise<Frames> {
-  await app.evaluate(startRecording, busyMs);
-  const started = Date.now();
-  if (during === undefined) {
-    await new Promise((done) => setTimeout(done, ms));
-  } else {
-    while (Date.now() - started < ms) {
-      await during();
-    }
-  }
-  return app.evaluate(stopRecording);
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+function along(from: Point, step: number): Point {
+  const swing = step % (2 * SWING_STEPS);
+  const offset = (swing < SWING_STEPS ? swing : 2 * SWING_STEPS - swing) * STEP_PX;
+  return { x: from.x + offset, y: from.y + offset / 2 };
 }
 
-async function pan(app: RunningApp): Promise<Frames> {
-  const from: Point = await app.evaluate(() => {
-    const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
-    return canvas === undefined
-      ? { x: 400, y: 400 }
-      : { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 };
-  });
-  let offset = 0;
-  let direction = 1;
-  await app.pointer(from, "down", { button: "right" });
-  const frames = await record(app, PAN_MS, 0, async () => {
-    offset += direction * STEP_PX;
-    if (Math.abs(offset) >= SWING_PX) {
-      direction = -direction;
-    }
+async function segment(app: RunningApp, from: Point, side: Side): Promise<Segment> {
+  const held: PointerOptions = side === "pan" ? { button: "right" } : {};
+  if (side === "pan") {
+    await app.pointer(from, "down", held);
+  }
+  await app.evaluate(takeRecord);
+  for (let step = 1; step <= STEPS; step += 1) {
     const sent = Date.now();
-    await app.pointer({ x: from.x + offset, y: from.y + offset / 2 }, "drag", { button: "right" });
-    await new Promise((done) =>
-      setTimeout(done, Math.max(0, POINTER_EVERY_MS - (Date.now() - sent))),
-    );
-  });
-  await app.pointer({ x: from.x + offset, y: from.y + offset / 2 }, "up", { button: "right" });
-  return frames;
+    await app.pointer(along(from, step), "drag", held);
+    await pause(Math.max(0, POINTER_EVERY_MS - (Date.now() - sent)));
+  }
+  const taken = await app.evaluate(takeRecord);
+  if (side === "pan") {
+    await app.pointer(along(from, STEPS), "up", held);
+  }
+  return taken;
 }
 
 async function launch(
@@ -180,9 +169,8 @@ async function launch(
   return { driver, app };
 }
 
-function line(name: string, frames: Frames): string {
-  const shown = summary(frames);
-  return `${name}: ${shown.frames} frames, ${shown.moves} views drawn, median ${shown.median} ms, p95 ${shown.p95} ms, most ${shown.max} ms`;
+function line(side: Side, shown: ReturnType<typeof summary>): string {
+  return `${side.padEnd(4)}   ${shown.moves} moves, ${shown.drawn} views drawn; work per move mean ${shown.workMean} ms, median ${shown.workMedian} ms, p95 ${shown.workP95} ms, most ${shown.workMost} ms; frames median ${shown.frameMedian} ms, p95 ${shown.frameP95} ms`;
 }
 
 const chosen = options();
@@ -199,29 +187,39 @@ try {
   await plantBoard(board);
   const { driver, app } = await launch(scratch, head.shell, join(board, BOARD));
   try {
-    const idle = await record(app, CLOCK_MS, 0);
-    const busy = await record(app, CLOCK_MS, BUSY_MS);
-    console.log(`clock  ${line("idle", idle)}`);
-    console.log(`clock  ${line(`${BUSY_MS} ms of work in every frame`, busy)}`);
-    const ticks = idle.intervals.length >= (LEAST_FRAMES_PER_SECOND * CLOCK_MS) / 1000;
-    const seesSlowFrames = percentile(busy.intervals, 0.5) >= BUSY_MS;
-    const panned = await pan(app);
-    console.log(`pan    ${line(`${PAN_MS / 1000} s over ${NOTES} cards`, panned)}`);
-    const resolution = await app.evaluate(clockResolution);
-    console.log(`clock  the page clock counts in steps of ${resolution} ms`);
-    const measurable = ticks && seesSlowFrames && panned.moves > 0;
-    const p95 = percentile(panned.intervals, PERCENTILE);
-    const late = p95 - resolution > LIMIT_MS;
-    const verdict = !measurable ? "UNMEASURED" : late ? "FAIL" : "pass";
+    await app.evaluate(installRecorder);
+    const from: Point = await app.evaluate(() => {
+      const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
+      return canvas === undefined
+        ? { x: 400, y: 300 }
+        : { x: canvas.left + canvas.width / 4, y: canvas.top + canvas.height / 3 };
+    });
+    const loadBefore = load();
+    console.log(`load   ${loadBefore} before the moves`);
+    const segments: Record<Side, Segment[]> = { rest: [], pan: [] };
+    for (let round = 0; round < ROUNDS; round += 1) {
+      for (const side of ["rest", "pan"] as const) {
+        segments[side].push(await segment(app, from, side));
+      }
+    }
+    const loadAfter = load();
+    const rest = summary(segments.rest);
+    const pan = summary(segments.pan);
+    console.log(line("rest", rest));
+    console.log(line("pan", pan));
+    const sent = ROUNDS * STEPS;
+    const arrived = rest.moves >= sent * LEAST_SHARE_OF_STEPS && pan.drawn > 0;
+    const quiet = rest.workP95 <= LIMIT_MS;
+    const verdict = !arrived || !quiet ? "UNMEASURED" : pan.workP95 > LIMIT_MS ? "FAIL" : "pass";
     console.log(
-      measurable
-        ? `${verdict}   pan: p95 ${summary(panned).p95} ms between frames, limit ${LIMIT_MS} ms plus one ${resolution} ms step of the clock`
-        : `${verdict}   pan: the hidden window ${ticks ? "keeps a frame clock" : "keeps no frame clock"}, ${seesSlowFrames ? "and a slow frame shows" : "and a slow frame does not show"}, ${panned.moves} views drawn; frame times cannot be measured here`,
+      verdict === "UNMEASURED"
+        ? `${verdict}   pan: ${arrived ? "the moves arrived" : `${rest.moves} of ${sent} moves at rest arrived, ${pan.drawn} views drawn while panning`}; ${quiet ? "the page is quiet at rest" : `the work per move at rest is already ${rest.workP95} ms at p95`}; load ${loadAfter}`
+        : `${verdict}   pan: work per pan move p95 ${pan.workP95} ms, at rest ${rest.workP95} ms, limit ${LIMIT_MS} ms; load ${loadAfter}`,
     );
     if (chosen.out !== null) {
       await writeFile(
         chosen.out,
-        `${JSON.stringify({ probe: "pan", notes: NOTES, background: true, commit: head.commit, idle: summary(idle), busy: summary(busy), pan: summary(panned), intervals: panned.intervals, resolution, limit: LIMIT_MS, verdict }, null, 2)}\n`,
+        `${JSON.stringify({ probe: "pan", notes: NOTES, background: true, commit: head.commit, rest, pan, limit: LIMIT_MS, load: { before: loadBefore, after: loadAfter }, verdict }, null, 2)}\n`,
       );
     }
     exitCode = verdict === "pass" ? 0 : verdict === "FAIL" ? 1 : 3;
