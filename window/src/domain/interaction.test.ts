@@ -576,6 +576,22 @@ describe("selection", () => {
     expect(shown(removed.selection)).toEqual([]);
   });
 
+  it.each<[string, readonly InputEvent[]]>([
+    ["drawn on", [move(770, 60), lift(0, 0)]],
+    ["cancelled", [{ type: "cancelled" }]],
+    ["ended by a lost window focus", [{ type: "blur" }]],
+  ])(
+    "does not select again a note removed while a box is held when the box is %s",
+    (_name, end) => {
+      const held = walk(selected(a), box(at(240, 50), acrossBCD, SHIFT, null));
+      const removed = walk(held, [{ type: "noteRemoved", note: a }]);
+      expect(shown(removed.selection)).toEqual([b, c, d]);
+      expect(shown(walk(removed, end).selection)).toEqual(
+        end[0]?.type === "moved" ? [b, c, d] : [],
+      );
+    },
+  );
+
   it("starts a box from what is selected among the cards shown", () => {
     const stale = selected(noteId("gone"), a);
     const drawing = walk(stale, box(at(240, 50), acrossBCD, SHIFT, null)).interaction;

@@ -527,11 +527,22 @@ function keyDown(
   return run(input, command, context);
 }
 
+function withoutBase(state: Interaction, note: NoteId): Interaction {
+  return state.kind === "marquee" && state.base.includes(note)
+    ? { ...state, base: state.base.filter((id) => id !== note) }
+    : state;
+}
+
 function removed(input: Input, note: NoteId): Step {
-  const state = input.interaction;
   const selection = without(input.selection, note);
-  const pruned = selection === input.selection ? input : { ...input, selection };
-  return state.kind === "editing" && state.note === note ? leave(pruned) : unchanged(pruned);
+  const interaction = withoutBase(input.interaction, note);
+  const pruned =
+    selection === input.selection && interaction === input.interaction
+      ? input
+      : { ...input, selection, interaction };
+  return interaction.kind === "editing" && interaction.note === note
+    ? leave(pruned)
+    : unchanged(pruned);
 }
 
 export function step(input: Input, event: InputEvent, context: Context): Step {
