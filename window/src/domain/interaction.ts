@@ -22,6 +22,8 @@ export type Button = "primary" | "secondary" | "other";
 
 export type Target = "card" | "editingCard" | "empty" | "control" | "text";
 
+export type Focus = "canvas" | "control" | "text";
+
 export type Mods = {
   readonly meta: boolean;
   readonly ctrl: boolean;
@@ -75,7 +77,8 @@ export type InputEvent =
       readonly type: "keyDown";
       readonly code: string;
       readonly mods: Mods;
-      readonly typing: boolean;
+      readonly focus: Focus;
+      readonly repeat: boolean;
     }
   | { readonly type: "keyUp"; readonly code: string }
   | { readonly type: "doubleClicked"; readonly note: NoteId }
@@ -358,16 +361,23 @@ function run(input: Input, command: Command, context: Context): Step {
   }
 }
 
+function spaceIsFree(event: Extract<InputEvent, { type: "keyDown" }>): boolean {
+  return !event.repeat && event.focus === "canvas";
+}
+
 function keyDown(
   input: Input,
   event: Extract<InputEvent, { type: "keyDown" }>,
   context: Context,
 ): Step {
-  if (event.typing) {
+  if (event.focus === "text") {
     return unchanged(input);
   }
   const command = commandOf(event.code, event.mods, input.interaction.kind);
-  return command === null ? unchanged(input) : run(input, command, context);
+  if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
+    return unchanged(input);
+  }
+  return run(input, command, context);
 }
 
 export function step(input: Input, event: InputEvent, context: Context): Step {

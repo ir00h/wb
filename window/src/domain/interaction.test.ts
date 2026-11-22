@@ -3,6 +3,7 @@ import { noteId } from "./boards.fixture";
 import {
   type Button,
   type Context,
+  type Focus,
   IDLE,
   type Input,
   type InputEvent,
@@ -42,12 +43,12 @@ const move = (x: number, y: number, buttons: readonly Button[] = ["primary"]): I
   buttons,
 });
 const lift = (x: number, y: number): InputEvent => move(x, y, []);
-const key = (code: string, mods: Mods = NONE, typing = false): InputEvent => ({
-  type: "keyDown",
-  code,
-  mods,
-  typing,
-});
+const key = (
+  code: string,
+  mods: Mods = NONE,
+  focus: Focus = "canvas",
+  repeat = false,
+): InputEvent => ({ type: "keyDown", code, mods, focus, repeat });
 
 const pressing = run([press(100, 100)]);
 const panning = run([press(100, 100), move(130, 90)]);
@@ -327,7 +328,7 @@ describe("keys", () => {
   it("does nothing while typing in the editor", () => {
     for (const code of ["Equal", "Minus", "Digit0", "Digit1", "Space", "Escape", "ArrowUp"]) {
       for (const mods of [NONE, CMD, SHIFT]) {
-        expect(step(editing, key(code, mods, true), CONTEXT).state).toBe(editing);
+        expect(step(editing, key(code, mods, "text"), CONTEXT).state).toBe(editing);
       }
     }
   });
@@ -337,6 +338,19 @@ describe("keys", () => {
     expect(run([{ type: "keyUp", code: "Space" }], spaceHeld).space).toBe(false);
     expect(run([{ type: "blur" }], spaceHeld).space).toBe(false);
     expect(run([key("Space")], editing).space).toBe(false);
+  });
+
+  it("Space is held only by its first press, and not while a button or link has the focus", () => {
+    expect(run([key("Space", NONE, "canvas", true)]).space).toBe(false);
+    expect(run([key("Space", NONE, "control")]).space).toBe(false);
+    expect(run([key("Space", NONE, "control"), key("Space", NONE, "canvas", true)]).space).toBe(
+      false,
+    );
+    expect(run([key("Space"), key("Space", NONE, "canvas", true)]).space).toBe(true);
+  });
+
+  it("zoom keys work while a button has the focus", () => {
+    expect(run([key("Equal", CMD, "control")]).view.zoom).toBe(1.25);
   });
 });
 

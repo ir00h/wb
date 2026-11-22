@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import { withKeptCards } from "../domain/board";
-import type { Button, Context, Mods, Target } from "../domain/interaction";
+import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { boundsOf, layout } from "../domain/layout";
 import type { Point, View } from "../domain/view";
 import { input, useWindow } from "../state/store";
@@ -60,11 +60,14 @@ function targetOf(element: EventTarget | null): Target {
   return element.closest("[data-card]") !== null ? "card" : "empty";
 }
 
-function isTyping(element: EventTarget | null): boolean {
-  return (
-    element instanceof HTMLElement &&
-    (element.isContentEditable || element.closest("input, textarea, select") !== null)
-  );
+function focusOf(element: EventTarget | null): Focus {
+  if (!(element instanceof HTMLElement)) {
+    return "canvas";
+  }
+  if (element.isContentEditable || element.closest("input, textarea, select") !== null) {
+    return "text";
+  }
+  return element.closest('button, a, [role="menu"]') !== null ? "control" : "canvas";
 }
 
 function dotShift(offset: number, step: number): number {
@@ -145,7 +148,8 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
           type: "keyDown",
           code: event.code,
           mods: modsOf(event),
-          typing: isTyping(event.target),
+          focus: focusOf(event.target),
+          repeat: event.repeat,
         },
         context(),
       );
