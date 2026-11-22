@@ -63,7 +63,7 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Replace a note's title or body, or add to its body",
-        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body, --file (`-` for stdin) or stdin when it is not a terminal; empty stdin counts as no text.\n\nJSON: {id, path, title}",
+        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - is given, so changing a title never replaces the body by accident.\n\nJSON: {id, path, title}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note edit n3 --title \"Plant list, spring\"\n  echo \"Add peas.\" | wb --workspace boards --board garden note edit n3 --append"
     )]
     Edit {
@@ -119,7 +119,11 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             body,
             append,
         } => {
-            let body = read_body(body)?;
+            let body = if title.is_some() {
+                read_given_body(body)?
+            } else {
+                read_body(body)?
+            };
             emit(
                 cx.json,
                 &edit::edit(cx, &id, title, body, append)?,
@@ -130,6 +134,13 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
 }
 
 fn read_body(args: BodyArgs) -> Result<Option<String>> {
+    if args.body.is_some() || args.file.is_some() || std::io::stdin().is_terminal() {
+        return read_given_body(args);
+    }
+    Ok(Some(read_stdin()?).filter(|text| !text.trim().is_empty()))
+}
+
+fn read_given_body(args: BodyArgs) -> Result<Option<String>> {
     if args.body.is_some() {
         return Ok(args.body);
     }
@@ -138,8 +149,7 @@ fn read_body(args: BodyArgs) -> Result<Option<String>> {
         Some(path) => fs::read_to_string(&path)
             .map(Some)
             .map_err(|error| Failure(format!("could not read {}: {error}", path.display()))),
-        None if std::io::stdin().is_terminal() => Ok(None),
-        None => Ok(Some(read_stdin()?).filter(|text| !text.trim().is_empty())),
+        None => Ok(None),
     }
 }
 

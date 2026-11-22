@@ -677,6 +677,58 @@ Backlinks: none
 }
 
 #[test]
+fn note_edit_with_a_title_takes_the_body_only_from_body_or_file() {
+    let garden = Garden::new("note-edit-title-piped");
+    let id = plant_list(&garden);
+    let shown = || {
+        let note = garden.wb(&["note", "show", &id, "--json"]).ok().json();
+        (text_of(&note, "title"), text_of(&note, "body"))
+    };
+
+    garden
+        .wb_with_stdin(
+            &["note", "edit", &id, "--title", "Plant list, spring"],
+            "piped",
+        )
+        .ok();
+    assert_eq!(
+        shown(),
+        (
+            "Plant list, spring".to_owned(),
+            "Tomatoes, basil and beans.".to_owned()
+        ),
+        "a title change replaced the body with the text on stdin"
+    );
+
+    garden
+        .wb_with_stdin(
+            &[
+                "note",
+                "edit",
+                &id,
+                "--title",
+                "Plant list, summer",
+                "--file",
+                "-",
+            ],
+            "From stdin.",
+        )
+        .ok();
+    assert_eq!(
+        shown(),
+        ("Plant list, summer".to_owned(), "From stdin.".to_owned())
+    );
+
+    garden
+        .wb_with_stdin(&["note", "edit", &id], "Piped body.")
+        .ok();
+    assert_eq!(
+        shown(),
+        ("Plant list, summer".to_owned(), "Piped body.".to_owned())
+    );
+}
+
+#[test]
 fn note_edit_appending_to_an_empty_note_names_its_file_after_the_text() {
     let garden = Garden::new("note-edit-empty");
     let id = garden.add_note(&[]);

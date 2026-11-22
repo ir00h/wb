@@ -75,3 +75,14 @@ fn note_add_help_says_a_tag_that_is_not_well_formed_is_refused() {
         "{page}"
     );
 }
+
+#[test]
+fn note_edit_help_says_a_title_change_ignores_text_on_stdin() {
+    let scratch = Scratch::new("help-note-edit");
+    let page = help(&scratch, &["note", "edit"], NARROW);
+    let words = page.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        words.contains("With --title, text on stdin is ignored unless --file - is given"),
+        "{page}"
+    );
+}
