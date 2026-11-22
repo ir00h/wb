@@ -314,6 +314,38 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
+    pub fn set_head(&self, id: &NoteId, key: &str) -> Result<Outcome, Error> {
+        let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
+        let sections = self.sections()?;
+        let history = NoteHistory::of(&self.folder, id);
+        for _ in 0..config::ATTEMPTS {
+            let found = self.find(id)?;
+            self.capture(&held, &history, &found)?;
+            let versions = history.read()?;
+            let version = versions
+                .find(key)
+                .ok_or_else(|| Error::VersionNotFound {
+                    note: id.clone(),
+                    version: key.trim().to_owned(),
+                })?
+                .clone();
+            if versions.head().is_some_and(|head| head.id == version.id) {
+                return Ok(Outcome::Applied {
+                    note: NoteCard::of(&found.note, &sections),
+                });
+            }
+            let moved = with_content(&found.note, &history.content(&version)?);
+            let text = render(&moved);
+            if self.replace_note(&held, &found, &moved, &text)? {
+                history.move_head(&held, &version, &self.author)?;
+                return Ok(Outcome::Applied {
+                    note: NoteCard::of(&as_written(&text, moved), &sections),
+                });
+            }
+        }
+        Err(kept_changing(&self.folder))
+    }
+
     fn capture(&self, held: &Held, history: &NoteHistory, found: &Found) -> Result<(), Error> {
         history.capture(
             held,

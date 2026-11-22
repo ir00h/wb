@@ -367,12 +367,15 @@ Backlinks: none
 "
     );
     let json = garden.wb(&["note", "show", &id, "--json"]).ok();
+    let created = json.json()["created"].as_f64().expect("a time of creation");
     assert_eq!(
-        garden.normalise(&json.stdout, &[(PLANT, &id)]),
+        garden
+            .normalise(&json.stdout, &[(PLANT, &id)])
+            .replace(&format!("{created:?}"), "<created>"),
         "{
-  \"version\": null,
-  \"head\": null,
-  \"created\": null,
+  \"version\": \"v1\",
+  \"head\": \"v1\",
+  \"created\": <created>,
   \"stack\": null,
   \"order\": null,
   \"id\": \"nPLANT0\",

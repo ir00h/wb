@@ -93,7 +93,10 @@ enum Command {
     Board(BoardCommand),
     #[command(subcommand, about = "List and add the sections of a board")]
     Section(SectionCommand),
-    #[command(subcommand, about = "List, show, add and edit notes")]
+    #[command(
+        subcommand,
+        about = "List, show, add and edit notes, and their versions"
+    )]
     Note(NoteCommand),
 }
 

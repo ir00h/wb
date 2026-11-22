@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BodyChange, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Version,
-    render_content,
+    Author, BodyChange, Error, History, NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome,
+    Version, render_content,
 };
 
 use crate::history::NoteHistory;
@@ -238,6 +238,77 @@ fn a_text_another_program_wrote_between_the_read_and_the_exchange_is_kept_as_a_v
             .said(&note.id, &history.versions()[2])
             .ends_with("Monday: peas and kale.\n\nTuesday: beans.\n")
     );
+}
+
+#[test]
+fn an_earlier_version_made_the_head_is_what_the_file_says_and_the_later_ones_stay() {
+    let garden = Garden::new("set-head", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    garden
+        .board
+        .apply(append(&note.id, "Basil."))
+        .expect("edit");
+    garden
+        .board
+        .apply(append(&note.id, "Beans."))
+        .expect("edit");
+    let first = garden.history(&note.id).versions()[0].clone();
+
+    let outcome = garden.board.set_head(&note.id, "v1").expect("head");
+    let Outcome::Applied { note: card } = outcome else {
+        panic!("setting the head answered {outcome:?}");
+    };
+    assert_eq!(card.body, "Tomatoes.");
+    assert_eq!(garden.says_now(&note.id), garden.said(&note.id, &first));
+    let history = garden.history(&note.id);
+    assert_eq!(history.versions().len(), 3);
+    assert_eq!(history.head_label().as_deref(), Some("v1"));
+    assert_eq!(
+        fs::read_to_string(
+            garden
+                .folder()
+                .join(".history")
+                .join(note.id.as_str())
+                .join("HEAD")
+        )
+        .expect("HEAD"),
+        first.id.as_str()
+    );
+
+    garden.board.apply(append(&note.id, "Peas.")).expect("edit");
+    let history = garden.history(&note.id);
+    assert_eq!(history.versions().len(), 4);
+    assert_eq!(history.versions()[3].parents, [first.id]);
+    let third = history.versions()[2].id.to_string();
+    garden.board.set_head(&note.id, &third).expect("head by id");
+    assert_eq!(
+        garden.board.note(&note.id).expect("note").body,
+        "Tomatoes.\n\nBasil.\n\nBeans."
+    );
+}
+
+#[test]
+fn a_version_the_history_lacks_is_refused_and_nothing_is_written() {
+    let garden = Garden::new("no-such-version", Author::Wb);
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let file = garden.file_of(&note.id);
+    let before = fs::read(&file).expect("note file");
+    let log = garden
+        .folder()
+        .join(".history")
+        .join(note.id.as_str())
+        .join("log.jsonl");
+    let log_before = fs::read(&log).expect("log");
+
+    assert_eq!(
+        garden.board.set_head(&note.id, "v9"),
+        Err(Error::VersionNotFound {
+            note: note.id.clone(),
+            version: "v9".to_owned()
+        })
+    );
+    assert_eq!(fs::read(&file).expect("note file"), before);
+    assert_eq!(fs::read(&log).expect("log"), log_before);
 }
 
 #[test]

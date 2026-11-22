@@ -31,6 +31,8 @@ pub enum Error {
         "`{path}` is a link or a folder, not a plain file, and the board writes only to plain files, so nothing was written to it or through it"
     )]
     NotAPlainFile { path: String },
+    #[error("the note `{note}` has no version {version}")]
+    VersionNotFound { note: NoteId, version: String },
     #[error("there is no section {section} on this board")]
     SectionNotFound { section: SectionRef },
     #[error("{problem}")]

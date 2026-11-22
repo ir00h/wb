@@ -105,6 +105,16 @@ impl NoteHistory {
         self.record_onto(held, &history, content, author, Moment::now())
     }
 
+    pub fn move_head(&self, held: &Held, version: &Version, author: &Author) -> Result<(), Error> {
+        self.check(held)?;
+        self.append(&Event::Head {
+            head: version.id.clone(),
+            at: Moment::now().at(),
+            author: author.clone(),
+        })?;
+        self.write_head(&version.id)
+    }
+
     fn record_onto(
         &self,
         held: &Held,

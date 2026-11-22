@@ -1,5 +1,6 @@
 mod add;
 mod edit;
+mod history;
 mod list;
 mod show;
 
@@ -31,11 +32,41 @@ pub enum NoteCommand {
     #[command(
         about = "Show a note: its front matter, body, backlinks and attachments",
         disable_version_flag = true,
-        long_about = "Show a note: its front matter, its body, what it links to, what links to it from its board, and the files attached to it.\n\nJSON: {version, head, created, stack, order, id, board, path, title, body, section, tags, source, kind, opens, extra: {key: value}, links: [{target, board, id, label, exists, title}], backlinks: [{board, id, title, section, path, label}], attachments: [{name, link, path, folder}]}; `version` is the one shown, `created` when the note was made (ms since 1970)."
+        long_about = "Show a note: its front matter, its body, what it links to, what links to it from its board, and the files attached to it. With --version, what that version of its history says (`wb note history`), without changing the note.\n\nJSON: {version, head, created, stack, order, id, board, path, title, body, section, tags, source, kind, opens, extra: {key: value}, links: [{target, board, id, label, exists, title}], backlinks: [{board, id, title, section, path, label}], attachments: [{name, link, path, folder}]}; `version` is the one shown, `created` when the note was made (ms since 1970)."
     )]
     Show {
         #[arg(help = "The note: `id`, or `board#id`")]
         id: String,
+        #[arg(
+            long = "version",
+            id = "at_version",
+            value_name = "VERSION",
+            help = "Show this version of the note (`v3`) instead of its head"
+        )]
+        at_version: Option<String>,
+    },
+    #[command(
+        about = "List the versions of a note, oldest first",
+        long_about = "List the versions of a note, oldest first: each change to what it says (title, text, tags, source, other keys, never where it sits), from the app, wb, an agent or another program, kept in the board's .history/<id>/. Typing in the app is one version per editing session; every wb command that changes a note makes one. The head, marked *, is what the note says now; `wb note head` moves it, and editing from an older head starts a branch, so nothing is lost.\n\nJSON: {id, board, head, created, versions: [{v, id, parents, at, author, sealed, copiedFrom, title, head}]}; `v` is a version's label (its place in the history), `id` its lasting id; both name it in `wb note show --version` and `wb note head`; `at` and `created` are ms since 1970, `author` is app, wb, agent:<name> or outside.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note history n3\n  wb --workspace boards --board garden note show n3 --version v2\n  wb --workspace boards --board garden note head n3 v2"
+    )]
+    History {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+    },
+    #[command(
+        about = "Make a version of a note its head: the note says what that version says",
+        long_about = "Make a version of a note its head (`wb note history` lists them): the note file takes what that version says (title, text, tags, source and other keys) and stays where it sits, in its section. The versions after it stay in the history, so the head can be moved back. The app shows the change.\n\nJSON: {id, board, head, path, title}"
+    )]
+    Head {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(
+            id = "to_version",
+            value_name = "VERSION",
+            help = "The version, like `v2`, or its id"
+        )]
+        to_version: String,
     },
     #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
@@ -96,7 +127,21 @@ pub struct BodyArgs {
 pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
     match command {
         NoteCommand::List { filter } => emit(cx.json, &list::list(cx, &filter)?[..], list::render),
-        NoteCommand::Show { id } => emit(cx.json, &show::show(cx, &id)?, show::render),
+        NoteCommand::Show { id, at_version } => emit(
+            cx.json,
+            &show::show(cx, &id, at_version.as_deref())?,
+            show::render,
+        ),
+        NoteCommand::History { id } => emit(
+            cx.json,
+            &history::history(cx, &id)?,
+            history::render_history,
+        ),
+        NoteCommand::Head { id, to_version } => emit(
+            cx.json,
+            &history::head(cx, &id, &to_version)?,
+            history::render_head,
+        ),
         NoteCommand::Add {
             title,
             section,

@@ -9,6 +9,7 @@ use crate::error::Result;
 use crate::notes::{section_of, tag_names};
 use crate::output::{list_or_dash, or_dash};
 
+use super::history::no_version;
 use super::{live, note_ref};
 
 const FIELD_WIDTH: usize = 9;
@@ -45,14 +46,26 @@ fn kind_name(kind: &NoteKind) -> Option<&'static str> {
     }
 }
 
-pub fn show(cx: &Context, text: &str) -> Result<Shown> {
+pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
     let (board, id) = note_ref(cx, text)?;
     let file = live(&board, &id)?;
-    let note = file.note;
+    let history = board.board.history(&file.note.id)?;
+    let (note, version) = match version {
+        Some(key) => {
+            let Some(found) = history.find(key) else {
+                return Err(no_version(&id, key.trim()));
+            };
+            (
+                board.board.version_of(&file, found)?,
+                Some(history.label(&found.id)),
+            )
+        }
+        None => (file.note.clone(), history.head_label()),
+    };
     Ok(Shown {
-        version: None,
-        head: None,
-        created: None,
+        version,
+        head: history.head_label(),
+        created: board.board.created(&file)?,
         stack: None,
         order: None,
         id: note.id.to_string(),
@@ -83,6 +96,19 @@ pub fn render(note: &Shown) -> String {
     field("board:", &note.board);
     field("file:", &note.path);
     field("section:", &or_dash(note.section.as_deref()));
+    if let Some(version) = note
+        .version
+        .as_ref()
+        .filter(|version| note.head.as_ref() != Some(*version))
+    {
+        field(
+            "version:",
+            &format!(
+                "{version}, not the head ({})",
+                or_dash(note.head.as_deref())
+            ),
+        );
+    }
     field("tags:", &list_or_dash(&note.tags));
     if !note.source.is_empty() {
         field("source:", &note.source);
