@@ -3,6 +3,8 @@ import type { FramePlacement } from "../domain/layout";
 
 const MAX_DEPTH = 4;
 const UNCOLOURED_HUE = 210;
+const TITLE_FLOOR_PX = 15;
+const TITLE_SHARE_OF_WIDTH = 1 / 9;
 
 export function SectionFrame({ frame }: { frame: FramePlacement }) {
   const { section, rect, depth } = frame;
@@ -14,6 +16,7 @@ export function SectionFrame({ frame }: { frame: FramePlacement }) {
     zIndex: depth,
     ["--depth" as string]: Math.min(depth, MAX_DEPTH),
     ["--hue" as string]: section.hue ?? UNCOLOURED_HUE,
+    ["--title-limit" as string]: `${Math.max(TITLE_FLOOR_PX, rect.width * TITLE_SHARE_OF_WIDTH)}px`,
   };
   return (
     <div

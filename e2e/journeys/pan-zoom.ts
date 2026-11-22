@@ -159,6 +159,27 @@ function gestureOfOnePinch(x: number, y: number, scale: number): null {
   return null;
 }
 
+function largestTitle(): number {
+  return Math.max(
+    ...Array.from(document.querySelectorAll(".section-title"), (title) =>
+      Number.parseFloat(getComputedStyle(title).fontSize),
+    ),
+  );
+}
+
+function watchLayer(): null {
+  const world = document.querySelector<HTMLElement>(".world");
+  const seen: string[] = [];
+  (window as { __layer?: string[] }).__layer = seen;
+  if (world !== null) {
+    new MutationObserver(() => seen.push(world.style.willChange)).observe(world, {
+      attributes: true,
+      attributeFilter: ["style"],
+    });
+  }
+  return null;
+}
+
 function keepNativeMenusAway(): null {
   window.addEventListener("contextmenu", (event) => event.preventDefault(), { capture: true });
   return null;
@@ -173,6 +194,7 @@ export const panZoom: Journey = {
     const card = `[data-card="${garden.notes.tomato}"]`;
     await viewIs(app, { x: 0, y: 0, zoom: 1 });
     const start = await boxOf(app, card);
+    assert.equal(await app.evaluate(largestTitle), 15, "section titles are 15 px at 100%");
     await app.snapshot(join(artifacts, "pan-zoom-before.png"));
 
     const checkbox = `[data-card="${garden.notes.peas}"] input[type="checkbox"]`;
@@ -233,6 +255,25 @@ export const panZoom: Journey = {
     await app.press("Minus", { modifiers: ["Meta"] });
     await viewIs(app, { zoom: 0.8 });
     near((await boxOf(app, card)).width, CARD_WIDTH * 0.8, "⌘- zooms the card out");
+
+    await app.evaluate(watchLayer);
+    const far = 0.8 ** 6;
+    for (let press = 0; press < 5; press += 1) {
+      await app.press("Minus", { modifiers: ["Meta"] });
+    }
+    await viewIs(app, { zoom: far });
+    const title = await app.evaluate(largestTitle);
+    assert.ok(
+      title * far >= 12,
+      `at ${Math.round(far * 100)}% the largest section title is ${title} px, ${title * far} px on screen`,
+    );
+    await app.waitFor(
+      () => {
+        const seen = (window as { __layer?: string[] }).__layer ?? [];
+        return seen.includes("auto") && seen.at(-1) === "" ? seen : null;
+      },
+      { timeout: 5_000 },
+    );
 
     await app.press("Digit1", { modifiers: ["Shift"] });
     const everything = await app.waitFor(

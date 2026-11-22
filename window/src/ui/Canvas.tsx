@@ -92,7 +92,20 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
     const paint = () => {
       if (scaled.current !== null) {
         scaled.current.style.transform = `scale(${painted})`;
+        scaled.current.style.setProperty("--inverse-zoom", String(1 / painted));
       }
+    };
+    const dropLayerForAFrame = () => {
+      const layer = world.current;
+      if (layer === null) {
+        return;
+      }
+      layer.style.willChange = "auto";
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          layer.style.willChange = "";
+        }),
+      );
     };
     const repaint = () => {
       if (useWindow.getState().gliding) {
@@ -103,6 +116,7 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
       painted = view.zoom;
       paint();
       place(view);
+      dropLayerForAFrame();
     };
     const show = (view: View) => {
       place(view);
