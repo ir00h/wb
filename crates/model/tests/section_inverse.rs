@@ -202,3 +202,47 @@ fn an_inverse_is_refused_once_the_section_moved_on() {
     ));
     assert_eq!(config, moved_on);
 }
+
+#[test]
+fn bringing_a_section_back_takes_no_role_another_section_got_meanwhile() {
+    let mut config = BoardConfig::default();
+    let (inbox, shed) = (
+        SectionId::parse(IDS[0]).expect("id"),
+        SectionId::parse(IDS[1]).expect("id"),
+    );
+    config
+        .add_section(&inbox, "Inbox", None, "", None)
+        .expect("Inbox");
+    config
+        .add_section(&shed, "Shed", None, "", None)
+        .expect("Shed");
+    config.default_section = Some(IDS[0].to_owned());
+    let before = config.clone();
+    let removal = SectionChange::Remove {
+        section: inbox,
+        recursive: false,
+        move_to: None,
+    };
+    change_sections(&mut config, &removal).expect("removed");
+    let inverse = section_inverse(&removal, &before, &config, &[]).expect("inverse");
+    change_sections(
+        &mut config,
+        &SectionChange::SetRole {
+            role: Role::Default,
+            section: Change {
+                base: None,
+                to: Some(shed),
+            },
+        },
+    )
+    .expect("the role went to Shed");
+    let meanwhile = config.clone();
+    assert!(
+        matches!(
+            change_sections(&mut config, &inverse),
+            Err(Refused::Stale(_))
+        ),
+        "{config:?}"
+    );
+    assert_eq!(config, meanwhile);
+}

@@ -335,7 +335,18 @@ fn remove(
     Ok(Removal { removed })
 }
 
+fn held_by_a_section(config: &BoardConfig, role: Role) -> bool {
+    role_of(config, role).is_some_and(|id| SectionTree::from_config(config).contains(&id))
+}
+
 fn restore(config: &mut BoardConfig, sections: &[RemovedSection]) -> Result<(), Refused> {
+    let taken_meanwhile = sections.iter().any(|removed| {
+        (removed.default && held_by_a_section(config, Role::Default))
+            || (removed.archive && held_by_a_section(config, Role::Archive))
+    });
+    if taken_meanwhile {
+        return Err(StaleBase::Section.into());
+    }
     let mut entries: Vec<(u32, SectionEntry)> = Vec::new();
     for removed in sections {
         let entry: SectionEntry = serde_json::from_value(removed.entry.clone())
