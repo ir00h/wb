@@ -8,6 +8,7 @@ import {
 } from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
+import { shownArriving } from "../domain/arriving";
 import { withKeptCards } from "../domain/board";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { boundsOf, layout } from "../domain/layout";
@@ -282,11 +283,15 @@ type Props = {
 export function Canvas({ snapshot, problem }: Props) {
   const heights = useWindow((state) => state.heights);
   const sessions = useWindow((state) => state.sessions);
+  const arriving = useWindow((state) => state.arriving);
   const panning = useWindow((state) => state.input.interaction.kind === "panning");
   const moving = useWindow((state) => state.input.interaction.kind === "draggingCards");
   const space = useWindow((state) => state.input.space);
   const gliding = useWindow((state) => state.gliding);
-  const shown = useMemo(() => withKeptCards(snapshot, sessions.values()), [snapshot, sessions]);
+  const shown = useMemo(
+    () => shownArriving(withKeptCards(snapshot, sessions.values()), arriving),
+    [snapshot, sessions, arriving],
+  );
   const placed = useMemo(() => layout(shown, heights), [shown, heights]);
   const bounds = useMemo(() => boundsOf(placed), [placed]);
   const cards = useMemo(() => new Map(shown.notes.map((note) => [note.id, note])), [shown]);

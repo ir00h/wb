@@ -11,6 +11,7 @@ type Elements = Readonly<Record<string, Readonly<Record<string, string>>>>;
 type Spec = {
   readonly properties: readonly string[];
   readonly elements: Elements;
+  readonly dragging: { readonly elements: Elements };
   readonly zoomedOut: { readonly zoom: number; readonly elements: Elements };
 };
 
@@ -36,6 +37,11 @@ function isSpec(value: unknown): value is Spec {
     value.properties.every((property: unknown) => typeof property === "string") &&
     "elements" in value &&
     isElements(value.elements) &&
+    "dragging" in value &&
+    typeof value.dragging === "object" &&
+    value.dragging !== null &&
+    "elements" in value.dragging &&
+    isElements(value.dragging.elements) &&
     "zoomedOut" in value &&
     typeof value.zoomedOut === "object" &&
     value.zoomedOut !== null &&
@@ -158,6 +164,29 @@ async function showSelection(app: RunningApp, first: string, second: string): Pr
   return end;
 }
 
+const DRAG_STEPS = 5;
+
+async function dragOverSection(app: RunningApp, card: string, section: string): Promise<Point> {
+  const from = await centreOf(app, `[data-card="${card}"] .card-title`);
+  const to = await centreOf(app, `[data-section-body="${section}"]`);
+  await app.pointer(from, "down");
+  for (let step = 1; step <= DRAG_STEPS; step += 1) {
+    const share = step / DRAG_STEPS;
+    await app.pointer(
+      { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share },
+      "drag",
+    );
+  }
+  await app.waitFor(
+    (id) =>
+      document.querySelector(`[data-section-body="${id}"].drop-target`) !== null &&
+      document.getAnimations().length === 0,
+    { timeout: 3_000 },
+    section,
+  );
+  return to;
+}
+
 export const look: Journey = {
   name: "the window looks like the product",
   async run(driver, artifacts) {
@@ -167,7 +196,7 @@ export const look: Journey = {
     }
     const { app, garden } = await launchGarden(driver);
     const { tomato, plants, peas } = garden.notes;
-    const { beds, raised } = garden.sections;
+    const { beds, raised, harvest } = garden.sections;
     const card = `[data-card="${tomato}"]`;
     const selectors: Readonly<Record<string, string>> = {
       canvas: ".canvas",
@@ -195,12 +224,21 @@ export const look: Journey = {
       selectionCount: "[data-selection-count]",
       selectionClear: "[data-clear-selection]",
       selectionBox: "[data-selection-box]",
+      sectionDropTarget: `[data-section-body="${harvest}"]`,
+      cardDragged: card,
     };
     const boxEnd = await showSelection(app, plants, peas);
     const table: string[] = ["| element | property | expected | actual |", "|---|---|---|---|"];
     const rows = [...(await compare(app, spec.elements, selectors, table))];
     await app.snapshot(join(artifacts, "look.png"));
     await app.pointer(boxEnd, "up", { modifiers: ["Shift"] });
+    const dropAt = await dragOverSection(app, tomato, harvest);
+    table.push("| while a card is dragged | | | |");
+    rows.push(...(await compare(app, spec.dragging.elements, selectors, table)));
+    await app.snapshot(join(artifacts, "look-dragging.png"));
+    await app.press("Escape");
+    await app.waitFor(() => document.querySelector(".card.dragging") === null, { timeout: 3_000 });
+    await app.pointer(dropAt, "up");
     await zoomOutTo(app, spec.zoomedOut.zoom);
     table.push(`| at ${spec.zoomedOut.zoom * 100}% | | | |`);
     rows.push(...(await compare(app, spec.zoomedOut.elements, selectors, table)));

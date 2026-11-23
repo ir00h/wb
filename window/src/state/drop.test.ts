@@ -1,0 +1,270 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { BoardSnapshot } from "../bindings/BoardSnapshot";
+import type { Canvas } from "../bindings/Canvas";
+import type { NoteCard } from "../bindings/NoteCard";
+import type { NoteId } from "../bindings/NoteId";
+import type { Op } from "../bindings/Op";
+import type { Outcome } from "../bindings/Outcome";
+import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
+import type { Button, Context, InputEvent } from "../domain/interaction";
+import { layout } from "../domain/layout";
+
+type Answer =
+  | { readonly kind: "replied"; readonly reply: Outcome }
+  | { readonly kind: "failed"; readonly failure: { kind: string; message: string } };
+
+const shell = vi.hoisted(() => ({
+  snapshot: null as unknown,
+  sent: [] as unknown[],
+  answer: (_op: unknown): unknown => null,
+}));
+
+vi.mock("../bridge/desktop", () => ({
+  runsInDesktopShell: () => true,
+  listen: () => () => undefined,
+  call: (kind: string, args: { op?: unknown }) => {
+    if (kind === "openBoard") {
+      return Promise.resolve({ kind: "replied", reply: shell.snapshot });
+    }
+    if (kind === "apply") {
+      shell.sent.push(args.op);
+      return Promise.resolve(shell.answer(args.op));
+    }
+    return Promise.resolve({ kind: "replied", reply: null });
+  },
+}));
+
+const { input, start, useWindow } = await import("./store");
+
+const [plants, tomato, peas] = [noteId("n1"), noteId("n2"), noteId("n3")];
+const [beds, harvest] = [sectionId("s1"), sectionId("s2")];
+const GARDEN: BoardSnapshot = {
+  ...board(
+    [section("s1", "Beds"), section("s2", "Harvest")],
+    [
+      note("n1", "Plant list", "s1"),
+      note("n2", "Tomato plan", "s1"),
+      note("n3", "Pick peas", "s2"),
+    ],
+  ),
+  canvas: {
+    cards: [{ note: plants, x: 60, y: 64 }],
+    sections: [
+      { section: beds, x: 40, y: 44, w: 400, h: 400 },
+      { section: harvest, x: 600, y: 44, w: 1000, h: 400 },
+    ],
+    view: null,
+  },
+};
+const HEIGHTS = new Map(GARDEN.notes.map((card) => [card.id, 100]));
+
+function context(): Context {
+  const state = useWindow.getState().board;
+  if (state.kind !== "open") {
+    throw new Error("the board is not open");
+  }
+  const placed = layout(state.snapshot, HEIGHTS);
+  return {
+    viewport: { width: 1400, height: 900 },
+    bounds: null,
+    cards: placed.cards,
+    frames: placed.frames,
+  };
+}
+
+function centre(id: NoteId) {
+  const rect = context().cards.find((card) => card.note === id)?.rect;
+  if (rect === undefined) {
+    throw new Error(`no card ${id}`);
+  }
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+}
+
+const NONE = { meta: false, ctrl: false, alt: false, shift: false };
+
+function send(event: InputEvent) {
+  input(event, context());
+}
+
+const moveTo = (x: number, y: number, buttons: readonly Button[] = ["primary"]): InputEvent => ({
+  type: "moved",
+  at: { x, y },
+  buttons,
+});
+
+function dragBy(id: NoteId, dx: number, dy: number, mods = NONE) {
+  const from = centre(id);
+  send({ type: "pressed", at: from, button: "primary", target: "card", mods, card: id });
+  send(moveTo(from.x + dx / 2, from.y + dy / 2));
+  send(moveTo(from.x + dx, from.y + dy));
+  send(moveTo(from.x + dx, from.y + dy, []));
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function cardNow(id: NoteId): NoteCard {
+  const state = useWindow.getState().board;
+  const card =
+    state.kind === "open" ? state.snapshot.notes.find((entry) => entry.id === id) : undefined;
+  if (card === undefined) {
+    throw new Error(`no card ${id}`);
+  }
+  return card;
+}
+
+function canvasNow(): Canvas {
+  const state = useWindow.getState().board;
+  if (state.kind !== "open") {
+    throw new Error("the board is not open");
+  }
+  return state.snapshot.canvas;
+}
+
+function applied(op: Op): Answer {
+  switch (op.type) {
+    case "moveNote": {
+      const to = op.place.to.section;
+      const moved = {
+        ...cardNow(op.note),
+        section: to === null ? null : to.type === "id" ? to.id : null,
+      };
+      return { kind: "replied", reply: { type: "applied", note: moved } };
+    }
+    case "placeCards": {
+      const cards = canvasNow().cards.filter(
+        (card) => !op.cards.some((entry) => entry.note === card.note),
+      );
+      for (const entry of op.cards) {
+        if (entry.to !== null) {
+          cards.push({ note: entry.note, x: entry.to.x, y: entry.to.y });
+        }
+      }
+      return { kind: "replied", reply: { type: "placed", canvas: { ...canvasNow(), cards } } };
+    }
+    default:
+      throw new Error(`unexpected ${op.type}`);
+  }
+}
+
+describe("a drop", () => {
+  beforeEach(async () => {
+    shell.snapshot = GARDEN;
+    shell.sent = [];
+    shell.answer = (op) => applied(op as Op);
+    useWindow.setState({ board: { kind: "opening" }, arriving: new Map() });
+    await start();
+    useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
+    send({ type: "boardReplaced" });
+  });
+
+  it("sends one move for each note whose section changes, then one placement of every card", async () => {
+    const at = centre(plants);
+    send({ type: "pressed", at, button: "primary", target: "card", mods: NONE, card: plants });
+    send(moveTo(at.x, at.y, []));
+    const other = centre(tomato);
+    send({
+      type: "pressed",
+      at: other,
+      button: "primary",
+      target: "card",
+      mods: { ...NONE, shift: true },
+      card: tomato,
+    });
+    send(moveTo(other.x, other.y, []));
+    const peasAt = centre(peas);
+    send({
+      type: "pressed",
+      at: peasAt,
+      button: "primary",
+      target: "card",
+      mods: { ...NONE, shift: true },
+      card: peas,
+    });
+    send(moveTo(peasAt.x, peasAt.y, []));
+    expect(shell.sent).toEqual([]);
+
+    dragBy(tomato, 560, 0);
+    await settle();
+    await settle();
+    const sent = shell.sent as Op[];
+    expect(sent.map((op) => op.type)).toEqual(["moveNote", "moveNote", "placeCards"]);
+    const moveOf = (id: NoteId) => ({
+      type: "moveNote",
+      note: id,
+      place: {
+        base: { section: { type: "id", id: beds }, stack: null, order: null },
+        to: { section: { type: "id", id: harvest }, stack: null, order: null },
+      },
+    });
+    expect(sent.slice(0, 2)).toEqual(expect.arrayContaining([moveOf(plants), moveOf(tomato)]));
+    const placed = sent[2]?.type === "placeCards" ? sent[2].cards : [];
+    expect(placed).toHaveLength(3);
+    expect(placed).toEqual(
+      expect.arrayContaining([
+        { note: plants, from: { x: 60, y: 64 }, to: { x: 620, y: 64 } },
+        expect.objectContaining({ note: tomato, from: null }),
+        expect.objectContaining({ note: peas, from: null }),
+      ]),
+    );
+    expect(cardNow(plants).section).toBe(harvest);
+    expect(useWindow.getState().arriving.size).toBe(0);
+  });
+
+  it("leaves a card whose move conflicts out of the placement and shows it where its file says", async () => {
+    shell.answer = (op) => {
+      const sent = op as Op;
+      if (sent.type === "moveNote" && sent.note === plants) {
+        return {
+          kind: "replied",
+          reply: { type: "conflict", current: { ...cardNow(plants), section: null } },
+        };
+      }
+      return applied(sent);
+    };
+    dragBy(plants, 560, 0);
+    await settle();
+    await settle();
+    expect(shell.sent.map((op) => (op as Op).type)).toEqual(["moveNote"]);
+    expect(cardNow(plants).section).toBeNull();
+    expect(canvasNow().cards).toEqual(GARDEN.canvas.cards);
+    expect(useWindow.getState().arriving.size).toBe(0);
+    const shown = context().cards.find((card) => card.note === plants);
+    expect(shown?.section).toBeNull();
+  });
+
+  it("keeps the moves and shows the canvas as it is when the placement conflicts", async () => {
+    const theirs: Canvas = { ...GARDEN.canvas, cards: [{ note: plants, x: 3000, y: 3000 }] };
+    shell.answer = (op) =>
+      (op as Op).type === "placeCards"
+        ? { kind: "replied", reply: { type: "placeConflict", current: theirs } }
+        : applied(op as Op);
+    dragBy(plants, 560, 0);
+    await settle();
+    await settle();
+    expect(shell.sent.map((op) => (op as Op).type)).toEqual(["moveNote", "placeCards"]);
+    expect(cardNow(plants).section).toBe(harvest);
+    expect(canvasNow()).toEqual(theirs);
+    const shown = context();
+    const card = shown.cards.find((entry) => entry.note === plants);
+    const frame = shown.frames.find((entry) => entry.section.id === harvest);
+    expect(card?.section).toBe(harvest);
+    expect(card !== undefined && frame !== undefined && card.rect.x >= frame.rect.x).toBe(true);
+  });
+
+  it("sends a move of a card that names no section without a base", async () => {
+    const loose: BoardSnapshot = {
+      ...GARDEN,
+      notes: GARDEN.notes.map((card) => (card.id === plants ? { ...card, section: null } : card)),
+      canvas: { ...GARDEN.canvas, cards: [{ note: plants, x: 1200, y: 64 }] },
+    };
+    useWindow.setState({ board: { kind: "open", snapshot: loose, problem: null } });
+    dragBy(plants, -500, 0);
+    await settle();
+    await settle();
+    expect(shell.sent[0]).toEqual({
+      type: "moveNote",
+      note: plants,
+      place: { base: null, to: { section: { type: "id", id: harvest }, stack: null, order: null } },
+    });
+  });
+});

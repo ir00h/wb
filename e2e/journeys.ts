@@ -3,6 +3,7 @@ import { boardFolder } from "./journeys/board-folder.ts";
 import { cardsInSections } from "./journeys/cards-in-sections.ts";
 import { channelToken } from "./journeys/channel-token.ts";
 import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
+import { dragDrop } from "./journeys/drag-drop.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { look } from "./journeys/look.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
@@ -28,5 +29,6 @@ export const JOURNEYS: readonly Journey[] = [
   selection,
   sectionTitleKeepsSelection,
   ringFollowsZoom,
+  dragDrop,
   look,
 ];

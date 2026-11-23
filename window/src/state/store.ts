@@ -2,11 +2,15 @@ import { create } from "zustand";
 import type { BoardId } from "../bindings/BoardId";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { Events } from "../bindings/Calls";
+import type { CardPosition } from "../bindings/CardPosition";
 import type { DraftSection } from "../bindings/DraftSection";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
 import type { Outcome } from "../bindings/Outcome";
+import type { Place } from "../bindings/Place";
+import type { SectionId } from "../bindings/SectionId";
 import { call, listen, runsInDesktopShell } from "../bridge/desktop";
+import { type Arriving, arrived, NOTHING_ARRIVING, withArriving } from "../domain/arriving";
 import { applyEvents } from "../domain/board";
 import { type CloseEvent, type Closing, NOT_CLOSING, stepClose } from "../domain/closing";
 import {
@@ -20,6 +24,7 @@ import {
 import { unreachable } from "../domain/exhaustive";
 import {
   type Context,
+  type Dropped,
   type Input,
   type InputEvent,
   type InteractionEffect,
@@ -57,6 +62,7 @@ export type WindowState = {
   readonly gliding: boolean;
   readonly sessions: ReadonlyMap<NoteId, EditSession>;
   readonly heights: ReadonlyMap<NoteId, number>;
+  readonly arriving: Arriving;
   readonly notice: Notice | null;
 };
 
@@ -66,6 +72,7 @@ export const useWindow = create<WindowState>(() => ({
   gliding: false,
   sessions: new Map(),
   heights: new Map(),
+  arriving: NOTHING_ARRIVING,
   notice: null,
 }));
 
@@ -180,6 +187,112 @@ function settle(board: BoardId, note: NoteId, outcome: Outcome): void {
   }
 }
 
+function settleArrivals(notes: readonly NoteId[]): void {
+  useWindow.setState((state) => ({ arriving: arrived(state.arriving, notes) }));
+}
+
+let landings: Promise<void> = Promise.resolve();
+
+function drop(cards: readonly Dropped[]): void {
+  const board = openSnapshot()?.board.id;
+  if (board === undefined) {
+    return;
+  }
+  useWindow.setState((state) => ({ arriving: withArriving(state.arriving, cards) }));
+  landings = landings.then(() => land(board, cards));
+}
+
+function placeFrom(card: NoteCard): Place | null {
+  return card.section === null
+    ? null
+    : {
+        section: { type: "id", id: card.section },
+        stack: card.stack ?? null,
+        order: card.order ?? null,
+      };
+}
+
+async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): Promise<boolean> {
+  const answer = await call("apply", {
+    board,
+    op: {
+      type: "moveNote",
+      note: card.id,
+      place: {
+        base: placeFrom(card),
+        to: { section: to === null ? null : { type: "id", id: to }, stack: null, order: null },
+      },
+    },
+  });
+  switch (answer.kind) {
+    case "replied":
+      switch (answer.reply.type) {
+        case "applied":
+          applyUpdate({ board, events: [{ type: "noteChanged", note: answer.reply.note }] });
+          return true;
+        case "conflict":
+          applyUpdate({ board, events: [{ type: "noteChanged", note: answer.reply.current }] });
+          return false;
+        default:
+          return false;
+      }
+    case "failed":
+      showNotice(answer.failure.message);
+      return false;
+    default:
+      return unreachable(answer);
+  }
+}
+
+async function place(board: BoardId, cards: readonly CardPosition[]): Promise<void> {
+  const answer = await call("apply", { board, op: { type: "placeCards", cards: [...cards] } });
+  switch (answer.kind) {
+    case "replied":
+      switch (answer.reply.type) {
+        case "placed":
+          applyUpdate({ board, events: [{ type: "canvasChanged", canvas: answer.reply.canvas }] });
+          break;
+        case "placeConflict":
+          applyUpdate({ board, events: [{ type: "canvasChanged", canvas: answer.reply.current }] });
+          break;
+        default:
+          break;
+      }
+      break;
+    case "failed":
+      showNotice(answer.failure.message);
+      break;
+    default:
+      unreachable(answer);
+  }
+}
+
+async function land(board: BoardId, cards: readonly Dropped[]): Promise<void> {
+  const notes = cards.map((card) => card.note);
+  try {
+    const placed: CardPosition[] = [];
+    for (const card of cards) {
+      const now = openSnapshot();
+      const note =
+        now?.board.id === board ? now.notes.find((entry) => entry.id === card.note) : undefined;
+      if (note === undefined) {
+        settleArrivals([card.note]);
+        continue;
+      }
+      if (card.section !== null && !(await moveInto(board, note, card.section.to))) {
+        settleArrivals([card.note]);
+        continue;
+      }
+      placed.push({ note: card.note, from: card.from, to: card.to });
+    }
+    if (placed.length > 0 && openSnapshot()?.board.id === board) {
+      await place(board, placed);
+    }
+  } finally {
+    settleArrivals(notes);
+  }
+}
+
 function draftSection(card: NoteCard): DraftSection {
   return card.section === null
     ? { type: "noSection" }
@@ -291,6 +404,7 @@ function runInteractionEffect(effect: InteractionEffect): void {
       glideTimer = setTimeout(() => useWindow.setState({ gliding: false }), GLIDE_MS);
       break;
     case "dropped":
+      drop(effect.cards);
       break;
     default:
       unreachable(effect);

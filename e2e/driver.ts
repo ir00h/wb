@@ -46,7 +46,17 @@ export type WayOut = "quit" | "close" | "terminate";
 export type Point = { readonly x: number; readonly y: number };
 
 export type OperationCount = {
-  readonly kind: "addSection" | "addNote" | "editNote";
+  readonly kind:
+    | "addSection"
+    | "addNote"
+    | "editNote"
+    | "setKeys"
+    | "moveNote"
+    | "removeNote"
+    | "restoreNote"
+    | "setHead"
+    | "placeCards"
+    | "saveView";
   readonly note: string | null;
   readonly outcome: "applied" | "conflict" | "failed";
   readonly count: number;

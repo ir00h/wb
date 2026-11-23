@@ -127,7 +127,13 @@ async function selectAllPrevented(app: RunningApp): Promise<boolean> {
   return seen.every((key) => key.prevented);
 }
 
-type RingFrame = readonly [ms: number, zoom: number, ring: number, edge: number, apart: number];
+export type RingFrame = readonly [
+  ms: number,
+  zoom: number,
+  ring: number,
+  edge: number,
+  apart: number,
+];
 
 type RingWatch = { __ring?: { frames: RingFrame[]; watching: boolean } };
 
@@ -153,7 +159,7 @@ function restingZoom(): number | null {
   return new DOMMatrix(getComputedStyle(scaled).transform).a;
 }
 
-function watchRing(id: string): null {
+export function watchRing(id: string): null {
   const page = window as unknown as RingWatch;
   const record = { frames: [] as RingFrame[], watching: true };
   page.__ring = record;
@@ -193,7 +199,7 @@ function watchRing(id: string): null {
   return null;
 }
 
-function ringFrames(): RingFrame[] {
+export function ringFrames(): RingFrame[] {
   const record = (window as unknown as RingWatch).__ring;
   if (record === undefined) {
     return [];
@@ -202,7 +208,7 @@ function ringFrames(): RingFrame[] {
   return record.frames;
 }
 
-function offRule([, zoom, ring, edge, apart]: RingFrame): boolean {
+export function offRule([, zoom, ring, edge, apart]: RingFrame): boolean {
   const width = Math.max(1, zoom);
   return (
     Math.abs(ring - width) > RING_TOLERANCE_PX ||
@@ -232,7 +238,7 @@ async function zoomRests(app: RunningApp, away: number) {
   );
 }
 
-async function restsAt(app: RunningApp, zoom: number) {
+export async function restsAt(app: RunningApp, zoom: number) {
   await app.waitFor(
     (wanted) => {
       const world = document.querySelector(".world");
