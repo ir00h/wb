@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use wb_model::NoteId;
 
@@ -9,12 +9,12 @@ use crate::lock::{Held, LockKey};
 
 pub const ATTACHMENTS_FOLDER: &str = "files";
 
-fn on_the_board(held: &Held, id: &NoteId) -> PathBuf {
-    held.board().join(ATTACHMENTS_FOLDER).join(id.as_str())
+pub fn on_the_board(board: &Path, id: &NoteId) -> PathBuf {
+    board.join(ATTACHMENTS_FOLDER).join(id.as_str())
 }
 
-fn in_the_trash(held: &Held, id: &NoteId) -> PathBuf {
-    held.board()
+pub fn in_the_trash(board: &Path, id: &NoteId) -> PathBuf {
+    board
         .join(TRASH_FOLDER)
         .join(ATTACHMENTS_FOLDER)
         .join(id.as_str())
@@ -26,7 +26,10 @@ fn proof_of_the_lock(held: &Held, id: &NoteId) -> io::Result<()> {
 
 pub fn trash(held: &Held, id: &NoteId) -> io::Result<bool> {
     proof_of_the_lock(held, id)?;
-    let (from, to) = (on_the_board(held, id), in_the_trash(held, id));
+    let (from, to) = (
+        on_the_board(held.board(), id),
+        in_the_trash(held.board(), id),
+    );
     if !from.is_dir() {
         return Ok(false);
     }
@@ -42,7 +45,10 @@ pub fn trash(held: &Held, id: &NoteId) -> io::Result<bool> {
 
 pub fn restore(held: &Held, id: &NoteId) -> io::Result<bool> {
     proof_of_the_lock(held, id)?;
-    let (from, to) = (in_the_trash(held, id), on_the_board(held, id));
+    let (from, to) = (
+        in_the_trash(held.board(), id),
+        on_the_board(held.board(), id),
+    );
     if !from.is_dir() || to.exists() {
         return Ok(false);
     }

@@ -267,3 +267,67 @@ fn a_trash_that_is_a_file_or_cannot_be_read_holds_no_notes() {
     assert_eq!(notes, vec![note.id]);
     assert_eq!(trashed, Ok(0));
 }
+
+fn failed_path(answer: Result<Outcome, Error>) -> String {
+    match answer {
+        Err(Error::Io { path, .. }) => path,
+        other => panic!("expected an input or output failure, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_removal_or_restore_that_fails_names_what_could_not_be_moved() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let garden = Garden::new("failed-moves");
+    let board = garden.folder();
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let attachments = board.join(ATTACHMENTS_FOLDER).join(note.id.as_str());
+    fs::create_dir_all(&attachments).expect("attachments");
+    fs::write(attachments.join("map.txt"), "map").expect("attachment");
+    let remove = || {
+        garden.board.apply(Op::RemoveNote {
+            note: note.id.clone(),
+        })
+    };
+    let restore = || {
+        garden.board.apply(Op::RestoreNote {
+            note: note.id.clone(),
+        })
+    };
+    let lock = |folder: &PathBuf, mode: u32| {
+        fs::set_permissions(folder, fs::Permissions::from_mode(mode)).expect("permissions");
+    };
+
+    let trash = board.join(TRASH_FOLDER);
+    fs::write(&trash, "not a folder").expect("a file where the trash goes");
+    assert_eq!(failed_path(remove()), trash.display().to_string());
+    fs::remove_file(&trash).expect("the file goes");
+
+    let trashed_files = trash.join(ATTACHMENTS_FOLDER);
+    fs::create_dir_all(&trashed_files).expect("trashed attachments");
+    lock(&trashed_files, 0o555);
+    let answer = remove();
+    lock(&trashed_files, 0o755);
+    assert_eq!(failed_path(answer), attachments.display().to_string());
+
+    assert!(matches!(restore(), Ok(Outcome::Applied { .. })));
+    assert!(attachments.join("map.txt").is_file());
+    assert!(matches!(remove(), Ok(Outcome::Applied { .. })));
+
+    let board_files = board.join(ATTACHMENTS_FOLDER);
+    lock(&board_files, 0o555);
+    let answer = restore();
+    lock(&board_files, 0o755);
+    assert_eq!(
+        failed_path(answer),
+        trashed_files.join(note.id.as_str()).display().to_string()
+    );
+
+    let name = garden.file_name(&note.id);
+    assert!(matches!(remove(), Ok(Outcome::Applied { .. })));
+    lock(&board, 0o555);
+    let answer = restore();
+    lock(&board, 0o755);
+    assert_eq!(failed_path(answer), trash.join(name).display().to_string());
+}

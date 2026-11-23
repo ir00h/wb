@@ -118,9 +118,10 @@ pub fn rename_note(held: &Held, id: &NoteId, from: &str, to: &str) -> io::Result
 
 pub fn trash_note(held: &Held, id: &NoteId, name: &str) -> io::Result<Renamed> {
     held.temporary_file(&LockKey::Note(id.clone()))?;
-    let trash = held.board().join(TRASH_FOLDER);
-    fs::create_dir_all(&trash)?;
-    let (from, to) = (held.board().join(name), trash.join(name));
+    let (from, to) = (
+        held.board().join(name),
+        held.board().join(TRASH_FOLDER).join(name),
+    );
     match fs::rename(&from, &to) {
         Ok(()) => {
             sync_folder_of(&from);

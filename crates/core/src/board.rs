@@ -383,12 +383,15 @@ impl Board {
         }
         let held = self.lock(&key, &format!("the note `{id}`"))?;
         let sections = self.sections()?;
+        let trash = self.folder.join(TRASH_FOLDER);
+        fs::create_dir_all(&trash).map_err(io_failure(&trash))?;
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
             let path = self.folder.join(&found.name);
             match trash_note(&held, id, &found.name).map_err(io_failure(&path))? {
                 Renamed::Done => {
-                    attachments::trash(&held, id).map_err(io_failure(&path))?;
+                    attachments::trash(&held, id)
+                        .map_err(io_failure(&attachments::on_the_board(&self.folder, id)))?;
                     return Ok(Outcome::Applied {
                         note: NoteCard::of(&found.note, &sections),
                     });
@@ -414,9 +417,11 @@ impl Board {
                 return Err(Error::NotInTrash { note: id.clone() });
             };
             let path = self.folder.join(&trashed.name);
-            match restore_note(&held, id, &trashed.name).map_err(io_failure(&path))? {
+            let in_the_trash = self.folder.join(TRASH_FOLDER).join(&trashed.name);
+            match restore_note(&held, id, &trashed.name).map_err(io_failure(&in_the_trash))? {
                 Renamed::Done => {
-                    attachments::restore(&held, id).map_err(io_failure(&path))?;
+                    attachments::restore(&held, id)
+                        .map_err(io_failure(&attachments::in_the_trash(&self.folder, id)))?;
                     return Ok(Outcome::Applied {
                         note: NoteCard::of(&trashed.note, &sections),
                     });
