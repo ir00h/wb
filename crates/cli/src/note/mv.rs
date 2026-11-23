@@ -2,7 +2,7 @@ use std::fmt::Write;
 
 use serde::Serialize;
 use wb_model::{
-    Change, Error, NEXT_KEY, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree,
+    Change, Error, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree, next_of,
 };
 
 use crate::context::{BoardRef, Context};
@@ -114,9 +114,7 @@ pub fn move_next(cx: &Context, text: &str) -> Result<MovedOn> {
         .section_entries()
         .iter()
         .find(|entry| entry.id == section.as_str())
-        .and_then(|entry| entry.extra.get(NEXT_KEY))
-        .and_then(serde_json::Value::as_str)
-        .and_then(|next| SectionId::parse(next).ok())
+        .and_then(next_of)
         .filter(|next| *next != section && sections.contains(next));
     let Some(next) = next else {
         fail!(

@@ -49,9 +49,8 @@ pub use note::{
     is_plain_key, parse, render, render_content, slug, with_content,
 };
 pub use section_edit::{
-    LAYOUT_KEY, LayoutChange, MovedNote, NEXT_KEY, NoteBack, Removal, RemovedSection, Role,
-    SectionChange, SectionSettings, change_sections, inside, layout_of, next_of, role_of,
-    section_inverse,
+    LayoutChange, MovedNote, NoteBack, Removal, RemovedSection, Role, SectionChange,
+    SectionSettings, change_sections, inside, layout_of, next_of, role_of, section_inverse,
 };
 pub use section_path::{
     EmptySectionPath, SECTION_SEPARATOR, SectionPath, same_section_name, section_name,

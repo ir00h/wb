@@ -47,18 +47,32 @@ fn board(dice: &mut Dice) -> BoardConfig {
     }
     config.default_section = Some(id(dice.below(IDS.len())));
     config.archive_section = Some(id(dice.below(IDS.len())));
-    for entry in config.sections.iter_mut().flatten() {
+    let mut written = serde_json::to_value(&config).expect("JSON");
+    for entry in written["sections"]
+        .as_array_mut()
+        .expect("sections")
+        .iter_mut()
+    {
+        let entry = entry.as_object_mut().expect("an entry");
+        if dice.below(3) == 0 {
+            entry.insert("alpha".to_owned(), serde_json::json!(true));
+        }
         let next = id(dice.below(IDS.len()));
-        if dice.below(2) == 0 && next != entry.id {
-            entry.extra.insert("next".to_owned(), next.into());
+        if dice.below(2) == 0 && entry["id"] != next.as_str() {
+            entry.insert("next".to_owned(), next.into());
         }
         if dice.below(3) == 0 {
-            entry
-                .extra
-                .insert("layout".to_owned(), serde_json::json!({ "view": "list" }));
+            entry.insert("layout".to_owned(), serde_json::json!({ "view": "list" }));
+        }
+        if dice.below(3) == 0 {
+            entry.insert("zeta".to_owned(), serde_json::json!(1));
         }
     }
-    config
+    as_written(&serde_json::from_value(written).expect("a config"))
+}
+
+fn as_written(config: &BoardConfig) -> BoardConfig {
+    BoardConfig::parse(&config.render().expect("text")).expect("a config")
 }
 
 fn change(dice: &mut Dice) -> SectionChange {
@@ -155,8 +169,8 @@ fn every_section_change_followed_by_its_inverse_gives_the_config_back() {
         change_sections(&mut back, &inverse)
             .unwrap_or_else(|refused| panic!("{inverse:?} of {change:?}: {refused:?}"));
         assert_eq!(
-            without_former_paths(&back),
-            without_former_paths(&before),
+            without_former_paths(&back).render().expect("text"),
+            without_former_paths(&before).render().expect("text"),
             "{change:?} then {inverse:?}"
         );
     }

@@ -5,8 +5,8 @@ use serde::Serialize;
 use serde_json::Value;
 use wb_core::NoteFile;
 use wb_model::{
-    BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, LayoutChange, MovedNote, NEXT_KEY, Op,
-    Outcome, Role, SectionChange, SectionId, SectionNode, SectionPath, SectionRef, SectionSettings,
+    BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, LayoutChange, MovedNote, Op, Outcome,
+    Role, SectionChange, SectionId, SectionNode, SectionPath, SectionRef, SectionSettings,
     SectionTree, describe, layout_of, same_section_name, tidied,
 };
 
@@ -232,7 +232,7 @@ pub fn rows(config: &BoardConfig, notes: &[NoteFile]) -> Vec<SectionRow> {
             .section_entries()
             .iter()
             .find(|entry| entry.id == node.id.as_str());
-        let next = entry.and_then(|entry| entry.extra.get(NEXT_KEY));
+        let next = entry.and_then(|entry| entry.next.as_ref());
         rows.push(SectionRow {
             id: node.id.to_string(),
             name: node.name.clone(),

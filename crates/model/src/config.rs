@@ -1,7 +1,9 @@
 use alloc::borrow::ToOwned;
+use alloc::collections::BTreeMap;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Number, Value};
 
@@ -55,21 +57,62 @@ pub struct TagColour {
     pub extra: Map<String, Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct SectionEntry {
     pub id: String,
     #[serde(default)]
     pub name: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub parent: Option<String>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[serde(default)]
     pub note: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub hue: Option<Number>,
-    #[serde(default, rename = "formerPaths", skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
+    pub layout: Option<Value>,
+    #[serde(default)]
+    pub next: Option<Value>,
+    #[serde(default, rename = "formerPaths")]
     pub former_paths: Vec<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+const FORMER_PATHS_KEY: &str = "formerPaths";
+
+impl Serialize for SectionEntry {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut by_name: BTreeMap<&str, Value> = self
+            .extra
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.clone()))
+            .collect();
+        if !self.former_paths.is_empty() {
+            by_name.insert(FORMER_PATHS_KEY, Value::from(self.former_paths.clone()));
+        }
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("id", &self.id)?;
+        map.serialize_entry("name", &self.name)?;
+        if let Some(parent) = &self.parent {
+            map.serialize_entry("parent", parent)?;
+        }
+        if !self.note.is_empty() {
+            map.serialize_entry("note", &self.note)?;
+        }
+        if let Some(hue) = &self.hue {
+            map.serialize_entry("hue", hue)?;
+        }
+        if let Some(layout) = self.layout.as_ref().filter(|layout| !layout.is_null()) {
+            map.serialize_entry("layout", layout)?;
+        }
+        if let Some(next) = self.next.as_ref().filter(|next| !next.is_null()) {
+            map.serialize_entry("next", next)?;
+        }
+        for (key, value) in &by_name {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
 }
 
 fn written_hue(hue: f64) -> Option<Number> {
@@ -174,6 +217,8 @@ impl BoardConfig {
             parent: parent.map(str::to_owned),
             note: text::trim(note).to_owned(),
             hue,
+            layout: None,
+            next: None,
             former_paths: Vec::new(),
             extra: Map::new(),
         });

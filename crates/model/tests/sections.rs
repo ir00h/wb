@@ -265,7 +265,9 @@ fn former_paths_are_kept_in_the_entry_and_left_out_when_empty() {
     assert_eq!(config.former_paths, vec!["Gone"]);
     let written = config.render().expect("rendered");
     assert!(
-        written.contains("\"formerPaths\": [\n        \"Beds\"\n      ],\n      \"layout\""),
+        written.contains(
+            "\"layout\": {\n        \"view\": \"list\"\n      },\n      \"formerPaths\": [\n        \"Beds\"\n      ]"
+        ),
         "{written}"
     );
     let mut config = config;

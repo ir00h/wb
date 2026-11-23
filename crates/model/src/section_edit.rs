@@ -118,8 +118,6 @@ pub struct Removal {
     pub removed: Vec<SectionId>,
 }
 
-pub const NEXT_KEY: &str = "next";
-pub const LAYOUT_KEY: &str = "layout";
 const ID_KEY: &str = "id";
 
 fn missing(id: &SectionId) -> Refused {
@@ -266,8 +264,8 @@ fn move_into(
 #[must_use]
 pub fn next_of(entry: &SectionEntry) -> Option<SectionId> {
     entry
-        .extra
-        .get(NEXT_KEY)
+        .next
+        .as_ref()
         .and_then(Value::as_str)
         .and_then(|next| SectionId::parse(next).ok())
 }
@@ -326,7 +324,7 @@ fn remove(
     entries.retain(|entry| !is_removed(&entry.id));
     for entry in entries.iter_mut() {
         if next_of(entry).is_some_and(|next| is_removed(next.as_str())) {
-            entry.extra.remove(NEXT_KEY);
+            entry.next = None;
         }
     }
     for role in [&mut config.default_section, &mut config.archive_section] {
@@ -376,8 +374,8 @@ fn restore(config: &mut BoardConfig, sections: &[RemovedSection]) -> Result<(), 
         }
         for entry in config.sections.get_or_insert_default().iter_mut() {
             let named = removed.next_of.iter().any(|of| of.as_str() == entry.id);
-            if named && !entry.extra.contains_key(NEXT_KEY) {
-                entry.extra.insert(NEXT_KEY.to_owned(), Value::from(id));
+            if named && entry.next.is_none() {
+                entry.next = Some(Value::from(id));
             }
         }
     }
@@ -418,10 +416,7 @@ fn set_role(
 
 #[must_use]
 pub fn layout_of(entry: &SectionEntry) -> Option<&Value> {
-    entry
-        .extra
-        .get(LAYOUT_KEY)
-        .filter(|layout| !layout.is_null())
+    entry.layout.as_ref().filter(|layout| !layout.is_null())
 }
 
 fn set(
@@ -463,25 +458,11 @@ fn set(
         }
         Some(LayoutChange::Adjust { settings }) => Some(adjusted(layout_of(entry), settings)?),
     };
-    match layout {
-        Some(Some(layout)) => {
-            entry.extra.insert(LAYOUT_KEY.to_owned(), layout);
-        }
-        Some(None) => {
-            entry.extra.remove(LAYOUT_KEY);
-        }
-        None => {}
+    if let Some(layout) = layout {
+        entry.layout = layout;
     }
-    match settings.next.as_ref().map(|next| &next.to) {
-        Some(Some(to)) => {
-            entry
-                .extra
-                .insert(NEXT_KEY.to_owned(), Value::from(to.as_str()));
-        }
-        Some(None) => {
-            entry.extra.remove(NEXT_KEY);
-        }
-        None => {}
+    if let Some(next) = &settings.next {
+        entry.next = next.to.as_ref().map(|to| Value::from(to.as_str()));
     }
     Ok(())
 }

@@ -388,3 +388,72 @@ fn the_command_a_missing_next_section_names_gives_the_section_its_next() {
         format!("Moved {basil} from Beds / Spring to Seed trays\n")
     );
 }
+
+#[test]
+fn a_section_entry_is_written_with_its_keys_in_the_order_every_writer_of_the_board_uses() {
+    let scratch = Scratch::new("section-key-order");
+    scratch.wb(&["board", "add", "Garden"]).ok();
+    let config = scratch.workspace().join("garden").join("board.config.json");
+    std::fs::write(
+        &config,
+        r#"{
+  "version": 1,
+  "sections": [
+    {
+      "id": "sbeds01",
+      "name": "Beds",
+      "layout": {
+        "view": "compact"
+      },
+      "zeta": 1,
+      "next": "sshed01",
+      "alpha": true
+    },
+    {
+      "id": "sshed01",
+      "zeta": 2,
+      "name": "Shed",
+      "next": "sbeds01",
+      "layout": {
+        "arrange": "row"
+      }
+    }
+  ]
+}
+"#,
+    )
+    .expect("config");
+    scratch
+        .wb(&[
+            "--board", "garden", "section", "set", "Beds", "--view", "list",
+        ])
+        .ok();
+    assert_eq!(
+        std::fs::read_to_string(&config).expect("config"),
+        r#"{
+  "version": 1,
+  "sections": [
+    {
+      "id": "sbeds01",
+      "name": "Beds",
+      "layout": {
+        "view": "list"
+      },
+      "next": "sshed01",
+      "alpha": true,
+      "zeta": 1
+    },
+    {
+      "id": "sshed01",
+      "name": "Shed",
+      "layout": {
+        "arrange": "row"
+      },
+      "next": "sbeds01",
+      "zeta": 2
+    }
+  ]
+}
+"#
+    );
+}
