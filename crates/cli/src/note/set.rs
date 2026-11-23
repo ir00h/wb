@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use wb_model::{
-    Change, Error, ExtraChange, ExtraKey, Invalid, KNOWN_KEYS, KeysEdit, Op, Outcome, Tag,
-    TagsChange, is_plain_key,
+    Change, Error, ExtraChange, ExtraKey, Invalid, KNOWN_KEYS, KeysEdit, Op, Tag, TagsChange,
+    is_plain_key,
 };
 
 use crate::context::Context;
@@ -86,7 +86,7 @@ pub fn set(cx: &Context, text: &str, change: NoteChange) -> Result<SetResult> {
         source: change.source.map(|to| Change { base: None, to }),
         extra: (!keys.is_empty()).then_some(ExtraChange::Put { keys }),
     };
-    let outcome = board
+    board
         .board
         .apply(Op::SetKeys {
             note: file.note.id.clone(),
@@ -105,9 +105,6 @@ pub fn set(cx: &Context, text: &str, change: NoteChange) -> Result<SetResult> {
             }
             other => Failure::from(other),
         })?;
-    let Outcome::Applied { .. } = outcome else {
-        fail!("the note {id} changed while it was being changed; nothing was written")
-    };
     let file = live(&board, &id)?;
     Ok(SetResult {
         path: file.path.display().to_string(),

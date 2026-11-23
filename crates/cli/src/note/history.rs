@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use wb_model::{Change, Error, Op, Outcome};
+use wb_model::{Change, Error, Op};
 
 use crate::context::Context;
-use crate::error::{Failure, Result, fail};
+use crate::error::{Failure, Result};
 use crate::notes::label;
 use crate::output::{list_or_dash, table};
 
@@ -132,14 +132,11 @@ pub fn head(cx: &Context, text: &str, version: &str) -> Result<HeadSet> {
             to: version.to_owned(),
         },
     };
-    let outcome = board.board.apply(op).map_err(|error| match error {
+    board.board.apply(op).map_err(|error| match error {
         Error::NoteNotFound { .. } => not_found(&board, &id),
         Error::VersionNotFound { version, .. } => no_version(&id, &version),
         other => Failure::from(other),
     })?;
-    if !matches!(outcome, Outcome::Applied { .. }) {
-        fail!("the note {id} changed while its head was being set; nothing was written")
-    }
     let file = live(&board, &id)?;
     Ok(HeadSet {
         title: label(&file.note),

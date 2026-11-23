@@ -1,9 +1,7 @@
 use std::fmt::Write;
 
 use serde::Serialize;
-use wb_model::{
-    Change, Error, NoteId, Op, Outcome, Place, SectionId, SectionPath, SectionRef, SectionTree,
-};
+use wb_model::{Change, Error, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree};
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
@@ -47,8 +45,7 @@ fn apply_move(board: &BoardRef, id: &str, note: &NoteId, to: Place) -> Result<()
         place: Change { base: None, to },
     };
     match board.board.apply(op) {
-        Ok(Outcome::Applied { .. }) => Ok(()),
-        Ok(_) => fail!("the note {id} changed while it was being moved; nothing was written"),
+        Ok(_) => Ok(()),
         Err(Error::NoteNotFound { .. }) => Err(not_found(board, id)),
         Err(other) => Err(Failure::from(other)),
     }
