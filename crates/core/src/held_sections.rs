@@ -137,3 +137,34 @@ fn a_section_change_waits_while_a_note_is_written_into_a_section_it_named() {
         "the config is free again once the note is written"
     );
 }
+
+#[test]
+fn a_section_change_waits_while_a_note_is_put_back_with_the_section_it_named() {
+    let garden = Garden::new("restore");
+    let draft = NoteDraft {
+        title: "Plant list".to_owned(),
+        section: in_beds(),
+        ..NoteDraft::default()
+    };
+    let Outcome::Applied { note } = garden.board.apply(Op::AddNote { draft }).expect("added")
+    else {
+        panic!("not added")
+    };
+    garden
+        .board
+        .apply(Op::RemoveNote {
+            note: note.id.clone(),
+        })
+        .expect("removed");
+    let meanwhile = garden.section_change_meanwhile(Moment::BeforeTheRename);
+    let restored = garden.board.apply(Op::RestoreNote { note: note.id });
+    assert!(
+        matches!(restored, Ok(Outcome::Applied { .. })),
+        "{restored:?}"
+    );
+    assert!(
+        matches!(*meanwhile.borrow(), Some(Err(Error::Busy { .. }))),
+        "a section change while the note was being put back answered {:?}",
+        meanwhile.borrow()
+    );
+}

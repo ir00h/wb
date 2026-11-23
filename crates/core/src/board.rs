@@ -497,7 +497,7 @@ impl Board {
                 return Err(Error::NotInTrash { note: id.clone() });
             }
         }
-        let held = self.lock(&key, &format!("the note `{id}`"))?;
+        let held = self.lock_reading_sections(id, &format!("the note `{id}`"))?;
         self.not_on_the_board(id)?;
         let sections = self.sections()?;
         for _ in 0..config::ATTEMPTS {
