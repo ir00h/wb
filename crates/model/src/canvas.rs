@@ -180,7 +180,6 @@ impl BoardFile {
     #[must_use]
     pub fn canvas(&self) -> Canvas {
         let cards = entries(self, CARDS_KEY)
-            .filter(|(_, entry)| !entry.contains_key(DELETED_KEY))
             .filter_map(|(id, entry)| {
                 let at = position_in(entry)?;
                 Some(StoredCard {
@@ -384,5 +383,6 @@ fn write_position(all: &mut Map<String, Value>, card: &CardPosition) {
     if let Some(entry) = entry_at(all, id) {
         entry.insert(X_KEY.to_owned(), written(to.x));
         entry.insert(Y_KEY.to_owned(), written(to.y));
+        entry.shift_remove(DELETED_KEY);
     }
 }

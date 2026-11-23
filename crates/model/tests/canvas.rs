@@ -272,7 +272,14 @@ fn the_canvas_lists_stored_cards_sections_and_the_view() {
         .iter()
         .map(|card| (card.note.as_str(), card.x, card.y))
         .collect();
-    assert_eq!(cards, [("n3k8q2a", 60.0, 100.0), ("n5basil", 420.5, 80.25)]);
+    assert_eq!(
+        cards,
+        [
+            ("n3k8q2a", 60.0, 100.0),
+            ("n0tray1", 900.0, 700.0),
+            ("n5basil", 420.5, 80.25)
+        ]
+    );
     assert_eq!(canvas.sections.len(), 1);
     assert_eq!(
         serde_json::to_value(&canvas.sections[0]).expect("json"),
@@ -400,4 +407,21 @@ fn a_box_must_be_finite_with_a_size_and_a_section_is_named_once() {
         Err(Refused::Invalid(Invalid::RepeatedSection { section: beds }))
     );
     assert_eq!(file, board());
+}
+
+#[test]
+fn a_placement_takes_the_deleted_mark_off_the_card_it_places_and_keeps_its_other_keys() {
+    let mut file = board();
+    file.place(
+        &[place(
+            "n0tray1",
+            Some(at(900.0, 700.0)),
+            Some(at(700.0, 1000.0)),
+        )],
+        &[],
+    )
+    .expect("placed");
+    let mut wanted: Value = serde_json::from_str(BOARD).expect("json");
+    wanted["cards"]["n0tray1"] = json!({ "x": 700.0, "y": 1000.0, "section": "s1tytqd" });
+    assert_eq!(as_json(&file), wanted);
 }

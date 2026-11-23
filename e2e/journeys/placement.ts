@@ -197,7 +197,11 @@ function storedGarden(garden: Garden): Json {
       [plants]: { x: 60.0, y: 100.0, section: beds, noteSection: "Beds" },
       [tomato]: { x: 360.0, y: 160.0, section: raised, noteSection: "Beds / Raised beds" },
       [peas]: { x: 740.0, y: 100.0, section: harvest, noteSection: "Harvest" },
-      [swap]: { x: 1100.0, y: 60.0, noteSection: "" },
+      [swap]: {
+        x: 1100.0,
+        y: 60.0,
+        deleted: { at: 1795000000000.0, title: "Seed swap list", body: "Old.", source: "" },
+      },
     },
     sections: {
       [beds]: { name: "Beds", note: "", hue: 120.0, x: 40.0, y: 40.0, w: 620.0, h: 420.0 },
@@ -250,7 +254,7 @@ function innermostUnder(page: PageBoard, card: Box): string | null {
 }
 
 export const storedBoard: Journey = {
-  name: "a stored board is drawn as stored, and a note from outside lands on free space",
+  name: "a stored board is drawn as stored, a note from outside lands on free space, a restored one can be placed",
   async run(driver) {
     const planted: { garden?: Garden; file?: Json } = {};
     const app = await driver.launch({
@@ -314,11 +318,23 @@ export const storedBoard: Journey = {
       [],
       "nothing else moved",
     );
+    const swap = garden.notes.swap;
+    const operations = await app.operations();
+    await dropBy(app, swap, { x: -200, y: 300 });
+    await placed(app, operations);
+    const dropped = await readBoard(app);
+    const was = boxOf(now, swap);
+    assert.ok(
+      near(boxOf(dropped, swap), { ...was, x: was.x - 200, y: was.y + 300 }),
+      `the restored note's card stays where it was dropped: ${JSON.stringify(boxOf(dropped, swap))}`,
+    );
+    const entry = (cardsOfFile(await boardFile(app.workspace)) as Record<string, Json>)[swap];
+    assert.equal(entry?.deleted, undefined, `the deleted mark is gone: ${JSON.stringify(entry)}`);
     const again = await relaunched(driver, app);
     assert.deepEqual(
-      moved(boxesOf(now), boxesOf(await readBoard(again)), new Set()),
+      moved(boxesOf(dropped), boxesOf(await readBoard(again)), new Set()),
       [],
-      "a restart draws the free places where they were",
+      "a restart draws every card where it was",
     );
     await again.quit();
     await app.quit();
@@ -336,4 +352,9 @@ function cardsIn(file: Json): Record<string, Point> {
       { x: at.x, y: at.y },
     ]),
   );
+}
+
+function cardsOfFile(file: Json): Json {
+  const cards = file.cards;
+  return typeof cards === "object" && cards !== null ? (cards as Json) : {};
 }
