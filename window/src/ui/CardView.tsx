@@ -1,5 +1,6 @@
 import { type CSSProperties, memo, useCallback, useRef } from "react";
 import type { NoteCard } from "../bindings/NoteCard";
+import type { NoteId } from "../bindings/NoteId";
 import type { TagHue } from "../bindings/TagHue";
 import { draggedBy } from "../domain/interaction";
 import type { CardPlacement } from "../domain/layout";
@@ -15,6 +16,29 @@ type Props = {
   readonly hues: readonly TagHue[];
 };
 
+const cardOf = new Map<Element, NoteId>();
+let cardSizes: ResizeObserver | null = null;
+
+function startMeasuring(element: HTMLDivElement, note: NoteId): void {
+  cardSizes ??= new ResizeObserver((entries) =>
+    measured(
+      entries.flatMap((entry) => {
+        const measuredNote = cardOf.get(entry.target);
+        return measuredNote === undefined || !(entry.target instanceof HTMLElement)
+          ? []
+          : [[measuredNote, entry.target.offsetHeight] as const];
+      }),
+    ),
+  );
+  cardOf.set(element, note);
+  cardSizes.observe(element);
+}
+
+function stopMeasuring(element: HTMLDivElement): void {
+  cardOf.delete(element);
+  cardSizes?.unobserve(element);
+}
+
 export const CardView = memo(function CardView({ card, placement, hues }: Props) {
   const editing = useWindow(
     (state) =>
@@ -22,17 +46,16 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
   );
   const selected = useWindow((state) => isSelected(state.input.selection, card.id));
   const offset = useWindow((state) => draggedBy(state.input.interaction, card.id));
-  const observer = useRef<ResizeObserver | null>(null);
+  const watched = useRef<HTMLDivElement | null>(null);
   const measure = useCallback(
     (element: HTMLDivElement | null) => {
-      observer.current?.disconnect();
-      observer.current = null;
-      if (element === null) {
-        return;
+      if (watched.current !== null) {
+        stopMeasuring(watched.current);
       }
-      const watching = new ResizeObserver(() => measured(card.id, element.offsetHeight));
-      watching.observe(element);
-      observer.current = watching;
+      watched.current = element;
+      if (element !== null) {
+        startMeasuring(element, card.id);
+      }
     },
     [card.id],
   );

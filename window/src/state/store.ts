@@ -585,12 +585,17 @@ export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean
   return next.state !== before || next.effects.length > 0;
 }
 
-export function measured(note: NoteId, height: number): void {
+export function measured(sizes: readonly (readonly [NoteId, number])[]): void {
   const heights = useWindow.getState().heights;
-  if (heights.get(note) === height) {
+  const changed = sizes.filter(([note, height]) => heights.get(note) !== height);
+  if (changed.length === 0) {
     return;
   }
-  useWindow.setState({ heights: new Map(heights).set(note, height) });
+  const next = new Map(heights);
+  for (const [note, height] of changed) {
+    next.set(note, height);
+  }
+  useWindow.setState({ heights: next });
 }
 
 export function dismissNotice(): void {
@@ -698,6 +703,17 @@ function saveViewWhenItRests(board: BoardId): void {
 
 let givenRefusedOn: Canvas | null = null;
 
+let givenCheck: ReturnType<typeof setTimeout> | undefined;
+
+function storeGivenPlacesSoon(): void {
+  if (givenCheck === undefined) {
+    givenCheck = setTimeout(() => {
+      givenCheck = undefined;
+      storeGivenPlaces();
+    }, 0);
+  }
+}
+
 function storeGivenPlaces(): void {
   const state = useWindow.getState();
   if (
@@ -709,6 +725,9 @@ function storeGivenPlaces(): void {
     return;
   }
   const snapshot = state.board.snapshot;
+  if (!snapshot.notes.every((note) => state.heights.has(note.id))) {
+    return;
+  }
   const drawn = layout(shownBoard(snapshot, state.sessions, state.placing), state.heights);
   if (!drawn.settled || (drawn.given.cards.length === 0 && drawn.given.sections.length === 0)) {
     return;
@@ -763,8 +782,8 @@ export async function start(): Promise<void> {
       });
       opened = true;
       saveViewWhenItRests(snapshot.board.id);
-      useWindow.subscribe(storeGivenPlaces);
-      storeGivenPlaces();
+      useWindow.subscribe(storeGivenPlacesSoon);
+      storeGivenPlacesSoon();
       break;
     }
     case "failed":
