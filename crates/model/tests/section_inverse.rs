@@ -150,7 +150,7 @@ fn without_former_paths(config: &BoardConfig) -> BoardConfig {
 
 #[test]
 fn every_section_change_followed_by_its_inverse_gives_the_config_back() {
-    let mut dice = Dice(0x5eed_c3c3);
+    let mut dice = Dice(0x2545_f491_4f6c_dd1d);
     let mut applied = 0;
     for _ in 0..CASES {
         let before = board(&mut dice);
