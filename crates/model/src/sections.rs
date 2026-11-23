@@ -137,7 +137,7 @@ impl SectionTree {
     }
 
     #[must_use]
-    pub fn resolve(&self, path: &SectionPath) -> Option<&SectionId> {
+    pub fn of_note_line(&self, path: &SectionPath) -> Option<&SectionId> {
         match self.place(path) {
             Placed::Current(id) | Placed::Former(id) => self.get(&id).map(|section| &section.id),
             Placed::Dropped | Placed::Unknown => None,
@@ -248,20 +248,31 @@ impl SectionTree {
     }
 
     #[must_use]
-    pub fn find(&self, reference: &SectionRef) -> Option<&SectionId> {
+    pub fn current_ref(&self, reference: &SectionRef) -> Option<&SectionId> {
         match reference {
-            SectionRef::Id { id } => self.get(id).map(|section| &section.id),
-            SectionRef::Path { path } => self.resolve(path),
+            SectionRef::Id { id } => self.by_id(id),
+            SectionRef::Path { path } => self.by_current_names(path.names()),
         }
     }
 
     #[must_use]
-    pub fn lookup(&self, text: &str) -> Option<&SectionId> {
-        SectionId::parse(crate::text::trim(text))
-            .ok()
-            .and_then(|id| self.get(&id))
-            .map(|section| &section.id)
-            .or_else(|| self.resolve(&SectionPath::parse(text)?))
+    pub fn current(&self, text: &str) -> Option<&SectionId> {
+        self.by_id_text(text)
+            .or_else(|| self.by_current_names(SectionPath::parse(text)?.names()))
+    }
+
+    #[must_use]
+    pub fn of_note_text(&self, text: &str) -> Option<&SectionId> {
+        self.by_id_text(text)
+            .or_else(|| self.of_note_line(&SectionPath::parse(text)?))
+    }
+
+    fn by_id(&self, id: &SectionId) -> Option<&SectionId> {
+        self.get(id).map(|section| &section.id)
+    }
+
+    fn by_id_text(&self, text: &str) -> Option<&SectionId> {
+        self.by_id(&SectionId::parse(crate::text::trim(text)).ok()?)
     }
 
     #[must_use]

@@ -19,7 +19,7 @@ fn sample() -> SectionTree {
 }
 
 fn resolved(tree: &SectionTree, path: &str) -> Option<String> {
-    tree.resolve(&SectionPath::parse(path)?)
+    tree.of_note_line(&SectionPath::parse(path)?)
         .map(ToString::to_string)
 }
 
@@ -45,10 +45,28 @@ fn sections_are_found_by_path_without_regard_to_case_or_spacing() {
         Some("s3")
     );
     assert_eq!(resolved(&tree, "Raised beds"), None);
-    assert_eq!(tree.lookup("s4"), Some(&id("s4")));
-    assert_eq!(tree.lookup("Beds / Raised beds"), Some(&id("s2")));
-    assert_eq!(tree.lookup(""), None);
-    assert_eq!(tree.find(&SectionRef::Id { id: id("s9") }), None);
+    assert_eq!(tree.current("s4"), Some(&id("s4")));
+    assert_eq!(tree.current("Beds / Raised beds"), Some(&id("s2")));
+    assert_eq!(tree.current(""), None);
+    assert_eq!(tree.current_ref(&SectionRef::Id { id: id("s9") }), None);
+}
+
+#[test]
+fn a_path_only_a_former_list_knows_is_a_note_line_and_never_a_section_name() {
+    let tree = SectionTree::from_config(&config(&json!([
+        { "id": "s1", "name": "Shed", "formerPaths": ["Beds", "Beds / Raised"] },
+        { "id": "s2", "name": "Tools" }
+    ])));
+    let beds = SectionRef::Path {
+        path: SectionPath::parse("Beds").expect("path"),
+    };
+    assert_eq!(tree.of_note_text("Beds"), Some(&id("s1")));
+    assert_eq!(tree.of_note_text("beds / raised"), Some(&id("s1")));
+    assert_eq!(tree.current("Beds"), None);
+    assert_eq!(tree.current("Beds / Raised"), None);
+    assert_eq!(tree.current_ref(&beds), None);
+    assert_eq!(tree.current("shed"), Some(&id("s1")));
+    assert_eq!(tree.current("s2"), Some(&id("s2")));
 }
 
 #[test]

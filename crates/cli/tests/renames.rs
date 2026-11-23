@@ -277,3 +277,82 @@ fn renames_at_once_never_wait_on_each_other_for_good_and_keep_every_name() {
         );
     }
 }
+
+fn as_an_unfinished_removal_leaves_it(workspace: &Path, swept: usize) {
+    let folder = workspace.join(BOARD);
+    let mut config = config(workspace);
+    let sections = config["sections"].as_array_mut().expect("sections");
+    sections.retain(|entry| entry["name"] != "Beds" && entry["name"] != "Raised");
+    for entry in sections.iter_mut() {
+        if entry["name"] == "Shed" {
+            entry[FORMER_PATHS] = serde_json::json!(["Beds", "Beds / Raised"]);
+        }
+    }
+    fs::write(folder.join(CONFIG), config.to_string()).expect("config");
+    for (name, _) in section_lines(workspace).into_iter().take(swept) {
+        let text = fs::read_to_string(folder.join(&name)).expect("a note");
+        let moved: Vec<&str> = text
+            .lines()
+            .map(|line| {
+                if line.starts_with("section: ") {
+                    "section: Shed"
+                } else {
+                    line
+                }
+            })
+            .collect();
+        fs::write(folder.join(&name), moved.join("\n") + "\n").expect("a note");
+    }
+}
+
+#[test]
+fn a_section_command_never_reaches_a_section_through_a_path_it_had_before() {
+    const NOTES: usize = 6;
+    let commands: [&[&str]; 12] = [
+        &["rm", "Beds", "--recursive", "--move-to", "Shed"],
+        &["rm", "Beds", "--recursive"],
+        &["rename", "Beds", "Plots"],
+        &["rename", "Beds / Raised", "High"],
+        &["set", "Beds", "--view", "list"],
+        &["set-default", "Beds"],
+        &["set-archive", "Beds"],
+        &["move", "Beds", "--parent", "none"],
+        &["move", "Tools", "--parent", "Beds"],
+        &["rm", "Tools", "--move-to", "Beds"],
+        &["set", "Shed", "--next", "Beds"],
+        &["add", "Pots", "--parent", "Beds"],
+    ];
+    for swept in 0..=NOTES {
+        let scratch = Scratch::new(&format!("unfinished-removal-{swept}"));
+        board_with_notes(&scratch, 4, 2);
+        scratch
+            .wb(&["--board", BOARD, "section", "add", "Tools"])
+            .ok();
+        as_an_unfinished_removal_leaves_it(&scratch.workspace(), swept);
+        let before = scratch.tree();
+        for command in commands {
+            let mut args = vec!["--board", BOARD, "section"];
+            args.extend_from_slice(command);
+            let run = scratch.wb(&args);
+            let named = if command[1] == "Beds / Raised" {
+                "Beds / Raised"
+            } else {
+                "Beds"
+            };
+            assert_eq!(
+                (run.code, run.stderr.as_str()),
+                (
+                    1,
+                    format!(
+                        "There is no section \"{named}\" on this board; sections: Shed; Tools.\n"
+                    )
+                    .as_str()
+                ),
+                "{swept} notes swept, `wb section {}`: {}",
+                command.join(" "),
+                run.stdout
+            );
+            assert_eq!(scratch.tree(), before, "`wb section {}`", command.join(" "));
+        }
+    }
+}

@@ -178,7 +178,7 @@ pub fn move_note(
 fn is_at(placement: &Placement, place: &Place, sections: &SectionTree) -> bool {
     let section = match (&place.section, &placement.section) {
         (None, None) => true,
-        (Some(SectionRef::Id { id }), Some(path)) => sections.resolve(path) == Some(id),
+        (Some(SectionRef::Id { id }), Some(path)) => sections.of_note_line(path) == Some(id),
         (Some(SectionRef::Path { path: named }), Some(path)) => same_path(named, path),
         _ => false,
     };

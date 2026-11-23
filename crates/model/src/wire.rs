@@ -68,7 +68,7 @@ impl NoteCard {
                 .placement
                 .section
                 .as_ref()
-                .and_then(|path| sections.resolve(path))
+                .and_then(|path| sections.of_note_line(path))
                 .cloned(),
             stack: note.placement.stack.clone(),
             order: note.placement.order,

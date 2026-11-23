@@ -114,7 +114,7 @@ pub fn restore(cx: &Context, text: &str) -> Result<Restored> {
     let attachments = files_waiting && attachments_of(&board, &note).is_dir();
     let mut file = live(&board, &id)?;
     if let Some(path) = file.note.placement.section.clone()
-        && board.sections()?.resolve(&path).is_none()
+        && board.sections()?.of_note_line(&path).is_none()
     {
         let op = Op::MoveNote {
             note: note.clone(),

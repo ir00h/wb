@@ -107,7 +107,7 @@ pub fn move_next(cx: &Context, text: &str) -> Result<MovedOn> {
     let Some(from) = found.note.placement.section.clone() else {
         fail!("the note {id} is in no section, so it has no next section")
     };
-    let Some(section) = sections.resolve(&from).cloned() else {
+    let Some(section) = sections.of_note_line(&from).cloned() else {
         fail!("the note {id} names the section \"{from}\", which the board does not have")
     };
     let next = config

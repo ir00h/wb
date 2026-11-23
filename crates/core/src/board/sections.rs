@@ -52,7 +52,7 @@ impl Board {
                 .placement
                 .section
                 .as_ref()
-                .and_then(|path| sections.resolve(path));
+                .and_then(|path| sections.of_note_line(path));
             if now != back.from.as_ref() {
                 return Err(StaleBase::Place.into());
             }

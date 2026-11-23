@@ -566,7 +566,7 @@ pub fn section_inverse(
                 .iter()
                 .filter_map(|note| {
                     let section = sections
-                        .resolve(&note.from)
+                        .of_note_line(&note.from)
                         .filter(|id| removed.contains(id))?;
                     Some(NoteBack {
                         note: note.note.clone(),

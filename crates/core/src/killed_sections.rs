@@ -72,14 +72,14 @@ impl Garden {
 
     fn id_of(&self, path: &str) -> SectionId {
         self.sections()
-            .resolve(&SectionPath::parse(path).expect("path"))
+            .of_note_line(&SectionPath::parse(path).expect("path"))
             .cloned()
             .expect("a section")
     }
 
     fn has(&self, path: &str) -> bool {
         self.sections()
-            .resolve(&SectionPath::parse(path).expect("path"))
+            .of_note_line(&SectionPath::parse(path).expect("path"))
             .is_some()
     }
 

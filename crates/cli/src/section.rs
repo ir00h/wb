@@ -214,7 +214,7 @@ pub fn counts(sections: &SectionTree, notes: &[NoteFile]) -> (HashMap<SectionId,
         match &file.note.placement.section {
             None => unsectioned += 1,
             Some(path) => {
-                if let Some(id) = sections.resolve(path) {
+                if let Some(id) = sections.of_note_line(path) {
                     *counts.entry(id.clone()).or_insert(0) += 1;
                 }
             }
@@ -341,7 +341,7 @@ fn rows_in_order(sections: &SectionTree) -> Vec<String> {
 }
 
 pub fn named(sections: &SectionTree, text: &str) -> Result<SectionRef> {
-    match sections.lookup(text) {
+    match sections.current(text) {
         Some(id) => Ok(SectionRef::Id { id: id.clone() }),
         None => Err(missing_section(text, sections)),
     }
@@ -349,7 +349,7 @@ pub fn named(sections: &SectionTree, text: &str) -> Result<SectionRef> {
 
 pub fn existing_or_made(board: &BoardRef, text: &str, create: bool) -> Result<SectionId> {
     let sections = board.sections()?;
-    if let Some(id) = sections.lookup(text) {
+    if let Some(id) = sections.of_note_text(text) {
         return Ok(id.clone());
     }
     let Some(wanted) = SectionPath::parse(text).filter(|_| create) else {
@@ -362,7 +362,7 @@ pub fn existing_or_made(board: &BoardRef, text: &str, create: bool) -> Result<Se
     let mut parent: Option<SectionId> = None;
     for depth in 1..=wanted.names().len() {
         let path = SectionPath::from_names(&wanted.names()[..depth]);
-        let existing = path.and_then(|path| board.sections().ok()?.resolve(&path).cloned());
+        let existing = path.and_then(|path| board.sections().ok()?.of_note_line(&path).cloned());
         let id = match existing {
             Some(id) => id,
             None => made(board, &wanted.names()[depth - 1], parent.as_ref())?,
@@ -478,7 +478,7 @@ pub struct Changed {
 
 fn found(sections: &SectionTree, text: &str) -> Result<SectionId> {
     sections
-        .lookup(text)
+        .current(text)
         .cloned()
         .ok_or_else(|| missing_section(text, sections))
 }

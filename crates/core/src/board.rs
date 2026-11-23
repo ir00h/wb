@@ -675,7 +675,7 @@ fn as_written(text: &str, note: Note) -> Note {
 
 fn section_named(sections: &SectionTree, reference: &SectionRef) -> Result<SectionId, Error> {
     sections
-        .find(reference)
+        .current_ref(reference)
         .cloned()
         .ok_or_else(|| Error::SectionNotFound {
             section: reference.clone(),

@@ -160,7 +160,7 @@ fn a_rename_of_a_parent_gives_every_section_and_note_below_it_its_new_path() {
     assert_eq!(moved.len(), 2);
     let tree = SectionTree::from_config(&board.config().expect("config"));
     assert!(
-        tree.resolve(&SectionPath::parse("Plots / Raised / North").expect("path"))
+        tree.of_note_line(&SectionPath::parse("Plots / Raised / North").expect("path"))
             .is_some()
     );
     assert_eq!(sections[0].name, "Plots");
