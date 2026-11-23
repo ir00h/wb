@@ -283,6 +283,12 @@ impl Board {
         folder::find(&self.folder, id)?.ok_or_else(|| Error::NoteNotFound { note: id.clone() })
     }
 
+    fn lock_reading_sections(&self, id: &NoteId, what: &str) -> Result<Held, Error> {
+        self.locks
+            .acquire_with_the_config_shared(std::slice::from_ref(id), self.lock_deadline)
+            .map_err(lock_failure(&self.folder, what))
+    }
+
     fn lock(&self, key: &LockKey, what: &str) -> Result<Held, Error> {
         self.locks
             .acquire(std::slice::from_ref(key), self.lock_deadline)
@@ -334,17 +340,6 @@ impl Board {
     }
 
     fn add_note(&self, draft: &NoteDraft) -> Result<Outcome, Error> {
-        let config = config::read(&self.folder)?;
-        let sections = SectionTree::from_config(&config);
-        let section = match &draft.section {
-            DraftSection::Named { section } => Some(section_named(&sections, section)?),
-            DraftSection::NoSection => None,
-            DraftSection::Default => config
-                .default_section
-                .as_deref()
-                .and_then(|id| SectionId::parse(id).ok())
-                .filter(|id| sections.contains(id)),
-        };
         let tags = Tag::list(&draft.tags);
         if let Some(tag) = tags.iter().find(|tag| !tag.is_well_formed()) {
             return Err(Error::Invalid {
@@ -356,7 +351,18 @@ impl Board {
         let taken = self.taken_note_ids()?;
         loop {
             let id = ids::new_note_id(|id| taken.contains(id.as_str()));
-            let held = self.lock(&LockKey::Note(id.clone()), "the new note")?;
+            let held = self.lock_reading_sections(&id, "the new note")?;
+            let config = config::read(&self.folder)?;
+            let sections = SectionTree::from_config(&config);
+            let section = match &draft.section {
+                DraftSection::Named { section } => Some(section_named(&sections, section)?),
+                DraftSection::NoSection => None,
+                DraftSection::Default => config
+                    .default_section
+                    .as_deref()
+                    .and_then(|id| SectionId::parse(id).ok())
+                    .filter(|id| sections.contains(id)),
+            };
             match folder::find(&self.folder, &id) {
                 Ok(None) => {}
                 Ok(Some(_)) | Err(Error::DuplicateNote { .. }) => continue,
@@ -409,7 +415,7 @@ impl Board {
         {
             return Err(refusal);
         }
-        let held = self.lock(&key, &format!("the note `{id}`"))?;
+        let held = self.lock_reading_sections(id, &format!("the note `{id}`"))?;
         let sections = self.sections()?;
         let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {

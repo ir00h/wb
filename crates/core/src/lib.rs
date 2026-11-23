@@ -4,6 +4,8 @@ mod canvas;
 mod config;
 mod failure;
 mod folder;
+#[cfg(test)]
+mod held_sections;
 mod history;
 mod ids;
 pub mod lock;

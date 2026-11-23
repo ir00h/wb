@@ -44,3 +44,37 @@ fn several_keys_are_taken_in_one_call_whatever_their_order() {
         ));
     }
 }
+
+#[test]
+fn readers_of_the_config_share_it_and_keep_a_writer_of_it_out() {
+    let scratch = Scratch::new("lock-shared");
+    let locks = BoardLocks::of_board(scratch.path());
+    let id = |text: &str| NoteId::parse(text).expect("note id");
+    let first = locks
+        .acquire_with_the_config_shared(&[id("n1")], AT_ONCE)
+        .expect("first reader");
+    assert!(first.covers(&note("n1")) && !first.covers(&LockKey::Config));
+    let second = locks
+        .acquire_with_the_config_shared(&[id("n2")], AT_ONCE)
+        .expect("a second reader at the same time");
+    assert!(matches!(
+        locks.acquire(&[LockKey::Config], AT_ONCE),
+        Err(LockError::Busy {
+            key: LockKey::Config,
+            ..
+        })
+    ));
+    drop((first, second));
+    let writer = locks.acquire(&[LockKey::Config], AT_ONCE).expect("writer");
+    assert!(matches!(
+        locks.acquire_with_the_config_shared(&[id("n3")], AT_ONCE),
+        Err(LockError::Busy {
+            key: LockKey::Config,
+            ..
+        })
+    ));
+    drop(writer);
+    locks
+        .acquire_with_the_config_shared(&[id("n3")], AT_ONCE)
+        .expect("a reader once the writer is gone");
+}

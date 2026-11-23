@@ -32,6 +32,12 @@ impl LockKey {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConfigHeld {
+    Exclusive,
+    Shared,
+}
+
 #[derive(Debug, Error)]
 pub enum LockError {
     #[error("{key:?} is held by another program, waited {waited:?}")]
@@ -139,6 +145,25 @@ impl BoardLocks {
     }
 
     pub fn acquire(&self, keys: &[LockKey], deadline: Duration) -> Result<Held, LockError> {
+        self.take(keys, deadline, ConfigHeld::Exclusive)
+    }
+
+    pub fn acquire_with_the_config_shared(
+        &self,
+        notes: &[NoteId],
+        deadline: Duration,
+    ) -> Result<Held, LockError> {
+        let mut keys = vec![LockKey::Config];
+        keys.extend(notes.iter().cloned().map(LockKey::Note));
+        self.take(&keys, deadline, ConfigHeld::Shared)
+    }
+
+    fn take(
+        &self,
+        keys: &[LockKey],
+        deadline: Duration,
+        config: ConfigHeld,
+    ) -> Result<Held, LockError> {
         let mut sorted = keys.to_vec();
         sorted.sort();
         sorted.dedup();
@@ -154,8 +179,14 @@ impl BoardLocks {
         for key in sorted {
             let path = folder.join(key.file_name(SIDECAR_EXTENSION));
             let sidecar = OpenOptions::new().create(true).append(true).open(&path)?;
+            let shared = key == LockKey::Config && config == ConfigHeld::Shared;
             loop {
-                match sidecar.try_lock() {
+                let taken = if shared {
+                    sidecar.try_lock_shared()
+                } else {
+                    sidecar.try_lock()
+                };
+                match taken {
                     Ok(()) => break,
                     Err(TryLockError::WouldBlock) => {
                         let waited = started.elapsed();
@@ -172,10 +203,13 @@ impl BoardLocks {
                     Err(TryLockError::Error(error)) => return Err(LockError::Io(error)),
                 }
             }
+            held.files.push(sidecar);
+            if shared {
+                continue;
+            }
             let _ = fs::remove_file(folder.join(key.file_name(TEMPORARY_EXTENSION)));
             let _ = fs::remove_file(folder.join(key.file_name(PROBE_EXTENSION)));
             held.keys.push(key);
-            held.files.push(sidecar);
         }
         if let Some(key) = held.keys.first() {
             held.volume = self.volume(&folder, key)?;
