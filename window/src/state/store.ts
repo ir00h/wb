@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { BoardId } from "../bindings/BoardId";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { Events } from "../bindings/Calls";
+import type { Canvas } from "../bindings/Canvas";
 import type { DraftSection } from "../bindings/DraftSection";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
@@ -29,6 +30,7 @@ import {
   START,
   step,
 } from "../domain/interaction";
+import { layout } from "../domain/layout";
 import {
   joined,
   type Placement,
@@ -313,7 +315,9 @@ async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): P
   }
 }
 
-async function place(board: BoardId, placement: Placement): Promise<void> {
+type PlacedBy = "hand" | "layout";
+
+async function place(board: BoardId, placement: Placement, by: PlacedBy): Promise<void> {
   const answer = await call("apply", {
     board,
     op: { type: "placeCards", cards: [...placement.cards], sections: [...placement.sections] },
@@ -326,14 +330,23 @@ async function place(board: BoardId, placement: Placement): Promise<void> {
           break;
         case "placeConflict":
           applyUpdate({ board, events: [{ type: "canvasChanged", canvas: answer.reply.current }] });
-          showNotice(PLACES_CHANGED_ELSEWHERE);
+          if (by === "hand") {
+            showNotice(PLACES_CHANGED_ELSEWHERE);
+          }
           break;
         default:
           break;
       }
+      if (by === "layout" && answer.reply.type !== "placed") {
+        givenRefusedOn = openSnapshot()?.canvas ?? null;
+      }
       break;
     case "failed":
-      showNotice(PLACES_NOT_WRITTEN);
+      if (by === "hand") {
+        showNotice(PLACES_NOT_WRITTEN);
+      } else {
+        givenRefusedOn = openSnapshot()?.canvas ?? null;
+      }
       break;
     default:
       unreachable(answer);
@@ -345,7 +358,7 @@ function notesNow(board: BoardId): ReadonlyMap<NoteId, NoteCard> {
   return new Map(now?.board.id === board ? now.notes.map((note) => [note.id, note]) : []);
 }
 
-async function land(board: BoardId, placement: Placement): Promise<void> {
+async function land(board: BoardId, placement: Placement, by: PlacedBy = "hand"): Promise<void> {
   try {
     const left = new Set<NoteId>();
     for (const [moved, to] of placement.moves) {
@@ -365,7 +378,7 @@ async function land(board: BoardId, placement: Placement): Promise<void> {
     }
     const kept = withoutNotes(placement, left);
     if ((kept.cards.length > 0 || kept.sections.length > 0) && openSnapshot()?.board.id === board) {
-      await place(board, kept);
+      await place(board, kept, by);
     }
   } finally {
     useWindow.setState((state) => ({
@@ -637,6 +650,29 @@ function saveViewWhenItRests(board: BoardId): void {
   });
 }
 
+let givenRefusedOn: Canvas | null = null;
+
+function storeGivenPlaces(): void {
+  const state = useWindow.getState();
+  if (
+    state.board.kind !== "open" ||
+    state.placing.length > 0 ||
+    state.input.interaction.kind === "draggingCards" ||
+    givenRefusedOn === state.board.snapshot.canvas
+  ) {
+    return;
+  }
+  const snapshot = state.board.snapshot;
+  const drawn = layout(shownBoard(snapshot, state.sessions, state.placing), state.heights);
+  if (!drawn.settled || (drawn.given.cards.length === 0 && drawn.given.sections.length === 0)) {
+    return;
+  }
+  const placement: Placement = { ...drawn.given, moves: new Map() };
+  useWindow.setState({ placing: [placement] });
+  const board = snapshot.board.id;
+  landings = landings.then(() => land(board, placement, "layout"));
+}
+
 let started = false;
 
 export async function start(): Promise<void> {
@@ -672,6 +708,8 @@ export async function start(): Promise<void> {
       });
       opened = true;
       saveViewWhenItRests(snapshot.board.id);
+      useWindow.subscribe(storeGivenPlaces);
+      storeGivenPlaces();
       break;
     }
     case "failed":

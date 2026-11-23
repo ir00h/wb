@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { chmod, cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type Box, centreOf, launchGarden, type PageBoard, readBoard } from "../board-page.ts";
+import {
+  type Box,
+  centreOf,
+  eventually,
+  launchGarden,
+  type PageBoard,
+  readBoard,
+} from "../board-page.ts";
 import type { Driver, Journey, OperationCount, Point, RunningApp } from "../driver.ts";
 import { BOARD, type Garden, plantGarden, wb } from "../garden.ts";
 
@@ -317,6 +324,15 @@ export const storedBoard: Journey = {
       moved(boxesOf(page), boxesOf(now), new Set([tomato, harvest])),
       [],
       "nothing else moved",
+    );
+    const storedFor = async (note: string) =>
+      (cardsOfFile(await boardFile(app.workspace)) as Record<string, Json>)[note]?.section;
+    assert.ok(
+      await eventually(
+        async () => (await storedFor(added)) === harvest && (await storedFor(tomato)) === harvest,
+        5_000,
+      ),
+      "the places the layout gave the added and the moved note are stored",
     );
     const swap = garden.notes.swap;
     const operations = await app.operations();

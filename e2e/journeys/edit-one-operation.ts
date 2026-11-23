@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { editorText, launchGarden, openEditor } from "../board-page.ts";
+import { editorText, LAYOUT_STORED, launchGarden, openEditor } from "../board-page.ts";
 import type { Journey, OperationCount, RunningApp } from "../driver.ts";
 import { BOARD, changedFiles, TOMATO_BODY, treeHashes } from "../garden.ts";
 
@@ -46,7 +46,7 @@ export const editOneOperation: Journey = {
     await waitForEdits(app, tomato, 1);
     assert.deepEqual(
       await app.operations(),
-      [{ kind: "editNote", note: tomato, outcome: "applied", count: 1 }],
+      [LAYOUT_STORED, { kind: "editNote", note: tomato, outcome: "applied", count: 1 }],
       "a pause in typing did not save exactly one edit of the note",
     );
 
@@ -60,7 +60,7 @@ export const editOneOperation: Journey = {
     await waitForEdits(app, tomato, 2);
     assert.deepEqual(
       await app.operations(),
-      [{ kind: "editNote", note: tomato, outcome: "applied", count: 2 }],
+      [LAYOUT_STORED, { kind: "editNote", note: tomato, outcome: "applied", count: 2 }],
       "closing the editor did not save exactly one more edit of the note",
     );
 

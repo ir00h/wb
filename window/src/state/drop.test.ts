@@ -111,6 +111,12 @@ function dragBy(id: NoteId, dx: number, dy: number, mods = NONE) {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+async function placesGivenStored() {
+  await settle();
+  await settle();
+  shell.sent = [];
+}
+
 function cardNow(id: NoteId): NoteCard {
   const state = useWindow.getState().board;
   const card =
@@ -182,9 +188,10 @@ describe("the first placement on a board with nothing stored", () => {
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: NOTHING_STORED, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
+    await placesGivenStored();
   });
 
-  it("stores every card and box as drawn, and moves only the dropped card and the card it covers", async () => {
+  it("stores, once the layout stored the board, the dropped card and the card it covers", async () => {
     const before = boxes();
     const into = before.frames.get(harvest);
     const from = before.cards.get(plants);
@@ -196,12 +203,8 @@ describe("the first placement on a board with nothing stored", () => {
     const sent = shell.sent as Op[];
     expect(sent.map((op) => op.type)).toEqual(["moveNote", "placeCards"]);
     const placement = sent[1]?.type === "placeCards" ? sent[1] : null;
-    expect(placement?.cards.map((card) => card.note).sort()).toEqual([plants, tomato, peas].sort());
-    expect(placement?.cards.every((card) => card.from === null)).toBe(true);
-    expect(placement?.sections.map((frame) => frame.section).sort()).toEqual(
-      [beds, harvest].sort(),
-    );
-    expect(placement?.sections.every((frame) => frame.from === null)).toBe(true);
+    expect(placement?.cards.map((card) => card.note).sort()).toEqual([plants, peas].sort());
+    expect(placement?.cards.every((card) => card.from !== null)).toBe(true);
     const after = boxes();
     expect(after.cards.get(tomato)).toEqual(before.cards.get(tomato));
     const dropped = after.cards.get(plants);
@@ -246,6 +249,7 @@ describe("a drop", () => {
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
+    await placesGivenStored();
   });
 
   it("sends one move for each note whose section changes, then one placement of every card", async () => {
@@ -297,8 +301,11 @@ describe("a drop", () => {
           from: { x: 60, y: 64, section: { type: "section", id: beds } },
           to: { x: 620, y: 64, section: { type: "section", id: harvest } },
         },
-        expect.objectContaining({ note: tomato, from: null }),
-        expect.objectContaining({ note: peas, from: null }),
+        expect.objectContaining({
+          note: tomato,
+          to: expect.objectContaining({ section: { type: "section", id: harvest } }),
+        }),
+        expect.objectContaining({ note: peas }),
       ]),
     );
     expect(cardNow(plants).section).toBe(harvest);
@@ -320,11 +327,14 @@ describe("a drop", () => {
     await settle();
     await settle();
     const sent = shell.sent as Op[];
-    expect(sent.map((op) => op.type)).toEqual(["moveNote", "placeCards"]);
+    expect(sent.map((op) => op.type)).toEqual(["moveNote", "placeCards", "placeCards"]);
     const placed = sent[1]?.type === "placeCards" ? sent[1].cards.map((card) => card.note) : [];
     expect(placed).not.toContain(plants);
     expect(cardNow(plants).section).toBeNull();
-    expect(canvasNow().cards.find((card) => card.note === plants)).toEqual(GARDEN.canvas.cards[0]);
+    const given = sent[2]?.type === "placeCards" ? sent[2].cards : [];
+    expect(given.map((card) => [card.note, card.to?.section])).toEqual([
+      [plants, { type: "loose" }],
+    ]);
     expect(useWindow.getState().placing).toEqual([]);
     const shown = context().cards.find((card) => card.note === plants);
     expect(shown?.section).toBeNull();
@@ -342,7 +352,12 @@ describe("a drop", () => {
     dragBy(plants, 560, 0);
     await settle();
     await settle();
-    expect(shell.sent.map((op) => (op as Op).type)).toEqual(["moveNote", "placeCards"]);
+    await settle();
+    expect(shell.sent.map((op) => (op as Op).type)).toEqual([
+      "moveNote",
+      "placeCards",
+      "placeCards",
+    ]);
     expect(cardNow(plants).section).toBe(harvest);
     expect(canvasNow()).toEqual(theirs);
     expect(useWindow.getState().notice).toEqual({
@@ -367,13 +382,15 @@ describe("a drop", () => {
             },
           }
         : applied(op as Op);
+    const stored = canvasNow();
     dragBy(plants, 560, 0);
+    await settle();
     await settle();
     await settle();
     expect(cardNow(plants).section).toBe(harvest);
     expect(useWindow.getState().notice).toEqual({ kind: "message", text: PLACES_NOT_WRITTEN });
     expect(useWindow.getState().placing).toEqual([]);
-    expect(canvasNow()).toEqual(GARDEN.canvas);
+    expect(canvasNow()).toEqual(stored);
   });
 
   it("sends a move of a card that names no section without a base", async () => {
@@ -386,6 +403,7 @@ describe("a drop", () => {
       },
     };
     useWindow.setState({ board: { kind: "open", snapshot: loose, problem: null } });
+    await placesGivenStored();
     const into = boxes().frames.get(harvest);
     const card = boxes().cards.get(plants);
     dragBy(plants, (into?.x ?? 0) + 20 - (card?.x ?? 0), (into?.y ?? 0) + 30 - (card?.y ?? 0));
@@ -408,6 +426,7 @@ describe("nudges", () => {
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
+    await placesGivenStored();
     const at = centre(plants);
     send({ type: "pressed", at, button: "primary", target: "card", mods: NONE, card: plants });
     send(moveTo(at.x, at.y, []));
@@ -470,5 +489,105 @@ describe("nudges", () => {
     });
     await rested();
     expect(shell.sent).toHaveLength(2);
+  });
+});
+
+describe("places the layout gives", () => {
+  const placements = () => (shell.sent as Op[]).filter((op) => op.type === "placeCards");
+
+  async function openWith(snapshot: BoardSnapshot, heights: ReadonlyMap<NoteId, number>) {
+    shell.snapshot = snapshot;
+    shell.sent = [];
+    shell.answer = (op) => applied(op as Op);
+    useWindow.setState({ board: { kind: "opening" }, placing: [], heights, notice: null });
+    await start();
+    useWindow.setState({ board: { kind: "open", snapshot, problem: null } });
+    send({ type: "boardReplaced", view: DEFAULT_VIEW });
+    await settle();
+    await settle();
+  }
+
+  it("are stored at once on a board with nothing stored, once every card is measured", async () => {
+    await openWith(NOTHING_STORED, new Map());
+    expect(shell.sent).toEqual([]);
+    useWindow.setState({ heights: HEIGHTS });
+    await settle();
+    await settle();
+    const sent = placements();
+    expect(sent).toHaveLength(1);
+    const placement = sent[0]?.type === "placeCards" ? sent[0] : null;
+    expect(placement?.cards.map((card) => card.note).sort()).toEqual([plants, tomato, peas].sort());
+    expect(placement?.cards.every((card) => card.from === null)).toBe(true);
+    expect(placement?.sections.map((frame) => frame.section).sort()).toEqual(
+      [beds, harvest].sort(),
+    );
+    expect(useWindow.getState().notice).toBeNull();
+    expect(canvasNow().cards).toHaveLength(3);
+  });
+
+  it("write nothing when a stored board needs none", async () => {
+    await openWith(NOTHING_STORED, HEIGHTS);
+    const stored = { ...NOTHING_STORED, canvas: canvasNow() };
+    await openWith(stored, HEIGHTS);
+    expect(shell.sent).toEqual([]);
+  });
+
+  it("are stored for a note that arrives, and for nothing else", async () => {
+    await openWith(NOTHING_STORED, HEIGHTS);
+    shell.sent = [];
+    const seeds = noteId("n4");
+    const now = useWindow.getState().board;
+    if (now.kind !== "open") {
+      throw new Error("the board is not open");
+    }
+    useWindow.setState({
+      heights: new Map(HEIGHTS).set(seeds, 80),
+      board: {
+        ...now,
+        snapshot: {
+          ...now.snapshot,
+          notes: [...now.snapshot.notes, note("n4", "Seed swap list", "s2")],
+        },
+      },
+    });
+    await settle();
+    await settle();
+    const sent = placements();
+    expect(sent).toHaveLength(1);
+    const placement = sent[0]?.type === "placeCards" ? sent[0] : null;
+    expect(placement?.cards.map((card) => [card.note, card.from])).toEqual([[seeds, null]]);
+    expect(placement?.sections).toEqual([]);
+  });
+
+  it("stored first by another window are drawn as that window stored them, without a notice", async () => {
+    const theirs: Canvas = {
+      cards: [
+        { note: plants, x: 60, y: 64, section: { type: "section", id: beds } },
+        { note: tomato, x: 60, y: 176, section: { type: "section", id: beds } },
+        { note: peas, x: 384, y: 64, section: { type: "section", id: harvest } },
+      ],
+      sections: [
+        { section: beds, x: 40, y: 44, w: 276, h: 300 },
+        { section: harvest, x: 364, y: 44, w: 276, h: 200 },
+      ],
+    };
+    shell.answer = (op) =>
+      (op as Op).type === "placeCards"
+        ? { kind: "replied", reply: { type: "placeConflict", current: theirs } }
+        : applied(op as Op);
+    useWindow.setState({
+      board: { kind: "open", snapshot: NOTHING_STORED, problem: null },
+      notice: null,
+    });
+    shell.sent = [];
+    await settle();
+    await settle();
+    expect(placements()).toHaveLength(1);
+    expect(canvasNow()).toEqual(theirs);
+    expect(useWindow.getState().notice).toBeNull();
+    expect(context().cards.find((card) => card.note === tomato)?.rect).toMatchObject({
+      x: 60,
+      y: 176,
+    });
   });
 });

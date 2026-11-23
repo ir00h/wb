@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { centreOf, editorText, eventually, launchGarden, openEditor } from "../board-page.ts";
+import {
+  centreOf,
+  editorText,
+  eventually,
+  LAYOUT_STORED,
+  launchGarden,
+  openEditor,
+} from "../board-page.ts";
 import type { Driver, Journey } from "../driver.ts";
 import { BOARD, wb } from "../garden.ts";
 
@@ -37,7 +44,7 @@ async function clash(driver: Driver, choice: Choice, artifacts: string): Promise
   assert.equal(await bodyOnDisk(garden.workspace, note), THEIRS, "the outside text is not on disk");
   assert.deepEqual(
     await app.operations(),
-    [{ kind: "editNote", note, outcome: "conflict", count: 1 }],
+    [LAYOUT_STORED, { kind: "editNote", note, outcome: "conflict", count: 1 }],
     "closing the editor did not send one save, based on the text it started from, before the outside change arrived",
   );
   assert.equal(await editorText(app, note), ORIGINAL + TYPED, "a typed keystroke was lost");

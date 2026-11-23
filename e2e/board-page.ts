@@ -1,5 +1,7 @@
-import type { Driver, Point, RunningApp } from "./driver.ts";
+import type { Driver, OperationCount, Point, RunningApp } from "./driver.ts";
 import { type Garden, plantGarden } from "./garden.ts";
+
+const LAYOUT_STORED_WAIT_MS = 5_000;
 
 export type Box = {
   readonly x: number;
@@ -124,7 +126,27 @@ export async function launchGarden(
     throw new Error("the garden was not planted before the app started");
   }
   await cardsShown(app, 4);
+  await layoutStored(app);
   return { app, garden: planted.garden };
+}
+
+export const LAYOUT_STORED: OperationCount = {
+  kind: "placeCards",
+  note: null,
+  outcome: "applied",
+  count: 1,
+};
+
+async function layoutStored(app: RunningApp): Promise<void> {
+  const stored = await eventually(
+    async () => (await app.operations()).some((entry) => entry.kind === "placeCards"),
+    LAYOUT_STORED_WAIT_MS,
+  );
+  if (!stored) {
+    throw new Error(
+      `the window did not store the places it gave the garden: ${JSON.stringify(await app.operations())}`,
+    );
+  }
 }
 
 export async function eventually(check: () => Promise<boolean>, timeout: number): Promise<boolean> {
