@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use wb_model::{
     Change, DraftSection, NoteDraft, Op, Outcome, Placed, SectionChange, SectionId, SectionPath,
-    SectionRef, SectionTree,
+    SectionRef, SectionTree, section_inverse,
 };
 
 use crate::folder;
@@ -262,4 +262,71 @@ fn a_removal_to_no_section_killed_at_any_point_is_finished_by_the_next_writing_c
         &[("Beds", None), ("Beds / Raised", None)],
         |garden| !garden.has("Beds"),
     );
+}
+
+fn files(garden: &Garden) -> BTreeMap<String, String> {
+    fs::read_dir(garden.board.folder())
+        .expect("the board")
+        .flatten()
+        .filter(|entry| entry.path().is_file())
+        .map(|entry| {
+            let text = fs::read_to_string(entry.path()).expect("a file");
+            (entry.file_name().to_string_lossy().into_owned(), text)
+        })
+        .collect()
+}
+
+fn rewritten_by_another_writer(folder: &std::path::Path, from: &str, to: &str) {
+    for entry in fs::read_dir(folder).expect("the board").flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|extension| extension != "md") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).expect("a note");
+        let lines: Vec<String> = text
+            .lines()
+            .map(|line| match line.strip_prefix("section: ") {
+                Some(path) if path.starts_with(from) => format!("section: {to}"),
+                _ => line.to_owned(),
+            })
+            .collect();
+        fs::write(&path, lines.join("\n") + "\n").expect("a note");
+    }
+}
+
+#[test]
+fn a_removal_answers_every_note_it_moved_though_another_writer_rewrote_them() {
+    let garden = Garden::new("moved-by-another");
+    let before = files(&garden);
+    let config_before = garden.board.config().expect("config");
+    let change = SectionChange::Remove {
+        section: garden.id_of("Beds"),
+        recursive: true,
+        move_to: Some(garden.id_of("Shed")),
+    };
+    let folder = garden.board.folder().to_path_buf();
+    at_the_next(Moment::BeforeTheLastLook, move |_| {
+        at_the_next(Moment::BeforeTheLastLook, move |_| {
+            rewritten_by_another_writer(&folder, "Beds", "Shed");
+        });
+    });
+    let outcome = garden
+        .board
+        .apply(Op::ChangeSection {
+            change: change.clone(),
+        })
+        .expect("the removal");
+    unarm(Moment::BeforeTheLastLook);
+    let Outcome::SectionsChanged { moved, .. } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(moved.len(), 9, "{moved:?}");
+    let config_after = garden.board.config().expect("config");
+    let inverse =
+        section_inverse(&change, &config_before, &config_after, &moved).expect("an inverse");
+    garden
+        .board
+        .apply(Op::ChangeSection { change: inverse })
+        .expect("the inverse");
+    assert_eq!(files(&garden), before);
 }

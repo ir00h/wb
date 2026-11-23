@@ -204,7 +204,7 @@ impl Board {
     }
 
     pub fn apply(&self, op: Op) -> Result<Outcome, Error> {
-        let _a_sweep_that_cannot_finish_now_is_left_for_the_next_command = self.sweep();
+        let _a_sweep_that_cannot_finish_now_is_left_for_the_next_command = self.sweep(None);
         match op {
             Op::AddSection {
                 name,

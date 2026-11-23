@@ -1,8 +1,8 @@
 use std::fs::File;
 
 use wb_model::{
-    Error, Follow, MovedNote, NoteBack, Outcome, Refused, SectionChange, SectionTree, StaleBase,
-    change_sections, render,
+    Error, Follow, MovedNote, NoteBack, Outcome, Refused, SectionChange, SectionPath, SectionTree,
+    StaleBase, change_sections, render,
 };
 
 use super::Board;
@@ -15,12 +15,13 @@ use crate::replace::Flush;
 impl Board {
     pub(super) fn change_sections(&self, change: &SectionChange) -> Result<Outcome, Error> {
         let held = self.lock(&LockKey::Config, "the board's sections")?;
+        let listed = folder::scan(&self.folder)?.notes;
         let applied = config::change(&held, |config| {
             let mut changed = config.clone();
             match change_sections(&mut changed, change) {
                 Ok(removal) => {
-                    *config = changed;
-                    Ok(Some(removal))
+                    let before = std::mem::replace(config, changed);
+                    Ok(Some((before, config.clone(), removal)))
                 }
                 Err(Refused::Stale(_)) => Ok(None),
                 Err(Refused::Invalid(problem)) => Err(Error::Invalid { problem }),
@@ -28,17 +29,22 @@ impl Board {
             }
         })?;
         drop(held);
-        let Some(removal) = applied else {
+        let Some((before, after, removal)) = applied else {
             return Ok(Outcome::SectionConflict {
                 sections: self.sections()?.nodes(),
             });
         };
+        let moved = decided(
+            &listed,
+            &SectionTree::from_config(&before),
+            &SectionTree::from_config(&after),
+        );
         if let SectionChange::Restore { notes, .. } = change {
             for back in notes {
                 self.bring_back(back)?;
             }
         }
-        let moved = self.sweep()?;
+        self.sweep(Some(listed))?;
         Ok(Outcome::SectionsChanged {
             sections: self.sections()?.nodes(),
             removed: removal.removed,
@@ -66,53 +72,54 @@ impl Board {
         }
     }
 
-    pub(super) fn sweep(&self) -> Result<Vec<MovedNote>, Error> {
-        let mut moved = Vec::new();
+    pub(super) fn sweep(&self, listed: Option<Vec<Found>>) -> Result<(), Error> {
+        let mut listed = listed;
         for _ in 0..config::ATTEMPTS {
             let sections = self.sections()?;
             if !sections.has_former_paths() {
-                return Ok(moved);
+                return Ok(());
             }
-            let before = moved.len();
-            for found in folder::scan(&self.folder)?.notes {
-                moved.extend(self.follow(found, &sections)?);
+            let notes = match listed.take() {
+                Some(notes) => notes,
+                None => folder::scan(&self.folder)?.notes,
+            };
+            let mut rewrote = false;
+            for found in notes {
+                rewrote |= self.follow(found, &sections)?;
             }
-            if moved.len() > before {
+            if rewrote {
                 self.flush()?;
             }
             if self.forget_former_paths()? {
-                return Ok(moved);
+                return Ok(());
             }
         }
         Err(kept_changing(&self.folder))
     }
 
-    fn follow(&self, found: Found, sections: &SectionTree) -> Result<Option<MovedNote>, Error> {
+    fn follow(&self, found: Found, sections: &SectionTree) -> Result<bool, Error> {
         if needs_following(&found, sections).is_none() {
-            return Ok(None);
+            return Ok(false);
         }
         let id = found.note.id.clone();
         let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
         let mut found = found;
         for _ in 0..config::ATTEMPTS {
-            let (Some(from), Some(to)) = (
-                found.note.placement.section.clone(),
-                needs_following(&found, sections),
-            ) else {
-                return Ok(None);
+            let Some(to) = needs_following(&found, sections) else {
+                return Ok(false);
             };
             let mut followed = found.note.clone();
             followed.placement.section = to.path();
             let text = render(&followed);
             match self.replace_note(&held, &found, &followed, &text, Flush::Later) {
-                Ok(true) => return Ok(Some(MovedNote { note: id, from })),
+                Ok(true) => return Ok(true),
                 Ok(false) => {}
-                Err(Error::NoteNotFound { .. }) => return Ok(None),
+                Err(Error::NoteNotFound { .. }) => return Ok(false),
                 Err(error) => return Err(error),
             }
             match folder::named(&self.folder, &found.name)? {
                 Some(again) if again.note.id == id => found = again,
-                _ => return Ok(None),
+                _ => return Ok(false),
             }
         }
         Err(kept_changing(&self.folder))
@@ -142,4 +149,27 @@ impl Board {
 
 fn needs_following(found: &Found, sections: &SectionTree) -> Option<Follow> {
     sections.to_follow(found.note.placement.section.as_ref()?)
+}
+
+fn after_the_sweep(sections: &SectionTree, line: &SectionPath) -> Option<SectionPath> {
+    match sections.to_follow(line) {
+        Some(follow) => follow.path(),
+        None => Some(line.clone()),
+    }
+}
+
+fn decided(listed: &[Found], before: &SectionTree, after: &SectionTree) -> Vec<MovedNote> {
+    let written = |path: Option<SectionPath>| path.map(|path| path.to_string());
+    listed
+        .iter()
+        .filter_map(|found| {
+            let line = found.note.placement.section.as_ref()?;
+            let from = after_the_sweep(before, line)?;
+            let to = after_the_sweep(after, line);
+            (written(to) != written(Some(from.clone()))).then(|| MovedNote {
+                note: found.note.id.clone(),
+                from,
+            })
+        })
+        .collect()
 }
