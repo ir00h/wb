@@ -1,19 +1,50 @@
 import { useLayoutEffect, useRef } from "react";
 import { shownKeys } from "../domain/commands";
 import { SHORTCUT_LIST, shownRow } from "../domain/shortcuts";
-import { input, useWindow } from "../state/store";
+import { input, moveFocusWith, useWindow } from "../state/store";
 import { CloseIcon, KeyboardIcon } from "./icons";
 import { Keys } from "./Keys";
 
 const close = () => input({ type: "command", command: "shortcuts" });
 
+const FOCUSABLE = "button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])";
+
+function cycleFocus(dialog: HTMLElement, backwards: boolean): void {
+  const stops = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+  if (stops.length === 0) {
+    dialog.focus({ preventScroll: true });
+    return;
+  }
+  const at = stops.indexOf(document.activeElement as HTMLElement);
+  const next =
+    at < 0
+      ? backwards
+        ? stops.length - 1
+        : 0
+      : (at + (backwards ? -1 : 1) + stops.length) % stops.length;
+  stops[next]?.focus({ preventScroll: true });
+}
+
 export function ShortcutList() {
   const open = useWindow((state) => state.input.list);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (open) {
-      box.current?.focus({ preventScroll: true });
+    if (!open) {
+      return;
     }
+    const opener = document.activeElement;
+    box.current?.focus({ preventScroll: true });
+    const stopMoving = moveFocusWith((backwards) => {
+      if (box.current !== null) {
+        cycleFocus(box.current, backwards);
+      }
+    });
+    return () => {
+      stopMoving();
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
   }, [open]);
   if (!open) {
     return null;

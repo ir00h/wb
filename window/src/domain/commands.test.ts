@@ -176,6 +176,7 @@ const NAMED_CAPS: Readonly<Record<string, string>> = {
   "→": "ArrowRight",
   Esc: "Escape",
   Space: "Space",
+  Tab: "Tab",
 };
 
 function printedOn(layout: Layout, glyph: string): { code: string; shifted: boolean } | null {
@@ -504,6 +505,31 @@ describe("commands run from a button", () => {
       step(opened, { type: "keyDown", pressed: question, focus: "canvas", repeat: false }, noBoard)
         .state.list,
     ).toBe(false);
+  });
+
+  it("move the focus within the open list with Tab and ⇧Tab, and leave Tab alone elsewhere", () => {
+    const opened: Input = { ...zoomedWithOneSelected, list: true };
+    const none = { meta: false, ctrl: false, alt: false, shift: false };
+    const tab = (input: Input, shift: boolean) =>
+      step(
+        input,
+        {
+          type: "keyDown",
+          pressed: keyEvent(US, "Tab", { ...none, shift }),
+          focus: "control",
+          repeat: false,
+        },
+        CONTEXT,
+      );
+    expect(tab(opened, false)).toEqual({
+      state: opened,
+      effects: [{ type: "moveFocus", backwards: false }],
+    });
+    expect(tab(opened, true).effects).toEqual([{ type: "moveFocus", backwards: true }]);
+    expect(tab(zoomedWithOneSelected, false)).toEqual({
+      state: zoomedWithOneSelected,
+      effects: [],
+    });
   });
 
   it("leave the canvas alone while the list is open", () => {

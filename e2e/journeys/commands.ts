@@ -183,12 +183,51 @@ export const commandsAndToolbar: Journey = {
     assert.equal(
       await app.evaluate(
         () =>
-          document.querySelector<HTMLButtonElement>('[data-command="fitSelection"]')?.disabled ??
+          document.querySelector('[data-command="fitSelection"]')?.getAttribute("aria-disabled") ??
           null,
       ),
-      true,
+      "true",
       "zoom to the selection is offered with nothing selected",
     );
+    await hover(app, await centreOf(app, '.view-tools [data-command="fitSelection"]'));
+    assert.deepEqual(await tipShown(app), {
+      label: "Zoom to the selection. Select a card to use it.",
+      keys: "⇧2",
+    });
+    const offView = await viewOnScreen(app);
+    await press(app, "fitSelection");
+    assert.deepEqual(await viewOnScreen(app), offView, "the button that is off moved the view");
+    await hover(app, { x: 30, y: 860 });
+
+    const focused = () =>
+      app.evaluate(() => document.activeElement?.getAttribute("data-command") ?? null);
+    await app.press("Tab");
+    const opener = await focused();
+    assert.notEqual(opener, null, "Tab on the canvas reached no control");
+    await app.press("Slash", { modifiers: ["Shift"] });
+    await listIs(app, true);
+    const focusInList = () =>
+      app.evaluate(
+        () =>
+          document.activeElement?.closest("[data-shortcut-list]") !== null &&
+          document.activeElement !== null,
+      );
+    const stops: boolean[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      await app.press("Tab");
+      stops.push(await focusInList());
+      await app.press("Tab", { modifiers: ["Shift"] });
+      stops.push(await focusInList());
+    }
+    assert.deepEqual(stops, Array(8).fill(true), "Tab or ⇧Tab left the open list");
+    await app.press("Escape");
+    await listIs(app, false);
+    assert.equal(
+      await focused(),
+      opener,
+      "the focus did not come back to where it was when the list opened",
+    );
+    await app.click({ x: 30, y: 860 });
 
     await app.click(await centreOf(app, `[data-card="${peas}"] .card-title`));
     await app.waitFor((id) => document.querySelector(`[data-ring="${id}"]`) !== null, WAIT, peas);

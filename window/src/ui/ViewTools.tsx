@@ -8,6 +8,8 @@ import { usePercentOnScreen } from "./zoomOnScreen";
 
 export type RunCommand = (command: CommandId) => void;
 
+const NOTHING_SELECTED = "Select a card to use it.";
+
 function keepFocus(event: MouseEvent) {
   event.preventDefault();
 }
@@ -16,13 +18,13 @@ function ToolButton({
   command,
   run,
   className = "",
-  disabled = false,
+  off = null,
   children,
 }: {
   readonly command: CommandId;
   readonly run: RunCommand;
   readonly className?: string;
-  readonly disabled?: boolean;
+  readonly off?: string | null;
   readonly children: ReactNode;
 }) {
   return (
@@ -30,7 +32,8 @@ function ToolButton({
       type="button"
       className={`icon-button tip-up${className === "" ? "" : ` ${className}`}`}
       data-command={command}
-      disabled={disabled}
+      aria-disabled={off === null ? undefined : true}
+      data-tip-off={off ?? undefined}
       onMouseDown={keepFocus}
       onClick={() => run(command)}
     >
@@ -73,7 +76,12 @@ export function ViewTools({
         <ToolButton command="fitAll" run={run}>
           <FitIcon />
         </ToolButton>
-        <ToolButton command="fitSelection" run={run} className="tip-end" disabled={nothingSelected}>
+        <ToolButton
+          command="fitSelection"
+          run={run}
+          className="tip-end"
+          off={nothingSelected ? NOTHING_SELECTED : null}
+        >
           <FitSelectionIcon />
         </ToolButton>
       </div>

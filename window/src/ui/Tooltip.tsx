@@ -21,10 +21,12 @@ function commandOf(element: HTMLElement): CommandId | null {
 
 function tipOf(element: HTMLElement): Tip | null {
   const command = commandOf(element);
-  const label = element.dataset.tip ?? (command === null ? null : commandRow(command).label);
-  if (label === null) {
+  const named = element.dataset.tip ?? (command === null ? null : commandRow(command).label);
+  if (named === null) {
     return null;
   }
+  const off = element.dataset.tipOff;
+  const label = off === undefined ? named : `${named}. ${off}`;
   return { target: element, label, keys: command === null ? [] : shownKeys(command) };
 }
 

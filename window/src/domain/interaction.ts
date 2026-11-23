@@ -165,7 +165,8 @@ export type InteractionEffect =
   | { readonly type: "editorClosed"; readonly note: NoteId }
   | { readonly type: "glide" }
   | { readonly type: "dropped"; readonly cards: readonly Dropped[] }
-  | { readonly type: "nudged"; readonly cards: readonly Dropped[] };
+  | { readonly type: "nudged"; readonly cards: readonly Dropped[] }
+  | { readonly type: "moveFocus"; readonly backwards: boolean };
 
 export type Step = {
   readonly state: Input;
@@ -691,6 +692,10 @@ function run(
       return nudged(input, context, 0, -step);
     case "nudgeDown":
       return nudged(input, context, 0, step);
+    case "nextInList":
+      return { state: input, effects: [{ type: "moveFocus", backwards: false }] };
+    case "previousInList":
+      return { state: input, effects: [{ type: "moveFocus", backwards: true }] };
     default:
       return unreachable(command);
   }

@@ -187,7 +187,8 @@
 .icon-button:active {
   background: #ffffff18;
 }
-.icon-button:disabled {
+.icon-button:disabled,
+.icon-button[aria-disabled="true"] {
   opacity: 0.28;
   background: none;
   cursor: default;

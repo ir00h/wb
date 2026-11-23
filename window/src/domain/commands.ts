@@ -34,6 +34,7 @@ const POSITION_NAMES = {
   Digit2: "2",
   Space: "Space",
   Escape: "Esc",
+  Tab: "Tab",
 } as const;
 
 export type KeyCode = keyof typeof POSITION_NAMES;
@@ -72,7 +73,9 @@ export type CommandId =
   | "nudgeLeft"
   | "nudgeRight"
   | "nudgeUp"
-  | "nudgeDown";
+  | "nudgeDown"
+  | "nextInList"
+  | "previousInList";
 
 export type CommandRow = {
   readonly id: CommandId;
@@ -251,6 +254,22 @@ export const COMMANDS: readonly CommandRow[] = [
     alsoKeys: [],
     situations: ["canvas"],
     listed: true,
+  },
+  {
+    id: "nextInList",
+    label: "The next control of the list",
+    keys: [byPosition("Tab", "nothing")],
+    alsoKeys: [],
+    situations: ["list"],
+    listed: false,
+  },
+  {
+    id: "previousInList",
+    label: "The control before in the list",
+    keys: [byPosition("Tab", "nothing", "down")],
+    alsoKeys: [],
+    situations: ["list"],
+    listed: false,
   },
 ];
 

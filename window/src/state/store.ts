@@ -529,6 +529,17 @@ export function edit(note: NoteId, event: EditEvent): void {
   }
 }
 
+let focusMover: ((backwards: boolean) => void) | null = null;
+
+export function moveFocusWith(mover: (backwards: boolean) => void): () => void {
+  focusMover = mover;
+  return () => {
+    if (focusMover === mover) {
+      focusMover = null;
+    }
+  };
+}
+
 function runInteractionEffect(effect: InteractionEffect): void {
   switch (effect.type) {
     case "editorOpened": {
@@ -545,6 +556,9 @@ function runInteractionEffect(effect: InteractionEffect): void {
     }
     case "editorClosed":
       edit(effect.note, { type: "closed" });
+      break;
+    case "moveFocus":
+      focusMover?.(effect.backwards);
       break;
     case "glide":
       clearTimeout(glideTimer);
