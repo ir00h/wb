@@ -6,29 +6,36 @@ const WAIT = { timeout: 5_000 };
 const ZOOM_OUT_STEPS = 15;
 
 type Frame = { readonly picture: number; readonly shown: string };
+type Sampled = { frames: Frame[]; changes: number; wheels: number; on: boolean };
 
 async function startSampling(app: RunningApp): Promise<void> {
   await app.evaluate(() => {
-    const page = window as unknown as {
-      sampled: { frames: Frame[]; changes: number; on: boolean };
-    };
+    const page = window as unknown as { sampled: Sampled };
     const level = document.querySelector("[data-zoom-level]");
     const world = document.querySelector(".world");
     const scaled = document.querySelector(".world-scale");
     if (level === null || world === null || scaled === null) {
       throw new Error("the page has no zoom level or no world");
     }
-    page.sampled = { frames: [], changes: 0, on: true };
+    const sampled: Sampled = { frames: [], changes: 0, wheels: 0, on: true };
+    page.sampled = sampled;
+    window.addEventListener(
+      "wheel",
+      () => {
+        sampled.wheels += 1;
+      },
+      { capture: true, passive: true },
+    );
     new MutationObserver((records) => {
-      page.sampled.changes += records.length;
+      sampled.changes += records.length;
     }).observe(level, { characterData: true, childList: true, subtree: true });
     const frame = () => {
-      if (!page.sampled.on) {
+      if (!sampled.on) {
         return;
       }
       const outer = new DOMMatrix(getComputedStyle(world).transform);
       const inner = new DOMMatrix(getComputedStyle(scaled).transform);
-      page.sampled.frames.push({ picture: outer.a * inner.a, shown: level.textContent ?? "" });
+      sampled.frames.push({ picture: outer.a * inner.a, shown: level.textContent ?? "" });
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -39,17 +46,18 @@ async function startSampling(app: RunningApp): Promise<void> {
 function stopSampling(
   app: RunningApp,
 ): Promise<{ readonly frames: readonly Frame[]; readonly changes: number }> {
-  return app.evaluate(() => {
-    const page = window as unknown as {
-      sampled: { frames: Frame[]; changes: number; on: boolean };
-    };
-    page.sampled.on = false;
-    return { frames: page.sampled.frames, changes: page.sampled.changes };
-  });
-}
-
-async function glideEnded(app: RunningApp): Promise<void> {
-  await app.waitFor(() => !document.querySelector(".canvas")?.classList.contains("gliding"), WAIT);
+  return app.evaluate(
+    () =>
+      new Promise<{ frames: Frame[]; changes: number }>((resolve) => {
+        const page = window as unknown as { sampled: Sampled };
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            page.sampled.on = false;
+            resolve({ frames: page.sampled.frames, changes: page.sampled.changes });
+          }),
+        );
+      }),
+  );
 }
 
 export const zoomPercent: Journey = {
@@ -67,10 +75,11 @@ export const zoomPercent: Journey = {
     await startSampling(app);
     await app.press("Digit1", { modifiers: ["Shift"] });
     await app.waitFor(
-      () => document.querySelector(".canvas")?.classList.contains("gliding") === true,
+      () =>
+        document.querySelector("[data-zoom-level]")?.textContent !== "4%" &&
+        !document.querySelector(".canvas")?.classList.contains("gliding"),
       WAIT,
     );
-    await glideEnded(app);
     const glide = await stopSampling(app);
     const moving = glide.frames.filter(
       (frame, index) => index > 0 && frame.picture !== glide.frames[index - 1]?.picture,
@@ -86,6 +95,11 @@ export const zoomPercent: Journey = {
     for (let step = 0; step < 20; step += 1) {
       await app.wheel(middle, { dx: 6, dy: 4 });
     }
+    await app.waitFor(
+      (wanted) => (window as unknown as { sampled: Sampled }).sampled.wheels === wanted,
+      WAIT,
+      20,
+    );
     const pan = await stopSampling(app);
     assert.equal(pan.changes, 0, "a pan changed the percent's text");
     await app.quit();

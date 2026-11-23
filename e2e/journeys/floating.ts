@@ -87,6 +87,10 @@ export const floating: Journey = {
     await resized(app, WIDTHS[0]);
     await openEditor(app, garden.notes.plants);
     await app.typeText(" And chard.");
+    await app.waitFor(
+      () => document.querySelector("[data-save]")?.getAttribute("data-save") === "saving",
+      WAIT,
+    );
     await wb(garden.workspace, "note", "edit", garden.notes.plants, "--body", "Only potatoes.");
     await app.waitFor(
       () => document.querySelector('.toast[data-notice="conflict"]') !== null,
@@ -103,6 +107,7 @@ export const floating: Journey = {
           : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       }),
     );
+    await app.waitFor(() => document.querySelector("[data-conflict]") === null, WAIT);
     await app.quit();
   },
 };

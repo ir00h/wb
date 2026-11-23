@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { centreOf, launchGarden, openEditor } from "../board-page.ts";
-import type { Journey, Point, RunningApp } from "../driver.ts";
+import type { Journey, Key, KeyOptions, Point, RunningApp } from "../driver.ts";
 import { wb } from "../garden.ts";
 import { compareLook, lookSpec } from "./look.ts";
 
@@ -81,6 +81,27 @@ async function tipShown(app: RunningApp): Promise<Tip> {
   return shown;
 }
 
+async function countKeys(app: RunningApp): Promise<void> {
+  await app.evaluate(() => {
+    const page = window as unknown as { keysSeen: number };
+    page.keysSeen = 0;
+    window.addEventListener("keydown", () => {
+      page.keysSeen += 1;
+    });
+    return null;
+  });
+}
+
+async function pressSeen(app: RunningApp, key: Key, options: KeyOptions = {}): Promise<void> {
+  const seen = await app.evaluate(() => (window as unknown as { keysSeen: number }).keysSeen);
+  await app.press(key, options);
+  await app.waitFor(
+    (wanted) => (window as unknown as { keysSeen: number }).keysSeen === wanted,
+    WAIT,
+    seen + 1,
+  );
+}
+
 function listOpen(app: RunningApp): Promise<boolean> {
   return app.evaluate(() => document.querySelector("[data-shortcut-list]") !== null);
 }
@@ -99,6 +120,7 @@ export const commandsAndToolbar: Journey = {
     const spec = await lookSpec();
     const { app, garden } = await launchGarden(driver);
     const { plants, peas } = garden.notes;
+    await countKeys(app);
 
     assert.equal(await zoomShown(app), "100%", "the zoom indicator does not read 100% at launch");
     assert.equal(
@@ -154,7 +176,7 @@ export const commandsAndToolbar: Journey = {
     });
     await app.snapshot(join(artifacts, "commands-list.png"));
     const zoomWhileListed = await viewOnScreen(app);
-    await app.press("Equal", { modifiers: ["Meta"] });
+    await pressSeen(app, "Equal", { modifiers: ["Meta"] });
     assert.equal(await listOpen(app), true);
     assert.deepEqual(await viewOnScreen(app), zoomWhileListed, "⌘= zoomed behind the open list");
     await app.press("Escape");
@@ -196,12 +218,11 @@ export const commandsAndToolbar: Journey = {
     });
     const offView = await viewOnScreen(app);
     await press(app, "fitSelection");
-    assert.deepEqual(await viewOnScreen(app), offView, "the button that is off moved the view");
     await hover(app, { x: 30, y: 860 });
 
     const focused = () =>
       app.evaluate(() => document.activeElement?.getAttribute("data-command") ?? null);
-    await app.press("Tab");
+    await pressSeen(app, "Tab");
     const opener = await focused();
     assert.notEqual(opener, null, "Tab on the canvas reached no control");
     await app.press("Slash", { modifiers: ["Shift"] });
@@ -214,9 +235,9 @@ export const commandsAndToolbar: Journey = {
       );
     const stops: boolean[] = [];
     for (let step = 0; step < 4; step += 1) {
-      await app.press("Tab");
+      await pressSeen(app, "Tab");
       stops.push(await focusInList());
-      await app.press("Tab", { modifiers: ["Shift"] });
+      await pressSeen(app, "Tab", { modifiers: ["Shift"] });
       stops.push(await focusInList());
     }
     assert.deepEqual(stops, Array(8).fill(true), "Tab or ⇧Tab left the open list");
@@ -231,6 +252,7 @@ export const commandsAndToolbar: Journey = {
 
     await app.click(await centreOf(app, `[data-card="${peas}"] .card-title`));
     await app.waitFor((id) => document.querySelector(`[data-ring="${id}"]`) !== null, WAIT, peas);
+    assert.deepEqual(await viewOnScreen(app), offView, "the button that is off moved the view");
     await press(app, "fitSelection");
     await zoomReads(app, "100%");
     const peasBox = await app.evaluate((id) => {
@@ -255,11 +277,11 @@ export const commandsAndToolbar: Journey = {
     await app.pointer({ x: level.x - 50, y: level.y - 40 }, "drag");
     await app.pointer({ x: level.x - 120, y: level.y - 90 }, "drag");
     await app.pointer({ x: level.x - 120, y: level.y - 90 }, "up");
-    assert.deepEqual(await viewOnScreen(app), before, "a drag from the toolbar panned the canvas");
-    assert.deepEqual(await selected(app), [peas], "a press on the toolbar changed the selection");
 
     await hover(app, await centreOf(app, '.view-tools [data-command="zoomIn"]'));
     assert.deepEqual(await tipShown(app), { label: "Zoom in", keys: "⌘↑" });
+    assert.deepEqual(await viewOnScreen(app), before, "a drag from the toolbar panned the canvas");
+    assert.deepEqual(await selected(app), [peas], "a press on the toolbar changed the selection");
     const tipLook = await compareLook(app, spec.tooltip, {
       tooltip: ".tooltip",
       tooltipKey: ".tooltip .key",
@@ -273,10 +295,9 @@ export const commandsAndToolbar: Journey = {
 
     await openEditor(app, plants);
     await app.typeText(TYPED);
-    assert.equal(
-      await app.evaluate(() => document.querySelector("[data-save]")?.getAttribute("data-save")),
-      "saving",
-      "typed text waiting for its save is not shown as saving",
+    await app.waitFor(
+      () => document.querySelector("[data-save]")?.getAttribute("data-save") === "saving",
+      WAIT,
     );
     await wb(garden.workspace, "note", "edit", plants, "--body", THEIRS);
     await app.press("Escape");
