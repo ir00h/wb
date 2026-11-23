@@ -14,7 +14,9 @@ import type { Button, Context, Target } from "../domain/interaction";
 import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, showCanvas, useWindow } from "../state/store";
 import { Arrangement, useArrangement } from "./arrangement/Arrangement";
+import { Floating } from "./Floating";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
+import { Toast } from "./Toast";
 import { ViewTools } from "./ViewTools";
 import { modsOf } from "./windowKeys";
 
@@ -340,9 +342,16 @@ export function Canvas({ snapshot, problem }: Props) {
         <SelectionRings cards={placed.cards} />
       </div>
       <SelectionBox />
-      <SelectionBar notes={notes} />
-      <ViewTools notes={notes} run={run} />
-      <Strays names={snapshot.strays} />
+      <Floating
+        top={<SelectionBar notes={notes} />}
+        notices={
+          <>
+            <Strays names={snapshot.strays} />
+            <Toast />
+          </>
+        }
+        tools={<ViewTools notes={notes} run={run} />}
+      />
     </main>
   );
 }

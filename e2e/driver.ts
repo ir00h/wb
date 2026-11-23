@@ -109,6 +109,7 @@ export interface RunningApp {
   click(at: Point, count?: number): Promise<void>;
   pointer(at: Point, phase: PointerPhase, options?: PointerOptions): Promise<void>;
   wheel(at: Point, scroll: Scroll): Promise<void>;
+  resize(width: number, height: number): Promise<void>;
   operations(): Promise<readonly OperationCount[]>;
   snapshot(path: string): Promise<void>;
   capture(path: string): Promise<void>;

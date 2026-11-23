@@ -301,6 +301,10 @@ class ChannelApp implements RunningApp {
     );
   }
 
+  async resize(width: number, height: number): Promise<void> {
+    await this.#request("POST", "/resize", JSON.stringify({ width, height }));
+  }
+
   async wheel(at: Point, scroll: Scroll): Promise<void> {
     await this.#request("POST", "/wheel", JSON.stringify({ x: at.x, y: at.y, ...scroll }));
   }

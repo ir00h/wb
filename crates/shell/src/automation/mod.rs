@@ -29,7 +29,7 @@ const LISTENING_ANNOUNCEMENT: &str = "AUTOMATION_LISTENING";
 const TEST_RUN_TITLE: &str = "Whiteboard test run, do not use";
 const SETTLE_COMMAND: &str = "settle_evaluation";
 const EVALUATION_TIMEOUT: Duration = Duration::from_secs(10);
-const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, POST /pointer, POST /wheel, GET /snapshot, GET /capture, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
+const ROUTES: &str = "POST /evaluate, POST /type, POST /key, POST /click, POST /pointer, POST /wheel, POST /resize, GET /snapshot, GET /capture, GET /window, GET /applied, POST /close, POST /terminate, POST /quit";
 #[cfg(unix)]
 const RUNNER_POLL: Duration = Duration::from_millis(200);
 
@@ -521,6 +521,7 @@ enum Route {
     Click,
     Pointer,
     Wheel,
+    Resize,
     Snapshot,
     Capture,
     Window,
@@ -539,6 +540,7 @@ impl Route {
             (Method::Post, "/click") => Some(Route::Click),
             (Method::Post, "/pointer") => Some(Route::Pointer),
             (Method::Post, "/wheel") => Some(Route::Wheel),
+            (Method::Post, "/resize") => Some(Route::Resize),
             (Method::Get, "/snapshot") => Some(Route::Snapshot),
             (Method::Get, "/capture") => Some(Route::Capture),
             (Method::Get, "/window") => Some(Route::Window),
@@ -584,6 +586,10 @@ fn serve(server: &Server, window: &WebviewWindow, background: bool, token: &Toke
                     Ok(body) => wheel(window, &body),
                     Err(reply) => reply,
                 },
+                Some(Route::Resize) => match read_body(&mut request) {
+                    Ok(body) => resize(window, &body),
+                    Err(reply) => reply,
+                },
                 Some(Route::Snapshot) => snapshot(window),
                 Some(Route::Capture) => capture(window),
                 Some(Route::Window) => window_facts(window, background),
@@ -601,6 +607,27 @@ fn serve(server: &Server, window: &WebviewWindow, background: bool, token: &Toke
             }
         };
         let _ = request.respond(reply.into_response());
+    }
+}
+
+#[derive(Debug, PartialEq, Deserialize)]
+struct ResizeRequest {
+    width: f64,
+    height: f64,
+}
+
+fn resize(window: &WebviewWindow, body: &str) -> Reply {
+    let request: ResizeRequest = match serde_json::from_str(body) {
+        Ok(request) => request,
+        Err(error) => {
+            return Reply::Failed(format!(
+                "a size is {{\"width\": <points>, \"height\": <points>}}: {error}"
+            ));
+        }
+    };
+    match window.set_size(tauri::LogicalSize::new(request.width, request.height)) {
+        Ok(()) => Reply::Json("null".to_owned()),
+        Err(error) => Reply::Failed(error.to_string()),
     }
 }
 

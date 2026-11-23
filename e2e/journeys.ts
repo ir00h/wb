@@ -6,6 +6,7 @@ import { commandsAndToolbar } from "./journeys/commands.ts";
 import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
 import { dragDrop } from "./journeys/drag-drop.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
+import { floating } from "./journeys/floating.ts";
 import { keyboards } from "./journeys/keyboards.ts";
 import { look } from "./journeys/look.ts";
 import { noteIntoAFullSection, typingInPlace } from "./journeys/making-room.ts";
@@ -43,5 +44,6 @@ export const JOURNEYS: readonly Journey[] = [
   savedView,
   commandsAndToolbar,
   keyboards,
+  floating,
   look,
 ];

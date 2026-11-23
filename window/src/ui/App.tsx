@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useMemo } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo } from "react";
 import { TITLE_BAR } from "../bindings/Calls";
 import { unreachable } from "../domain/exhaustive";
 import { CAUSES } from "../domain/notices";
@@ -6,6 +6,7 @@ import { PRODUCT_NAME, windowTitle } from "../domain/product";
 import { saveStateOf, saveWords } from "../domain/saving";
 import { input, start, useWindow } from "../state/store";
 import { Canvas } from "./Canvas";
+import { Floating } from "./Floating";
 import { KeyboardIcon } from "./icons";
 import { ShortcutList } from "./ShortcutList";
 import { Toast } from "./Toast";
@@ -23,15 +24,24 @@ const CHROME: CSSProperties = {
   ["--content-inset" as string]: `${TITLE_BAR.contentInset}px`,
 };
 
+function Page({ children }: { readonly children: ReactNode }) {
+  return (
+    <main className="page">
+      <p className="notice">{children}</p>
+      <Floating notices={<Toast />} />
+    </main>
+  );
+}
+
 function Body() {
   const board = useWindow((state) => state.board);
   switch (board.kind) {
     case "opening":
-      return <p className="notice">Opening…</p>;
+      return <Page>Opening…</Page>;
     case "preview":
-      return <p className="notice">This page shows a board only inside the desktop app.</p>;
+      return <Page>This page shows a board only inside the desktop app.</Page>;
     case "failed":
-      return <p className="notice">{CAUSES[board.error]}</p>;
+      return <Page>{CAUSES[board.error]}</Page>;
     case "open":
       return <Canvas snapshot={board.snapshot} problem={board.problem} />;
     default:
@@ -101,7 +111,6 @@ export function App() {
     <div className="app" style={CHROME}>
       <TitleBar />
       <Body />
-      <Toast />
       <ShortcutList />
       <Tooltip />
     </div>

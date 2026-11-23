@@ -172,17 +172,10 @@
 }
 
 .toast {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 64px;
-  z-index: 60;
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  width: fit-content;
-  max-width: min(520px, 80%);
-  margin: 0 auto;
+  max-width: 100%;
   padding: 9px 14px 9px 11px;
   border: 1px solid var(--menu-line);
   border-radius: var(--radius-lg);

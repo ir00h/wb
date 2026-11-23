@@ -40,6 +40,11 @@ textarea {
   flex-direction: column;
   height: 100%;
 }
+.page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
 .notice {
   display: grid;
   place-items: center;
