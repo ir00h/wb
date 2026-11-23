@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use crate::error::Invalid;
 use crate::history::VersionId;
-use crate::note::{KNOWN_KEYS, Note, Placement, can_keep, clean_body, clean_title};
+use crate::note::{KNOWN_KEYS, Note, Placement, can_keep, clean_body, clean_title, is_plain_key};
 use crate::section_path::{SectionPath, same_section_name};
 use crate::sections::{SectionRef, SectionTree};
 use crate::tag::Tag;
@@ -271,7 +271,7 @@ fn settable(keys: &[ExtraKey]) -> Result<Vec<(String, String)>, Invalid> {
         let reserved = KNOWN_KEYS
             .iter()
             .any(|known| known.eq_ignore_ascii_case(&entry.key));
-        if reserved || !can_keep(&entry.key, &entry.value) {
+        if reserved || !is_plain_key(&entry.key) || !can_keep(&entry.key, &entry.value) {
             return Err(Invalid::UnusableKey {
                 key: entry.key.clone(),
             });

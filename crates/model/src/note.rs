@@ -16,6 +16,7 @@ const SLUG_MAX_BYTES: usize = 48;
 const FALLBACK_SLUG: &str = "note";
 const PLAIN_VALUE_PUNCTUATION: &str = " .,()/&+-_";
 const PLAIN_TAG_PUNCTUATION: &str = "-/_.";
+const PLAIN_KEY_PUNCTUATION: &str = "_-.";
 
 pub const KNOWN_KEYS: [&str; 8] = [
     "id", "kind", "section", "stack", "order", "tags", "source", "board",
@@ -390,6 +391,16 @@ fn key_line(line: &str) -> Option<(&str, &str)> {
     let (key, value) = line.split_once(':')?;
     let key = text::trim(key);
     (!key.is_empty()).then_some((key, value))
+}
+
+#[must_use]
+pub fn is_plain_key(key: &str) -> bool {
+    key.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphanumeric() || first == '_')
+        && key.chars().all(|character| {
+            character.is_ascii_alphanumeric() || PLAIN_KEY_PUNCTUATION.contains(character)
+        })
 }
 
 pub(crate) fn can_keep(key: &str, value: &str) -> bool {

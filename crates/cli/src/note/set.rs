@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use wb_model::{
     Change, Error, ExtraChange, ExtraKey, Invalid, KNOWN_KEYS, KeysEdit, Op, Outcome, Tag,
-    TagsChange,
+    TagsChange, is_plain_key,
 };
 
 use crate::context::Context;
@@ -14,7 +14,6 @@ use crate::output::list_or_dash;
 use super::{live, not_found, note_ref};
 
 const PLACEMENT_KEYS: [&str; 3] = ["section", "stack", "order"];
-const KEY_PUNCTUATION: &str = "_-.";
 
 pub struct NoteChange {
     pub add_tags: Vec<String>,
@@ -37,14 +36,7 @@ fn parse_key(text: &str) -> Result<ExtraKey> {
         fail!("--key takes name=value, like supersedes=n1, not \"{text}\"")
     };
     let key = key.trim();
-    let plain = key
-        .chars()
-        .next()
-        .is_some_and(|first| first.is_ascii_alphanumeric() || first == '_')
-        && key.chars().all(|character| {
-            character.is_ascii_alphanumeric() || KEY_PUNCTUATION.contains(character)
-        });
-    if !plain {
+    if !is_plain_key(key) {
         fail!("\"{key}\" is not a usable front matter key: use letters, digits, -, _ and .")
     }
     let lower = key.to_ascii_lowercase();
