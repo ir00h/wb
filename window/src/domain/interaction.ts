@@ -631,8 +631,6 @@ function stepBack(input: Input, situation: Situation, context: Context): Step {
   switch (situation) {
     case "list":
       return { state: { ...input, list: false }, effects: [] };
-    case "typing":
-      return leave(input);
     default:
       return dismiss(input, context);
   }
@@ -672,6 +670,8 @@ function run(
       return { state: { ...input, space: true }, effects: [] };
     case "escape":
       return stepBack(input, situation, context);
+    case "leaveText":
+      return leave(input);
     case "shortcuts":
       return { state: { ...input, list: !input.list }, effects: [] };
     case "nudgeLeft":

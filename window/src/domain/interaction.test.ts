@@ -347,7 +347,20 @@ describe("keys", () => {
   });
 
   it("does nothing while typing in the editor but close it with Escape", () => {
-    expect(step(editing, key("Escape", NONE, "text"), CONTEXT).state.interaction).toEqual(IDLE);
+    const stayedOpen = [
+      NONE,
+      SHIFT,
+      CMD,
+      { ...NONE, alt: true },
+      { ...NONE, ctrl: true },
+      { ...CMD, shift: true },
+      { ...SHIFT, alt: true },
+    ]
+      .filter(
+        (mods) => step(editing, key("Escape", mods, "text"), CONTEXT).state.interaction !== IDLE,
+      )
+      .map((mods) => JSON.stringify(mods));
+    expect(stayedOpen).toEqual([]);
     for (const code of [
       "Equal",
       "Minus",

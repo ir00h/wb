@@ -40,7 +40,7 @@ export type Character = "?" | "+" | "-" | "=" | "a";
 
 export type Shift = "up" | "down" | "either";
 
-export type Held = "nothing" | "command" | "option";
+export type Held = "nothing" | "command" | "option" | "anything";
 
 export type Chord =
   | {
@@ -65,6 +65,7 @@ export type CommandId =
   | "selectAll"
   | "holdSpace"
   | "escape"
+  | "leaveText"
   | "shortcuts"
   | "nudgeLeft"
   | "nudgeRight"
@@ -181,8 +182,16 @@ export const COMMANDS: readonly CommandRow[] = [
     label: "Close the list or the editor, then clear the selection",
     keys: [byPosition("Escape", "nothing", "either")],
     alsoKeys: [],
-    situations: [...VIEWING, "list", "typing"],
+    situations: [...VIEWING, "list"],
     listed: true,
+  },
+  {
+    id: "leaveText",
+    label: "Close the editor",
+    keys: [byPosition("Escape", "anything", "either")],
+    alsoKeys: [],
+    situations: ["typing"],
+    listed: false,
   },
   {
     id: "shortcuts",
@@ -246,6 +255,8 @@ function holds(held: Held, mods: KeyMods): boolean {
       return (mods.meta || mods.ctrl) && !mods.alt;
     case "option":
       return mods.alt && !mods.meta && !mods.ctrl;
+    case "anything":
+      return true;
     default:
       return unreachable(held);
   }

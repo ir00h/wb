@@ -81,7 +81,7 @@ const sameKey = (a: Chord, b: Chord): boolean =>
     ? b.by === "position" && a.code === b.code
     : b.by === "character" && a.character === b.character;
 
-const heldTogether = (a: Held, b: Held): boolean => a === b;
+const heldTogether = (a: Held, b: Held): boolean => a === "anything" || b === "anything" || a === b;
 
 function overlap(a: Chord, b: Chord): boolean {
   return (
