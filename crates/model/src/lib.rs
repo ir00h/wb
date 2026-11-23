@@ -26,7 +26,8 @@ pub use calls::{
     TitleBar, call_shapes, dispatch, event_shapes,
 };
 pub use canvas::{
-    Canvas, CardPosition, Point, SAME_POSITION_WITHIN, SavedView, StoredCard, StoredFrame,
+    Canvas, CardPosition, Frame, Point, SAME_POSITION_WITHIN, SavedView, SectionPosition,
+    StoredCard, StoredFrame,
 };
 pub use config::{
     BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, SectionEntry, TagColour,

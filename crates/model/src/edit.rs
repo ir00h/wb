@@ -2,7 +2,7 @@ use alloc::borrow::ToOwned;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use crate::canvas::CardPosition;
+use crate::canvas::{CardPosition, SectionPosition};
 use crate::error::Invalid;
 use crate::history::VersionId;
 use crate::note::{KNOWN_KEYS, Note, Placement, can_keep, clean_body, clean_title, is_plain_key};
@@ -245,13 +245,21 @@ pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -
                 to: Place::of(&before?.note.placement),
             },
         }),
-        Op::PlaceCards { cards } => Some(Op::PlaceCards {
+        Op::PlaceCards { cards, sections } => Some(Op::PlaceCards {
             cards: cards
                 .iter()
                 .map(|card| CardPosition {
                     note: card.note.clone(),
                     from: card.to,
                     to: card.from,
+                })
+                .collect(),
+            sections: sections
+                .iter()
+                .map(|section| SectionPosition {
+                    section: section.section.clone(),
+                    from: section.to,
+                    to: section.from,
                 })
                 .collect(),
         }),

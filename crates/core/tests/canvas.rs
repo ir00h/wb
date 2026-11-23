@@ -13,8 +13,8 @@ use common::{
 use serde_json::{Value, json};
 use wb_core::Board;
 use wb_model::{
-    BOARD_FILE, BoardFile, CardPosition, Change, Error, NoteId, Op, Outcome, Place, Point,
-    SectionId, SectionRef,
+    BOARD_FILE, BoardFile, CardPosition, Change, Error, Frame, NoteId, Op, Outcome, Place, Point,
+    SectionId, SectionPosition, SectionRef,
 };
 
 const OTHER_PROCESS: &str = "a_canvas_writer_plays_its_role";
@@ -48,6 +48,7 @@ fn place(note: &NoteId, from: Option<Point>, to: Point) -> Op {
             from,
             to: Some(to),
         }],
+        sections: Vec::new(),
     }
 }
 
@@ -367,4 +368,56 @@ fn the_snapshot_carries_the_positions_the_board_file_stores() {
     assert_eq!(canvas.cards[0].note.as_str(), "nkept01");
     assert!(at(canvas.cards[0].x, canvas.cards[0].y).same_as(&at(5.0, 6.0)));
     assert_eq!(board.snapshot().expect("snapshot").view, None);
+}
+
+#[test]
+fn a_placement_writes_a_section_box_the_config_lists_and_refuses_one_it_does_not() {
+    let scratch = Scratch::new("canvas-sections");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let beds = section_id(board.apply(add_section("Beds")));
+    let to = Frame {
+        x: 40.0,
+        y: 44.0,
+        w: 572.0,
+        h: 219.5,
+    };
+    let answer = board.apply(Op::PlaceCards {
+        cards: Vec::new(),
+        sections: vec![SectionPosition {
+            section: beds.clone(),
+            from: None,
+            to: Some(to),
+        }],
+    });
+    let Ok(Outcome::Placed { canvas }) = answer else {
+        panic!("placed: {answer:?}")
+    };
+    assert_eq!(canvas.sections.len(), 1);
+    let written = board_file(&board);
+    assert_eq!(
+        written["sections"][beds.as_str()],
+        json!({ "x": 40.0, "y": 44.0, "w": 572.0, "h": 219.5 })
+    );
+    assert_eq!(written["shelf"], json!([1, 2]));
+    assert_eq!(written["cards"]["nkept01"]["pinned"], json!(true));
+
+    let before = fs::read(board.folder().join(BOARD_FILE)).expect("read");
+    let ghost = SectionId::parse("sghost1").expect("id");
+    let answer = board.apply(Op::PlaceCards {
+        cards: Vec::new(),
+        sections: vec![SectionPosition {
+            section: ghost.clone(),
+            from: None,
+            to: Some(to),
+        }],
+    });
+    assert!(
+        matches!(&answer, Err(Error::SectionNotFound { section: SectionRef::Id { id } }) if *id == ghost),
+        "{answer:?}"
+    );
+    assert_eq!(
+        fs::read(board.folder().join(BOARD_FILE)).expect("read"),
+        before
+    );
 }

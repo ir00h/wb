@@ -57,6 +57,45 @@ pub struct CardPosition {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Frame {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Frame {
+    #[must_use]
+    pub fn is_usable(&self) -> bool {
+        self.x.is_finite()
+            && self.y.is_finite()
+            && self.w.is_finite()
+            && self.h.is_finite()
+            && self.w >= 0.0
+            && self.h >= 0.0
+    }
+
+    #[must_use]
+    pub fn same_as(&self, other: &Frame) -> bool {
+        within(self.x, other.x)
+            && within(self.y, other.y)
+            && within(self.w, other.w)
+            && within(self.h, other.h)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SectionPosition {
+    pub section: SectionId,
+    pub from: Option<Frame>,
+    pub to: Option<Frame>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct SavedView {
     pub x: f64,
     pub y: f64,
@@ -112,6 +151,15 @@ fn position_in(entry: &Map<String, Value>) -> Option<Point> {
     })
 }
 
+fn frame_in(entry: &Map<String, Value>) -> Option<Frame> {
+    Some(Frame {
+        x: number(entry, X_KEY)?,
+        y: number(entry, Y_KEY)?,
+        w: number(entry, WIDTH_KEY)?,
+        h: number(entry, HEIGHT_KEY)?,
+    })
+}
+
 fn written(value: f64) -> Value {
     Number::from_f64(value).map_or(Value::Null, Value::Number)
 }
@@ -144,12 +192,13 @@ impl BoardFile {
             .collect();
         let sections = entries(self, SECTIONS_KEY)
             .filter_map(|(id, entry)| {
+                let frame = frame_in(entry)?;
                 Some(StoredFrame {
                     section: SectionId::parse(id).ok()?,
-                    x: number(entry, X_KEY)?,
-                    y: number(entry, Y_KEY)?,
-                    w: number(entry, WIDTH_KEY)?,
-                    h: number(entry, HEIGHT_KEY)?,
+                    x: frame.x,
+                    y: frame.y,
+                    w: frame.w,
+                    h: frame.h,
                 })
             })
             .collect();
@@ -180,7 +229,20 @@ impl BoardFile {
             .and_then(position_in)
     }
 
-    pub fn place_cards(&mut self, cards: &[CardPosition]) -> Result<(), Refused> {
+    #[must_use]
+    pub fn stored_frame(&self, section: &SectionId) -> Option<Frame> {
+        self.extra
+            .get(SECTIONS_KEY)?
+            .get(section.as_str())?
+            .as_object()
+            .and_then(frame_in)
+    }
+
+    pub fn place(
+        &mut self,
+        cards: &[CardPosition],
+        sections: &[SectionPosition],
+    ) -> Result<(), Refused> {
         for (index, card) in cards.iter().enumerate() {
             if card.to.is_some_and(|to| !to.is_finite()) {
                 return Err(Refused::Invalid(Invalid::Position {
@@ -193,20 +255,45 @@ impl BoardFile {
                 }));
             }
         }
-        for card in cards {
-            let stored = self.stored_position(&card.note);
-            let same = match (stored, card.from) {
-                (None, None) => true,
-                (Some(stored), Some(from)) => stored.same_as(&from),
-                _ => false,
-            };
-            if !same {
-                return Err(Refused::Stale(StaleBase::Position));
+        for (index, section) in sections.iter().enumerate() {
+            if section.to.is_some_and(|to| !to.is_usable()) {
+                return Err(Refused::Invalid(Invalid::Frame {
+                    section: section.section.clone(),
+                }));
+            }
+            if sections[..index]
+                .iter()
+                .any(|before| before.section == section.section)
+            {
+                return Err(Refused::Invalid(Invalid::RepeatedSection {
+                    section: section.section.clone(),
+                }));
             }
         }
-        let all = self.object_at(CARDS_KEY)?;
-        for card in cards {
-            write_position(all, card);
+        let cards_stale = cards.iter().any(|card| {
+            !same_base(self.stored_position(&card.note), card.from, |a, b| {
+                a.same_as(b)
+            })
+        });
+        let sections_stale = sections.iter().any(|section| {
+            !same_base(self.stored_frame(&section.section), section.from, |a, b| {
+                a.same_as(b)
+            })
+        });
+        if cards_stale || sections_stale {
+            return Err(Refused::Stale(StaleBase::Position));
+        }
+        if !cards.is_empty() {
+            let all = self.object_at(CARDS_KEY)?;
+            for card in cards {
+                write_position(all, card);
+            }
+        }
+        if !sections.is_empty() {
+            let all = self.object_at(SECTIONS_KEY)?;
+            for section in sections {
+                write_frame(all, section);
+            }
         }
         Ok(())
     }
@@ -238,29 +325,63 @@ impl BoardFile {
     }
 }
 
-fn write_position(all: &mut Map<String, Value>, card: &CardPosition) {
-    let id = card.note.as_str();
-    let Some(to) = card.to else {
-        let emptied = all
-            .get_mut(id)
-            .and_then(Value::as_object_mut)
-            .is_some_and(|entry| {
-                entry.shift_remove(X_KEY);
-                entry.shift_remove(Y_KEY);
-                entry.is_empty()
-            });
-        if emptied {
-            all.shift_remove(id);
-        }
-        return;
-    };
+fn same_base<T>(stored: Option<T>, from: Option<T>, same: impl Fn(&T, &T) -> bool) -> bool {
+    match (stored, from) {
+        (None, None) => true,
+        (Some(stored), Some(from)) => same(&stored, &from),
+        _ => false,
+    }
+}
+
+fn entry_at<'all>(
+    all: &'all mut Map<String, Value>,
+    id: &str,
+) -> Option<&'all mut Map<String, Value>> {
     let entry = all
         .entry(id.to_owned())
         .or_insert_with(|| Value::Object(Map::new()));
     if !entry.is_object() {
         *entry = Value::Object(Map::new());
     }
-    if let Some(entry) = entry.as_object_mut() {
+    entry.as_object_mut()
+}
+
+fn remove_keys(all: &mut Map<String, Value>, id: &str, keys: &[&str]) {
+    let emptied = all
+        .get_mut(id)
+        .and_then(Value::as_object_mut)
+        .is_some_and(|entry| {
+            for key in keys {
+                entry.shift_remove(*key);
+            }
+            entry.is_empty()
+        });
+    if emptied {
+        all.shift_remove(id);
+    }
+}
+
+fn write_frame(all: &mut Map<String, Value>, section: &SectionPosition) {
+    let id = section.section.as_str();
+    let Some(to) = section.to else {
+        remove_keys(all, id, &[X_KEY, Y_KEY, WIDTH_KEY, HEIGHT_KEY]);
+        return;
+    };
+    if let Some(entry) = entry_at(all, id) {
+        entry.insert(X_KEY.to_owned(), written(to.x));
+        entry.insert(Y_KEY.to_owned(), written(to.y));
+        entry.insert(WIDTH_KEY.to_owned(), written(to.w));
+        entry.insert(HEIGHT_KEY.to_owned(), written(to.h));
+    }
+}
+
+fn write_position(all: &mut Map<String, Value>, card: &CardPosition) {
+    let id = card.note.as_str();
+    let Some(to) = card.to else {
+        remove_keys(all, id, &[X_KEY, Y_KEY]);
+        return;
+    };
+    if let Some(entry) = entry_at(all, id) {
         entry.insert(X_KEY.to_owned(), written(to.x));
         entry.insert(Y_KEY.to_owned(), written(to.y));
     }

@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-use crate::canvas::{Canvas, CardPosition, SavedView};
+use crate::canvas::{Canvas, CardPosition, SavedView, SectionPosition};
 use crate::id::{BoardId, NoteId, SectionId};
 use crate::note::{Note, Placement};
 use crate::sections::{SectionNode, SectionRef, SectionTree};
@@ -149,6 +149,7 @@ pub enum Op {
     },
     PlaceCards {
         cards: Vec<CardPosition>,
+        sections: Vec<SectionPosition>,
     },
     SaveView {
         view: SavedView,

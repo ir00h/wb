@@ -247,7 +247,10 @@ async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): P
 }
 
 async function place(board: BoardId, cards: readonly CardPosition[]): Promise<void> {
-  const answer = await call("apply", { board, op: { type: "placeCards", cards: [...cards] } });
+  const answer = await call("apply", {
+    board,
+    op: { type: "placeCards", cards: [...cards], sections: [] },
+  });
   switch (answer.kind) {
     case "replied":
       switch (answer.reply.type) {

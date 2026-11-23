@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::config::{HUE_MAX, HUE_MIN};
-use crate::id::{BoardId, NoteId};
+use crate::id::{BoardId, NoteId, SectionId};
 use crate::sections::SectionRef;
 use crate::tag::Tag;
 
@@ -94,6 +94,12 @@ pub enum Invalid {
     Position { note: NoteId },
     #[error("the card `{note}` was named twice in one placement")]
     RepeatedCard { note: NoteId },
+    #[error(
+        "the section `{section}` was given a box that is not four finite numbers with a size of 0 or more"
+    )]
+    Frame { section: SectionId },
+    #[error("the section `{section}` was named twice in one placement")]
+    RepeatedSection { section: SectionId },
     #[error("a view needs finite numbers and a zoom above 0")]
     View,
     #[error("`{key}` in the board file is not an object, so nothing was written into it")]

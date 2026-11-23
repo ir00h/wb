@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, Change,
-    DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId, Op, Outcome, Parsed,
-    Placement, Refused, SectionId, SectionNode, SectionRef, SectionTree, Tag, Version, clean_body,
-    clean_title, edit_note, file_name, move_note, parse, render, render_content, set_keys, text,
-    with_content,
+    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, CardPosition,
+    Change, DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId, Op, Outcome,
+    Parsed, Placement, Refused, SectionId, SectionNode, SectionPosition, SectionRef, SectionTree,
+    Tag, Version, clean_body, clean_title, edit_note, file_name, move_note, parse, render,
+    render_content, set_keys, text, with_content,
 };
 
 use crate::attachments;
@@ -214,9 +214,28 @@ impl Board {
             Op::RemoveNote { note } => self.remove_note(&note),
             Op::RestoreNote { note } => self.restore_note(&note),
             Op::SetHead { note, head } => self.set_head(&note, &head),
-            Op::PlaceCards { cards } => self.change_canvas(|file| file.place_cards(&cards)),
+            Op::PlaceCards { cards, sections } => self.place(&cards, &sections),
             Op::SaveView { view } => self.change_canvas(|file| file.save_view(&view)),
         }
+    }
+
+    fn place(
+        &self,
+        cards: &[CardPosition],
+        sections: &[SectionPosition],
+    ) -> Result<Outcome, Error> {
+        let tree = self.sections()?;
+        if let Some(unknown) = sections
+            .iter()
+            .find(|section| !tree.contains(&section.section))
+        {
+            return Err(Error::SectionNotFound {
+                section: SectionRef::Id {
+                    id: unknown.section.clone(),
+                },
+            });
+        }
+        self.change_canvas(|file| file.place(cards, sections))
     }
 
     fn change_canvas(

@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 use wb_model::{
-    BoardFile, CardPosition, Invalid, NoteId, Op, Point, Refused, SavedView, StaleBase, inverse,
+    BoardFile, CardPosition, Frame, Invalid, NoteId, Op, Point, Refused, SavedView, SectionId,
+    SectionPosition, StaleBase, inverse,
 };
 
 const BOARD: &str = r#"{
@@ -79,6 +80,18 @@ fn place(id: &str, from: Option<Point>, to: Option<Point>) -> CardPosition {
     }
 }
 
+fn box_at(x: f64, y: f64, w: f64, h: f64) -> Frame {
+    Frame { x, y, w, h }
+}
+
+fn frame(id: &str, from: Option<Frame>, to: Option<Frame>) -> SectionPosition {
+    SectionPosition {
+        section: SectionId::parse(id).expect("section id"),
+        from,
+        to,
+    }
+}
+
 fn as_json(file: &BoardFile) -> Value {
     serde_json::from_str(&file.render().expect("render")).expect("json")
 }
@@ -86,11 +99,14 @@ fn as_json(file: &BoardFile) -> Value {
 #[test]
 fn a_placement_changes_only_the_position_of_the_named_card_and_keeps_every_other_key() {
     let mut file = board();
-    file.place_cards(&[place(
-        "n3k8q2a",
-        Some(at(60.0, 100.0)),
-        Some(at(512.0, 64.0)),
-    )])
+    file.place(
+        &[place(
+            "n3k8q2a",
+            Some(at(60.0, 100.0)),
+            Some(at(512.0, 64.0)),
+        )],
+        &[],
+    )
     .expect("placed");
 
     let mut wanted: Value = serde_json::from_str(BOARD).expect("json");
@@ -126,15 +142,15 @@ fn a_placement_changes_only_the_position_of_the_named_card_and_keeps_every_other
 #[test]
 fn a_card_without_a_position_gets_one_and_a_removed_position_takes_its_empty_entry_along() {
     let mut file = board();
-    file.place_cards(&[place("nfresh1", None, Some(at(10.0, 20.0)))])
+    file.place(&[place("nfresh1", None, Some(at(10.0, 20.0)))], &[])
         .expect("placed");
     assert_eq!(file.stored_position(&note("nfresh1")), Some(at(10.0, 20.0)));
 
-    file.place_cards(&[place("nfresh1", Some(at(10.0, 20.0)), None)])
+    file.place(&[place("nfresh1", Some(at(10.0, 20.0)), None)], &[])
         .expect("removed");
     assert_eq!(as_json(&file), as_json(&board()));
 
-    file.place_cards(&[place("n3k8q2a", Some(at(60.0, 100.0)), None)])
+    file.place(&[place("n3k8q2a", Some(at(60.0, 100.0)), None)], &[])
         .expect("removed");
     let card = &as_json(&file)["cards"]["n3k8q2a"];
     assert_eq!(card.get("x"), None);
@@ -149,10 +165,13 @@ fn a_placement_based_on_a_position_the_card_no_longer_has_changes_nothing() {
         place("nfresh1", Some(at(0.0, 0.0)), Some(at(5.0, 5.0))),
     ] {
         let mut file = board();
-        let answer = file.place_cards(&[
-            place("n5basil", Some(at(420.5, 80.25)), Some(at(1.0, 1.0))),
-            stale.clone(),
-        ]);
+        let answer = file.place(
+            &[
+                place("n5basil", Some(at(420.5, 80.25)), Some(at(1.0, 1.0))),
+                stale.clone(),
+            ],
+            &[],
+        );
         assert_eq!(
             answer,
             Err(Refused::Stale(StaleBase::Position)),
@@ -166,12 +185,12 @@ fn a_placement_based_on_a_position_the_card_no_longer_has_changes_nothing() {
 fn a_position_read_back_through_text_still_counts_as_the_same() {
     let mut file = board();
     let odd = at(0.1 + 0.2, 1.0 / 3.0);
-    file.place_cards(&[place("n5basil", Some(at(420.5, 80.25)), Some(odd))])
+    file.place(&[place("n5basil", Some(at(420.5, 80.25)), Some(odd))], &[])
         .expect("placed");
     let mut again = BoardFile::parse(&file.render().expect("render")).expect("parse");
     let read = again.stored_position(&note("n5basil")).expect("stored");
     again
-        .place_cards(&[place("n5basil", Some(read), Some(at(1.0, 2.0)))])
+        .place(&[place("n5basil", Some(read), Some(at(1.0, 2.0)))], &[])
         .expect("the position read back is the base");
 }
 
@@ -179,20 +198,26 @@ fn a_position_read_back_through_text_still_counts_as_the_same() {
 fn a_position_must_be_finite_and_a_card_is_named_once() {
     let mut file = board();
     assert_eq!(
-        file.place_cards(&[place(
-            "n5basil",
-            Some(at(420.5, 80.25)),
-            Some(at(f64::NAN, 1.0))
-        )]),
+        file.place(
+            &[place(
+                "n5basil",
+                Some(at(420.5, 80.25)),
+                Some(at(f64::NAN, 1.0))
+            )],
+            &[]
+        ),
         Err(Refused::Invalid(Invalid::Position {
             note: note("n5basil")
         }))
     );
     assert_eq!(
-        file.place_cards(&[
-            place("n5basil", Some(at(420.5, 80.25)), Some(at(1.0, 1.0))),
-            place("n5basil", Some(at(1.0, 1.0)), Some(at(2.0, 2.0))),
-        ]),
+        file.place(
+            &[
+                place("n5basil", Some(at(420.5, 80.25)), Some(at(1.0, 1.0))),
+                place("n5basil", Some(at(1.0, 1.0)), Some(at(2.0, 2.0))),
+            ],
+            &[]
+        ),
         Err(Refused::Invalid(Invalid::RepeatedCard {
             note: note("n5basil")
         }))
@@ -207,16 +232,28 @@ fn the_inverse_of_a_placement_puts_the_file_back() {
             place("n3k8q2a", Some(at(60.0, 100.0)), Some(at(700.0, 30.0))),
             place("nfresh1", None, Some(at(-40.0, 12.5))),
         ],
+        sections: vec![
+            frame(
+                "s1tytqd",
+                Some(box_at(40.0, 40.0, 380.0, 520.0)),
+                Some(box_at(0.0, 0.0, 900.0, 600.0)),
+            ),
+            frame("s2fresh", None, Some(box_at(1000.0, 40.0, 276.0, 120.0))),
+        ],
     };
-    let Op::PlaceCards { cards } = &op else {
+    let Op::PlaceCards { cards, sections } = &op else {
         unreachable!()
     };
     let mut file = board();
-    file.place_cards(cards).expect("placed");
-    let Some(Op::PlaceCards { cards: back }) = inverse(&op, None, None) else {
+    file.place(cards, sections).expect("placed");
+    let Some(Op::PlaceCards {
+        cards: back,
+        sections: boxes_back,
+    }) = inverse(&op, None, None)
+    else {
         panic!("a placement has an inverse")
     };
-    file.place_cards(&back).expect("put back");
+    file.place(&back, &boxes_back).expect("put back");
     assert_eq!(as_json(&file), as_json(&board()));
 }
 
@@ -260,4 +297,107 @@ fn the_canvas_lists_stored_cards_sections_and_the_view() {
         }),
         Err(Refused::Invalid(Invalid::View))
     );
+}
+
+#[test]
+fn a_placement_writes_section_boxes_and_keeps_every_other_key_of_the_section() {
+    let mut file = board();
+    file.place(
+        &[place(
+            "n5basil",
+            Some(at(420.5, 80.25)),
+            Some(at(430.0, 90.0)),
+        )],
+        &[
+            frame(
+                "s1tytqd",
+                Some(box_at(40.0, 40.0, 380.0, 520.0)),
+                Some(box_at(30.0, 40.0, 420.0, 540.5)),
+            ),
+            frame("s2fresh", None, Some(box_at(1000.0, 40.0, 276.0, 120.0))),
+        ],
+    )
+    .expect("placed");
+    let mut wanted: Value = serde_json::from_str(BOARD).expect("json");
+    wanted["cards"]["n5basil"]["x"] = json!(430.0);
+    wanted["cards"]["n5basil"]["y"] = json!(90.0);
+    wanted["sections"]["s1tytqd"]["x"] = json!(30.0);
+    wanted["sections"]["s1tytqd"]["w"] = json!(420.0);
+    wanted["sections"]["s1tytqd"]["h"] = json!(540.5);
+    wanted["sections"]["s2fresh"] = json!({ "x": 1000.0, "y": 40.0, "w": 276.0, "h": 120.0 });
+    assert_eq!(as_json(&file), wanted);
+    let written = file.render().expect("render");
+    assert!(
+        written.contains("\"name\": \"Beds\",\n      \"note\": \"What grows where\",\n      \"hue\": 120.0,\n      \"x\": 30.0"),
+        "the section's own keys kept their order:\n{written}"
+    );
+    assert_eq!(
+        file.stored_frame(&SectionId::parse("s2fresh").expect("id")),
+        Some(box_at(1000.0, 40.0, 276.0, 120.0))
+    );
+}
+
+#[test]
+fn a_placement_based_on_a_box_the_section_no_longer_has_changes_nothing() {
+    for stale in [
+        frame(
+            "s1tytqd",
+            Some(box_at(40.0, 40.0, 380.0, 521.0)),
+            Some(box_at(0.0, 0.0, 9.0, 9.0)),
+        ),
+        frame("s1tytqd", None, Some(box_at(0.0, 0.0, 9.0, 9.0))),
+        frame("s2fresh", Some(box_at(0.0, 0.0, 9.0, 9.0)), None),
+    ] {
+        let mut file = board();
+        let answer = file.place(
+            &[place("n5basil", Some(at(420.5, 80.25)), Some(at(1.0, 1.0)))],
+            std::slice::from_ref(&stale),
+        );
+        assert_eq!(
+            answer,
+            Err(Refused::Stale(StaleBase::Position)),
+            "{stale:?}"
+        );
+        assert_eq!(file, board(), "{stale:?} changed the file");
+    }
+}
+
+#[test]
+fn a_box_must_be_finite_with_a_size_and_a_section_is_named_once() {
+    let mut file = board();
+    let beds = SectionId::parse("s1tytqd").expect("id");
+    for bad in [
+        box_at(f64::INFINITY, 0.0, 1.0, 1.0),
+        box_at(0.0, 0.0, -1.0, 1.0),
+        box_at(0.0, 0.0, 1.0, f64::NAN),
+    ] {
+        assert_eq!(
+            file.place(
+                &[],
+                &[frame(
+                    "s1tytqd",
+                    Some(box_at(40.0, 40.0, 380.0, 520.0)),
+                    Some(bad)
+                )]
+            ),
+            Err(Refused::Invalid(Invalid::Frame {
+                section: beds.clone()
+            }))
+        );
+    }
+    assert_eq!(
+        file.place(
+            &[],
+            &[
+                frame(
+                    "s1tytqd",
+                    Some(box_at(40.0, 40.0, 380.0, 520.0)),
+                    Some(box_at(1.0, 1.0, 1.0, 1.0))
+                ),
+                frame("s1tytqd", Some(box_at(1.0, 1.0, 1.0, 1.0)), None),
+            ]
+        ),
+        Err(Refused::Invalid(Invalid::RepeatedSection { section: beds }))
+    );
+    assert_eq!(file, board());
 }
