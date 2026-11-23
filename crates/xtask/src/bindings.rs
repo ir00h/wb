@@ -6,13 +6,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
-    ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSnapshot, BoardUpdate, Boards,
-    BodyChange, CallFailure, Canvas, CardPosition, Change, CloseAnswer, DraftSection, Error,
-    ExtraChange, ExtraKey, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting,
-    MovedNote, NoteBack, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard, Outcome, Place,
-    Point, RemovedSection, Role, SavedView, SectionChange, SectionId, SectionNode, SectionPath,
-    SectionPosition, SectionRef, SectionSettings, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue,
-    TagsChange,
+    ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot, BoardState,
+    BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardPosition, Change, CloseAnswer,
+    DraftSection, Error, ExtraChange, ExtraKey, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey,
+    LayoutSetting, MovedNote, NoteBack, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard,
+    Outcome, Place, Point, RemovedSection, Role, SavedView, SectionChange, SectionId, SectionNode,
+    SectionPath, SectionPosition, SectionRef, SectionSettings, StoredCard, StoredFrame, TITLE_BAR,
+    Tag, TagHue, TagsChange,
 };
 
 use crate::finding;
@@ -64,6 +64,8 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteBack::export_all(config)?;
     SectionChange::export_all(config)?;
     MovedNote::export_all(config)?;
+    BoardSettings::export_all(config)?;
+    BoardState::export_all(config)?;
     Op::export_all(config)?;
     Outcome::export_all(config)?;
     BoardEvent::export_all(config)?;

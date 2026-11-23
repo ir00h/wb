@@ -115,7 +115,7 @@ impl Serialize for SectionEntry {
     }
 }
 
-fn written_hue(hue: f64) -> Option<Number> {
+pub(crate) fn written_hue(hue: f64) -> Option<Number> {
     if !(HUE_MIN..=HUE_MAX).contains(&hue) {
         return None;
     }

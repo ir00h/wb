@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
+use crate::board_edit::{BoardSettings, BoardState};
 use crate::canvas::{Canvas, CardPosition, SavedView, SectionPosition};
 use crate::id::{BoardId, NoteId, SectionId};
 use crate::note::{Note, Placement};
@@ -158,6 +159,9 @@ pub enum Op {
     ChangeSection {
         change: SectionChange,
     },
+    SetBoard {
+        settings: BoardSettings,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -282,6 +286,12 @@ pub enum Outcome {
     },
     SectionConflict {
         sections: Vec<SectionNode>,
+    },
+    BoardChanged {
+        state: BoardState,
+    },
+    BoardConflict {
+        state: BoardState,
     },
 }
 

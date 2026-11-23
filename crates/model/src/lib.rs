@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+mod board_edit;
 mod board_file;
 mod calls;
 mod canvas;
@@ -21,6 +22,7 @@ mod tag;
 pub mod text;
 mod wire;
 
+pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
 pub use calls::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardUpdate, Boards, CALLS,

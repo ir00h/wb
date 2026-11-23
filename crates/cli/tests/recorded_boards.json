@@ -1,0 +1,70 @@
+[
+  {
+    "run": ["board", "rename", "  Back   Garden "],
+    "answer": "--- stdout\ngarden is now called Back Garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rename", "Garden", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden\",\n  \"name\": \"Garden\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rename", "  "],
+    "answer": "--- stdout\n\n--- stderr\nA board needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "set", "--hue", "120"],
+    "answer": "--- stdout\nGarden (garden): colour hue 120; layout -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "set", "--hue", "120.5", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden\",\n  \"name\": \"Garden\",\n  \"hue\": 120.5,\n  \"layout\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "set", "--hue", "none", "--name", "Yard", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden\",\n  \"name\": \"Yard\",\n  \"hue\": null,\n  \"layout\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "set"],
+    "answer": "--- stdout\n\n--- stderr\nNothing to change: pass --hue <0-360|none>, --name <name> or a layout option such as --arrange row.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "set", "--hue", "400"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value '400' for '--hue <0-360|none>': a hue is a number from 0 to 360, not 400\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["board", "set", "--hue", "abc"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value 'abc' for '--hue <0-360|none>': --hue takes a number from 0 to 360, or none, not \"abc\"\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["board", "set", "--name", " "],
+    "answer": "--- stdout\n\n--- stderr\nA board needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "set", "--arrange", "row", "--align", "start"],
+    "answer": "--- stdout\nYard (garden): colour none; layout align start, arrange row\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "set", "--width", "100", "--min-width", "200", "--max-width", "50"],
+    "answer": "--- stdout\n\n--- stderr\nThe width: min 200 is above max 50.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "set", "--arrange", "none", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden\",\n  \"name\": \"Yard\",\n  \"hue\": null,\n  \"layout\": {\n    \"align\": \"start\"\n  }\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "set", "--card-columns", "auto", "--view", "list", "--hue", "30"],
+    "answer": "--- stdout\nYard (garden): colour hue 30; layout align start, view list\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "file": "garden/board.config.json",
+    "text": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ],\n  \"hue\": 30,\n  \"layout\": {\n    \"align\": \"start\",\n    \"view\": \"list\"\n  }\n}\n"
+  },
+  {
+    "run": ["board", "show"],
+    "answer": "--- stdout\nYard (garden)\n5 notes, 1 in no section\n<tmp>/ws/garden\n\nSECTION     NOTES  ID       ROLE  LAYOUT  NEXT\nBeds        1      BEDS        -       Seed trays\n  Spring    1      SPRING        -       sgone00 (missing)\nSeed trays  1      TRAYS        -       -\n\nTags: plan (1)\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: -\nColour: hue 30\nLayout: align start, view list\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard\",\n    \"notes\": 5,\n    \"repos\": [],\n    \"hue\": 30.0\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  }
+]

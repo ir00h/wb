@@ -4,10 +4,14 @@ use std::fs;
 use clap::Subcommand;
 use serde::Serialize;
 use serde_json::Value;
-use wb_model::{SectionId, SectionTree, describe, text};
+use wb_model::{
+    BoardSettings, BoardState, Change, HUE_MAX, HUE_MIN, LayoutChange, Op, Outcome, SectionId,
+    SectionTree, describe, text,
+};
 
 use crate::context::Context;
 use crate::error::{Failure, Result, fail};
+use crate::layout::LayoutArgs;
 use crate::notes;
 use crate::output::{count, emit, list_or_dash, or_dash, table};
 use crate::section::{self, SectionRow};
@@ -38,6 +42,55 @@ pub enum BoardCommand {
         #[arg(long, value_name = "BOARD", help = "The board to create it inside")]
         parent: Option<String>,
     },
+    #[command(
+        about = "Rename the current board",
+        long_about = "Rename the current board. Only the name in its board.json changes; the folder, and so the board's id, stays. An app that has the board open shows the new name and keeps it. `wb board set --name` does the same.\n\nJSON: {id, name}"
+    )]
+    Rename {
+        #[arg(help = "The new name")]
+        name: String,
+    },
+    #[command(
+        about = "Set the current board's colour, its name, or its own layout",
+        long_about = "Set the current board's colour, `hue` in its board.config.json, which the app shows wherever boards are listed: a hue from 0 to 360, or `none` to take the colour away. --name renames the board, like `wb board rename`. The layout options set the board's own layout, `layout` in its config: how its top-level sections and loose notes are laid out, and what a section without its own layout follows. At least one option is needed.\n\nA layout says how a container lays out what it holds; every option sets one key, and `none` takes the key away so it follows what is around it again (the notes options the section around it, then the board; the others the defaults):\n- the sections inside: --arrange free|row|column|grid, --columns N (per row of a grid), --order manual|name|listed, --align stretch|start;\n- the notes: --view cards|compact|list, --card-columns N|auto, --card-order manual|title|title-desc|tag|date|date-desc (manual: the notes' own order, as placed while they have none; date: when each was made);\n- its size on each axis: --width/--height fit|fill|N with --min-/--max-width/height N: fit closes up around the content, fill takes the room an arranged parent gives, a max height wraps the notes into more columns.\nwb writes no position: the app carries the layout out when it has the board open, or when it opens it.\n\nJSON: {id, name, hue, layout}; `hue` and `layout` are null when the board has none.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden board set --hue 210\n  wb --workspace boards --board garden board set --hue none\n  wb --workspace boards --board garden board set --hue 30 --name \"Back garden\"\n  wb --workspace boards --board garden board set --arrange row --align start"
+    )]
+    Set {
+        #[arg(
+            long,
+            value_name = "0-360|none",
+            value_parser = parse_hue,
+            help = "The colour, as a hue from 0 to 360, or `none`"
+        )]
+        hue: Option<Hue>,
+        #[arg(long, help = "A new name for the board")]
+        name: Option<String>,
+        #[command(flatten)]
+        layout: Box<LayoutArgs>,
+    },
+}
+
+const NO_HUE: &str = "none";
+
+#[derive(Debug, Clone, Copy)]
+pub struct Hue(Option<f64>);
+
+fn parse_hue(text: &str) -> std::result::Result<Hue, String> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case(NO_HUE) {
+        return Ok(Hue(None));
+    }
+    let Ok(hue) = text.parse::<f64>() else {
+        return Err(format!(
+            "--hue takes a number from {HUE_MIN} to {HUE_MAX}, or none, not \"{text}\""
+        ));
+    };
+    if !(HUE_MIN..=HUE_MAX).contains(&hue) {
+        return Err(format!(
+            "a hue is a number from {HUE_MIN} to {HUE_MAX}, not {hue}"
+        ));
+    }
+    Ok(Hue(Some(hue)))
 }
 
 pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
@@ -46,6 +99,17 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
         BoardCommand::Show { id } => emit(cx.json, &show(cx, id.as_deref())?, render_show),
         BoardCommand::Add { name, parent } => {
             emit(cx.json, &add(cx, &name, parent.as_deref())?, render_added)
+        }
+        BoardCommand::Rename { name } => emit(cx.json, &rename(cx, &name)?, render_renamed),
+        BoardCommand::Set { hue, name, layout } => {
+            let settings = BoardSettings {
+                name: name.map(|to| Change { base: None, to }),
+                hue: hue.map(|Hue(to)| Change { base: None, to }),
+                layout: Some(layout.settings())
+                    .filter(|settings| !settings.is_empty())
+                    .map(|settings| LayoutChange::Adjust { settings }),
+            };
+            emit(cx.json, &set(cx, settings)?, render_set)
         }
     }
 }
@@ -272,4 +336,74 @@ fn add(cx: &Context, name: &str, parent: Option<&str>) -> Result<AddedBoard> {
 
 fn render_added(added: &AddedBoard) -> String {
     format!("{}\n{}", added.id, added.path)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Renamed {
+    pub id: String,
+    pub name: String,
+}
+
+fn settle(cx: &Context, settings: BoardSettings) -> Result<BoardState> {
+    let board = cx.board()?;
+    match board.board.apply(Op::SetBoard { settings })? {
+        Outcome::BoardChanged { state } | Outcome::BoardConflict { state } => Ok(state),
+        _ => fail!("the board answered with something other than its settings"),
+    }
+}
+
+fn rename(cx: &Context, name: &str) -> Result<Renamed> {
+    let state = settle(
+        cx,
+        BoardSettings {
+            name: Some(Change {
+                base: None,
+                to: name.to_owned(),
+            }),
+            ..BoardSettings::default()
+        },
+    )?;
+    Ok(Renamed {
+        id: state.board.id.to_string(),
+        name: state.board.name,
+    })
+}
+
+fn render_renamed(renamed: &Renamed) -> String {
+    format!("{} is now called {}", renamed.id, renamed.name)
+}
+
+#[derive(Debug, Serialize)]
+pub struct SetBoard {
+    pub id: String,
+    pub name: String,
+    pub hue: Option<f64>,
+    pub layout: Option<Value>,
+}
+
+fn set(cx: &Context, settings: BoardSettings) -> Result<SetBoard> {
+    if settings.is_empty() {
+        cx.board()?;
+        fail!(
+            "nothing to change: pass --hue <0-360|none>, --name <name> or a layout option such as --arrange row"
+        )
+    }
+    let state = settle(cx, settings)?;
+    Ok(SetBoard {
+        id: state.board.id.to_string(),
+        name: state.board.name,
+        hue: state.hue,
+        layout: state.layout,
+    })
+}
+
+fn render_set(set: &SetBoard) -> String {
+    format!(
+        "{} ({}): colour {}; layout {}",
+        set.name,
+        set.id,
+        set.hue
+            .map_or_else(|| NO_HUE.to_owned(), |hue| format!("hue {hue}")),
+        describe(set.layout.as_ref())
+    )
 }

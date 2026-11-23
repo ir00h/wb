@@ -25,6 +25,7 @@ use crate::replace::{
 use crate::{canvas, config, ids};
 
 mod sections;
+mod settings;
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {
     let path = folder.join(BOARD_FILE);
@@ -237,6 +238,7 @@ impl Board {
             Op::ChangeSection { change } => {
                 self.once_no_former_list_holds_it(swept, || self.change_sections(&change))
             }
+            Op::SetBoard { settings } => self.set_settings(&settings),
         }
     }
 

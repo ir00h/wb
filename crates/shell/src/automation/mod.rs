@@ -104,6 +104,10 @@ impl Operation {
                 kind: "changeSection",
                 note: None,
             },
+            Op::SetBoard { .. } => Operation {
+                kind: "setBoard",
+                note: None,
+            },
         }
     }
 
@@ -113,12 +117,14 @@ impl Operation {
                 Outcome::Applied { .. }
                 | Outcome::SectionAdded { .. }
                 | Outcome::Placed { .. }
-                | Outcome::SectionsChanged { .. },
+                | Outcome::SectionsChanged { .. }
+                | Outcome::BoardChanged { .. },
             ) => Ending::Applied,
             Ok(
                 Outcome::Conflict { .. }
                 | Outcome::PlaceConflict { .. }
-                | Outcome::SectionConflict { .. },
+                | Outcome::SectionConflict { .. }
+                | Outcome::BoardConflict { .. },
             ) => Ending::Conflict,
             Err(_) => Ending::Failed,
         };

@@ -199,6 +199,8 @@ function settle(board: BoardId, note: NoteId, outcome: Outcome): void {
     case "placeConflict":
     case "sectionsChanged":
     case "sectionConflict":
+    case "boardChanged":
+    case "boardConflict":
       break;
     default:
       unreachable(outcome);

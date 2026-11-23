@@ -13,6 +13,7 @@ const LOG: &str = "log.jsonl";
 const NOTE_EXTENSION: &str = "md";
 const STEPS: &str = include_str!("recorded.json");
 const SECTION_STEPS: &str = include_str!("recorded_sections.json");
+const BOARD_STEPS: &str = include_str!("recorded_boards.json");
 const CONFIG: &str = "board.config.json";
 
 struct Recorded {
@@ -284,6 +285,14 @@ fn replay(name: &str, steps: &str) {
         } else if let Some(expected) = step["config"].as_str() {
             let config = fs::read_to_string(recorded.board().join(CONFIG)).expect("the config");
             assert_eq!(recorded.clean(&config) + "\n", expected);
+        } else if let Some(file) = step["file"].as_str() {
+            let text = fs::read_to_string(recorded.scratch.workspace().join(file))
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
+            assert_eq!(
+                recorded.clean(&text) + "\n",
+                step["text"].as_str().expect("its text"),
+                "{file}"
+            );
         } else if let Some(change) = step["then"].as_str() {
             recorded.then(change);
         } else if let Some(args) = step["quietly"].as_array() {
@@ -305,6 +314,11 @@ fn the_note_commands_answer_and_write_as_recorded() {
 #[test]
 fn the_section_commands_answer_and_write_as_recorded() {
     replay("recorded-sections", SECTION_STEPS);
+}
+
+#[test]
+fn the_board_commands_answer_and_write_as_recorded() {
+    replay("recorded-boards", BOARD_STEPS);
 }
 
 #[test]

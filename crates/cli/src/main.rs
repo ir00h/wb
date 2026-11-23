@@ -90,7 +90,7 @@ struct Global {
 
 #[derive(Subcommand)]
 enum Command {
-    #[command(subcommand, about = "List, show and create boards")]
+    #[command(subcommand, about = "List, show, create, rename and colour boards")]
     Board(BoardCommand),
     #[command(
         subcommand,
