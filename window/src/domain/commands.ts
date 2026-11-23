@@ -154,7 +154,7 @@ export const COMMANDS: readonly CommandRow[] = [
     id: "zoomOut",
     label: "Zoom out",
     keys: [byPosition("ArrowDown", "command")],
-    alsoKeys: [byCharacter("-", "command")],
+    alsoKeys: [byCharacter("-", "command", "up")],
     situations: VIEWING,
     listed: true,
   },

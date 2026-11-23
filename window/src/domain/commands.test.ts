@@ -309,28 +309,101 @@ describe("the command table", () => {
       {
         layout: "US",
         zoomIn: ['⌘Equal ("=")', '⇧⌘Equal ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
-        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")'],
       },
       {
         layout: "German",
         zoomIn: ['⌘BracketRight ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
-        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")'],
       },
       {
         layout: "French",
         zoomIn: ['⌘Slash ("=")', '⇧⌘Slash ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
-        zoomOut: ['⌘Equal ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+        zoomOut: ['⌘Equal ("-")', '⌘NumpadSubtract ("-")'],
       },
       {
         layout: "Spanish",
         zoomIn: ['⌘Equal ("=")', '⇧⌘Equal ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
-        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")'],
       },
       {
         layout: "Swedish",
         zoomIn: ['⇧⌘Digit0 ("=")', '⌘Minus ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
-        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")'],
       },
+    ]);
+  });
+
+  it("answers each key with ⇧ added as before, with the characters macOS types with ⌘ held", () => {
+    const shifted = (command: boolean, code: string, key: string): Pressed => ({
+      key,
+      code,
+      mods: { meta: command, ctrl: false, alt: false, shift: true },
+    });
+    const presses: readonly (readonly [string, Pressed])[] = [
+      ["US", shifted(true, "ArrowUp", "ArrowUp")],
+      ["US", shifted(true, "Equal", "=")],
+      ["US", shifted(true, "NumpadAdd", "+")],
+      ["US", shifted(true, "BracketRight", "]")],
+      ["US", shifted(true, "ArrowDown", "ArrowDown")],
+      ["US", shifted(true, "Minus", "-")],
+      ["US", shifted(true, "NumpadSubtract", "-")],
+      ["US", shifted(true, "Slash", "/")],
+      ["US", shifted(true, "Digit0", "0")],
+      ["US", shifted(true, "Numpad0", "0")],
+      ["US", shifted(true, "KeyA", "a")],
+      ["US", shifted(false, "Space", " ")],
+      ["US", shifted(false, "Escape", "Escape")],
+      ["US", shifted(false, "Tab", "Tab")],
+      ["German", shifted(true, "ArrowUp", "ArrowUp")],
+      ["German", shifted(true, "Equal", "`")],
+      ["German", shifted(true, "NumpadAdd", "+")],
+      ["German", shifted(true, "BracketRight", "*")],
+      ["German", shifted(true, "ArrowDown", "ArrowDown")],
+      ["German", shifted(true, "Minus", "/")],
+      ["German", shifted(true, "NumpadSubtract", "-")],
+      ["German", shifted(true, "Slash", "_")],
+      ["German", shifted(true, "Digit0", "0")],
+      ["German", shifted(true, "Numpad0", "0")],
+      ["German", shifted(true, "KeyA", "a")],
+      ["German", shifted(false, "Space", " ")],
+      ["German", shifted(false, "Escape", "Escape")],
+      ["German", shifted(false, "Tab", "Tab")],
+    ];
+    expect(
+      presses.map(
+        ([layout, pressed]) =>
+          `${layout} ${named(pressed)}: ${commandFor(pressed, "canvas")?.id ?? "nothing"}`,
+      ),
+    ).toEqual([
+      'US ⇧⌘ArrowUp ("ArrowUp"): zoomIn',
+      'US ⇧⌘Equal ("="): zoomIn',
+      'US ⇧⌘NumpadAdd ("+"): zoomIn',
+      'US ⇧⌘BracketRight ("]"): nothing',
+      'US ⇧⌘ArrowDown ("ArrowDown"): nothing',
+      'US ⇧⌘Minus ("-"): nothing',
+      'US ⇧⌘NumpadSubtract ("-"): nothing',
+      'US ⇧⌘Slash ("/"): nothing',
+      'US ⇧⌘Digit0 ("0"): nothing',
+      'US ⇧⌘Numpad0 ("0"): nothing',
+      'US ⇧⌘KeyA ("a"): nothing',
+      'US ⇧Space (" "): holdSpace',
+      'US ⇧Escape ("Escape"): escape',
+      'US ⇧Tab ("Tab"): nothing',
+      'German ⇧⌘ArrowUp ("ArrowUp"): zoomIn',
+      'German ⇧⌘Equal ("`"): nothing',
+      'German ⇧⌘NumpadAdd ("+"): zoomIn',
+      'German ⇧⌘BracketRight ("*"): nothing',
+      'German ⇧⌘ArrowDown ("ArrowDown"): nothing',
+      'German ⇧⌘Minus ("/"): nothing',
+      'German ⇧⌘NumpadSubtract ("-"): nothing',
+      'German ⇧⌘Slash ("_"): nothing',
+      'German ⇧⌘Digit0 ("0"): nothing',
+      'German ⇧⌘Numpad0 ("0"): nothing',
+      'German ⇧⌘KeyA ("a"): nothing',
+      'German ⇧Space (" "): holdSpace',
+      'German ⇧Escape ("Escape"): escape',
+      'German ⇧Tab ("Tab"): nothing',
     ]);
   });
 
