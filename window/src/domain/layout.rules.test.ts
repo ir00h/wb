@@ -340,3 +340,22 @@ describe("a section without a stored box", () => {
     ]);
   });
 });
+
+describe("a card dropped across the left edge of a section beside another", () => {
+  it("grows that section to the left and moves it right of its neighbour, never below it", () => {
+    const result = laidOut(
+      {
+        sections: { beds: {}, harvest: {} },
+        notes: { a: "beds", p: "harvest", c: "harvest" },
+        cards: { a: [60, 64, "beds"], p: [384, 64, "harvest"], c: [362, 100, "harvest"] },
+        boxes: { beds: [40, 44, 316, 331], harvest: [364, 44, 276, 140] },
+        heights: { a: 100, p: 100, c: 80 },
+      },
+      ["c"],
+    );
+    const picture = pictureOf(result);
+    expect(picture.boxes.harvest?.[1]).toBe(44);
+    expect(picture.boxes.harvest?.[0]).toBe(376);
+    expect(picture.boxes.beds).toEqual([40, 44, 316, 331]);
+  });
+});

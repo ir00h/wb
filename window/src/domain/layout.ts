@@ -446,15 +446,19 @@ function settleAll(
       settle(child);
       const box = boxes.get(child) as Rect;
       const size = sizes.get(child) as Settled;
-      const x = box.x - origin.x + size.dx;
-      const y = box.y - origin.y + size.dy;
+      const stored = {
+        x: box.x - origin.x,
+        y: box.y - origin.y,
+        width: box.width,
+        height: box.height,
+      };
       items.push({
         id: child,
         kind: "box",
-        before: { x, y, width: box.width, height: box.height },
+        before: stored,
         pinned: false,
-        x,
-        y,
+        x: stored.x + size.dx,
+        y: stored.y + size.dy,
         width: size.width,
         height: size.height,
       });
