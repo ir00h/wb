@@ -124,5 +124,38 @@ export const savedView: Journey = {
       "a saved view far beyond any card opens like an unusable one, and ⇧1 shows every card",
     );
     await far.quit();
+
+    const nothingInSight = await driver.launch({
+      prepare: async (workspace) => {
+        await plantGarden(workspace);
+        const path = join(workspace, BOARD, "board.json");
+        const file = JSON.parse(await readFile(path, "utf8"));
+        await writeFile(
+          path,
+          `${JSON.stringify({ ...file, view: { x: 10_000_000, y: 0, zoom: 1 } }, null, 2)}\n`,
+        );
+      },
+    });
+    await cardsShown(nothingInSight, 4);
+    assert.equal(
+      await nothingInSight.evaluate(cardsInSight),
+      4,
+      "a saved view in sight of no card opens at the start",
+    );
+    await nothingInSight.quit();
   },
 };
+
+function cardsInSight(): number {
+  const canvas = document.querySelector(".canvas")?.getBoundingClientRect();
+  return Array.from(document.querySelectorAll("[data-card]")).filter((card) => {
+    const box = card.getBoundingClientRect();
+    return (
+      canvas !== undefined &&
+      box.right > canvas.left &&
+      box.left < canvas.right &&
+      box.bottom > canvas.top &&
+      box.top < canvas.bottom
+    );
+  }).length;
+}

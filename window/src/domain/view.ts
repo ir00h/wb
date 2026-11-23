@@ -1,4 +1,4 @@
-import type { Rect } from "./layout";
+import { overlaps, type Rect } from "./layout";
 
 export type Point = { readonly x: number; readonly y: number };
 
@@ -30,6 +30,19 @@ export function opened(view: View): View {
     Math.abs(view.x) <= FARTHEST_OFFSET &&
     Math.abs(view.y) <= FARTHEST_OFFSET;
   return usable ? { ...view, zoom: clampZoom(view.zoom) } : DEFAULT_VIEW;
+}
+
+export function inSight(view: View, bounds: Rect | null, viewport: Size): View {
+  if (bounds === null || viewport.width <= 0 || viewport.height <= 0) {
+    return view;
+  }
+  const corner = toWorld(view, { x: 0, y: 0 });
+  const seen = {
+    ...corner,
+    width: viewport.width / view.zoom,
+    height: viewport.height / view.zoom,
+  };
+  return overlaps(seen, bounds) ? view : DEFAULT_VIEW;
 }
 
 export function toWorld(view: View, at: Point): Point {

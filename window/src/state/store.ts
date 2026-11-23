@@ -30,7 +30,7 @@ import {
   START,
   step,
 } from "../domain/interaction";
-import { layout } from "../domain/layout";
+import { boundsOf, layout } from "../domain/layout";
 import {
   joined,
   NOTHING_DROPPED,
@@ -39,7 +39,7 @@ import {
   shownPlacing,
   withoutNotes,
 } from "../domain/placement";
-import { DEFAULT_VIEW, sameView } from "../domain/view";
+import { DEFAULT_VIEW, inSight, sameView, opened as usableView } from "../domain/view";
 
 export const SAVE_PAUSE_MS = 700;
 export const VIEW_SAVE_PAUSE_MS = 500;
@@ -719,6 +719,10 @@ function storeGivenPlaces(): void {
   landings = landings.then(() => land(board, placement, "layout"));
 }
 
+function windowSize(): { width: number; height: number } {
+  return { width: globalThis.innerWidth ?? 0, height: globalThis.innerHeight ?? 0 };
+}
+
 let started = false;
 
 export async function start(): Promise<void> {
@@ -748,7 +752,12 @@ export async function start(): Promise<void> {
       const events = early
         .filter((update) => update.board === snapshot.board.id)
         .flatMap((update) => update.events);
-      input({ type: "boardReplaced", view: snapshot.view ?? DEFAULT_VIEW });
+      const view = inSight(
+        usableView(snapshot.view ?? DEFAULT_VIEW),
+        boundsOf(layout(snapshot, new Map())),
+        windowSize(),
+      );
+      input({ type: "boardReplaced", view });
       useWindow.setState({
         board: { kind: "open", snapshot: applyEvents(snapshot, events), problem: null },
       });
