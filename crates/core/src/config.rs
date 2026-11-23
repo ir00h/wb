@@ -8,7 +8,7 @@ use wb_model::{BoardConfig, CONFIG_FILE, Error};
 
 use crate::failure::{io_failure, kept_changing, malformed, not_a_plain_file, not_text};
 use crate::lock::Held;
-use crate::replace::{Created, Replaced, Target, create_new, replace_if_unchanged};
+use crate::replace::{Created, Flush, Replaced, Target, create_new, replace_if_unchanged};
 
 pub const ATTEMPTS: usize = 16;
 const LOOKS_AT_A_FILE_BEING_WRITTEN: usize = 6;
@@ -70,8 +70,10 @@ pub fn change<T>(
         let text = config.render().map_err(malformed(&path))?;
         let replaced = match &on_disk {
             Some(read) if read == text.as_bytes() => Replaced::Done,
-            Some(read) => replace_if_unchanged(held, Target::Config, read, text.as_bytes())
-                .map_err(io_failure(&path))?,
+            Some(read) => {
+                replace_if_unchanged(held, Target::Config, read, text.as_bytes(), Flush::Now)
+                    .map_err(io_failure(&path))?
+            }
             None => match create_new(held, Target::Config, text.as_bytes())
                 .map_err(io_failure(&path))?
             {

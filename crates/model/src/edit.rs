@@ -25,6 +25,7 @@ pub enum StaleBase {
     Extra,
     Place,
     Position,
+    Section,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,7 +213,7 @@ pub fn extra_keys(note: &Note) -> Vec<ExtraKey> {
 #[must_use]
 pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -> Option<Op> {
     match op {
-        Op::AddSection { .. } | Op::SaveView { .. } => None,
+        Op::AddSection { .. } | Op::SaveView { .. } | Op::ChangeSection { .. } => None,
         Op::AddNote { .. } | Op::RestoreNote { .. } => Some(Op::RemoveNote {
             note: after?.note.id.clone(),
         }),

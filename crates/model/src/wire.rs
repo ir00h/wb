@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::canvas::{Canvas, CardPosition, SavedView, SectionPosition};
 use crate::id::{BoardId, NoteId, SectionId};
 use crate::note::{Note, Placement};
+use crate::section_edit::{MovedNote, SectionChange};
 use crate::sections::{SectionNode, SectionRef, SectionTree};
 use crate::tag::Tag;
 
@@ -154,6 +155,9 @@ pub enum Op {
     SaveView {
         view: SavedView,
     },
+    ChangeSection {
+        change: SectionChange,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -256,11 +260,29 @@ pub enum BodyChange {
 )]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Outcome {
-    Applied { note: NoteCard },
-    Conflict { current: NoteCard },
-    SectionAdded { section: SectionNode },
-    Placed { canvas: Canvas },
-    PlaceConflict { current: Canvas },
+    Applied {
+        note: NoteCard,
+    },
+    Conflict {
+        current: NoteCard,
+    },
+    SectionAdded {
+        section: SectionNode,
+    },
+    Placed {
+        canvas: Canvas,
+    },
+    PlaceConflict {
+        current: Canvas,
+    },
+    SectionsChanged {
+        sections: Vec<SectionNode>,
+        removed: Vec<SectionId>,
+        moved: Vec<MovedNote>,
+    },
+    SectionConflict {
+        sections: Vec<SectionNode>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

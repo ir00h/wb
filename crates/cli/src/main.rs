@@ -91,7 +91,10 @@ struct Global {
 enum Command {
     #[command(subcommand, about = "List, show and create boards")]
     Board(BoardCommand),
-    #[command(subcommand, about = "List and add the sections of a board")]
+    #[command(
+        subcommand,
+        about = "List, add, rename and move the sections of a board"
+    )]
     Section(SectionCommand),
     #[command(
         subcommand,

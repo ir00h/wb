@@ -19,10 +19,12 @@ use crate::folder::{self, Found, TRASH_FOLDER};
 use crate::history::{Moment, NoteHistory};
 use crate::lock::{BoardLocks, Held, LockError, LockKey};
 use crate::replace::{
-    Created, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
+    Created, Flush, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
     restore_note, trash_note,
 };
 use crate::{canvas, config, ids};
+
+mod sections;
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {
     let path = folder.join(BOARD_FILE);
@@ -202,6 +204,7 @@ impl Board {
     }
 
     pub fn apply(&self, op: Op) -> Result<Outcome, Error> {
+        let _a_sweep_that_cannot_finish_now_is_left_for_the_next_command = self.sweep();
         match op {
             Op::AddSection {
                 name,
@@ -224,6 +227,7 @@ impl Board {
             Op::SetHead { note, head } => self.set_head(&note, &head),
             Op::PlaceCards { cards, sections } => self.place(&cards, &sections),
             Op::SaveView { view } => self.change_canvas(|file| file.save_view(&view)),
+            Op::ChangeSection { change } => self.change_sections(&change),
         }
     }
 
@@ -438,7 +442,9 @@ impl Board {
                     note: NoteCard::of(&found.note, &sections),
                 });
             }
-            if let Some(written) = self.write_recorded(&held, &history, &found, edited)? {
+            if let Some(written) =
+                self.write_recorded(&held, &history, &found, edited, Flush::Now)?
+            {
                 return Ok(Outcome::Applied {
                     note: NoteCard::of(&written, &sections),
                 });
@@ -552,7 +558,7 @@ impl Board {
             }
             let moved = with_content(&found.note, &history.content(&version)?);
             let text = render(&moved);
-            if self.replace_note(&held, &found, &moved, &text)? {
+            if self.replace_note(&held, &found, &moved, &text, Flush::Now)? {
                 history
                     .move_head(&held, &version, &self.author)
                     .map_err(not_recorded(id))?;
@@ -578,10 +584,11 @@ impl Board {
         history: &NoteHistory,
         found: &Found,
         edited: Note,
+        flush: Flush,
     ) -> Result<Option<Note>, Error> {
         let versions = self.capture(held, history, found)?;
         let text = render(&edited);
-        if !self.replace_note(held, found, &edited, &text)? {
+        if !self.replace_note(held, found, &edited, &text, flush)? {
             return Ok(None);
         }
         #[cfg(test)]
@@ -601,8 +608,9 @@ impl Board {
         found: &Found,
         note: &Note,
         text: &str,
+        flush: Flush,
     ) -> Result<bool, Error> {
-        match self.rewrite(held, found, note, text)? {
+        match self.rewrite(held, found, note, text, flush)? {
             Replaced::Done => Ok(true),
             Replaced::Changed { .. } => Ok(false),
             Replaced::Gone => Err(Error::NoteNotFound {
@@ -618,6 +626,7 @@ impl Board {
         found: &Found,
         note: &Note,
         text: &str,
+        flush: Flush,
     ) -> Result<Replaced, Error> {
         let path = self.folder.join(&found.name);
         if found.text != text {
@@ -626,7 +635,7 @@ impl Board {
                 name: &found.name,
             };
             let replaced =
-                replace_if_unchanged(held, target, found.text.as_bytes(), text.as_bytes())
+                replace_if_unchanged(held, target, found.text.as_bytes(), text.as_bytes(), flush)
                     .map_err(io_failure(&path))?;
             if replaced != Replaced::Done {
                 return Ok(replaced);

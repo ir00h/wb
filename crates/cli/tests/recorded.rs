@@ -12,6 +12,8 @@ const HISTORY: &str = ".history";
 const LOG: &str = "log.jsonl";
 const NOTE_EXTENSION: &str = "md";
 const STEPS: &str = include_str!("recorded.json");
+const SECTION_STEPS: &str = include_str!("recorded_sections.json");
+const CONFIG: &str = "board.config.json";
 
 struct Recorded {
     scratch: Scratch,
@@ -272,14 +274,16 @@ fn words(args: &[Value]) -> Vec<&str> {
         .collect()
 }
 
-#[test]
-fn the_note_commands_answer_and_write_as_recorded() {
-    let mut recorded = Recorded::new("recorded");
-    let steps: Vec<Value> = serde_json::from_str(STEPS).expect("the recorded steps");
+fn replay(name: &str, steps: &str) {
+    let mut recorded = Recorded::new(name);
+    let steps: Vec<Value> = serde_json::from_str(steps).expect("the recorded steps");
     for step in &steps {
         let names = step["names"].as_str();
         if let Some(expected) = step["disk"].as_str() {
             recorded.disk(expected);
+        } else if let Some(expected) = step["config"].as_str() {
+            let config = fs::read_to_string(recorded.board().join(CONFIG)).expect("the config");
+            assert_eq!(recorded.clean(&config) + "\n", expected);
         } else if let Some(change) = step["then"].as_str() {
             recorded.then(change);
         } else if let Some(args) = step["quietly"].as_array() {
@@ -291,6 +295,16 @@ fn the_note_commands_answer_and_write_as_recorded() {
             recorded.compare(step, &run);
         }
     }
+}
+
+#[test]
+fn the_note_commands_answer_and_write_as_recorded() {
+    replay("recorded", STEPS);
+}
+
+#[test]
+fn the_section_commands_answer_and_write_as_recorded() {
+    replay("recorded-sections", SECTION_STEPS);
 }
 
 #[test]

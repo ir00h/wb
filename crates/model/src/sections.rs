@@ -1,4 +1,4 @@
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -56,6 +56,22 @@ pub enum Placed {
     Former(SectionId),
     Dropped,
     Unknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Follow {
+    Section(SectionPath),
+    NoSection,
+}
+
+impl Follow {
+    #[must_use]
+    pub fn path(self) -> Option<SectionPath> {
+        match self {
+            Follow::Section(path) => Some(path),
+            Follow::NoSection => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -162,6 +178,33 @@ impl SectionTree {
             Placed::Dropped => None,
             Placed::Current(_) | Placed::Unknown => Some(path.clone()),
         }
+    }
+
+    #[must_use]
+    pub fn to_follow(&self, path: &SectionPath) -> Option<Follow> {
+        match self.place(path) {
+            Placed::Former(id) => self.path_of(&id).map(Follow::Section),
+            Placed::Dropped => Some(Follow::NoSection),
+            Placed::Current(id) => {
+                let now = self.path_of(&id)?;
+                let respelled = now.to_string() != path.to_string()
+                    && self.longest_former_prefix(path.names()).is_some();
+                respelled.then_some(Follow::Section(now))
+            }
+            Placed::Unknown => None,
+        }
+    }
+
+    #[must_use]
+    pub fn parent_of(&self, id: &SectionId) -> Option<&SectionId> {
+        self.get(id)?.parent.as_ref()
+    }
+
+    #[must_use]
+    pub fn children_of(&self, id: &SectionId) -> Vec<SectionId> {
+        self.children(Some(id))
+            .map(|section| section.id.clone())
+            .collect()
     }
 
     #[must_use]

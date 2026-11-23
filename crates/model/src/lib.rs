@@ -13,6 +13,7 @@ mod history;
 mod id;
 pub mod log_line;
 mod note;
+mod section_edit;
 mod section_path;
 mod sections;
 mod tag;
@@ -43,10 +44,13 @@ pub use note::{
     KNOWN_KEYS, Note, NoteKind, Parsed, Placement, clean_body, clean_title, file_name,
     is_plain_key, parse, render, render_content, slug, with_content,
 };
+pub use section_edit::{
+    MovedNote, Removal, SectionChange, change_sections, inside, section_inverse,
+};
 pub use section_path::{
     EmptySectionPath, SECTION_SEPARATOR, SectionPath, same_section_name, section_name,
 };
-pub use sections::{Placed, SectionNode, SectionRef, SectionTree};
+pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
 pub use tag::{EmptyTag, Tag};
 pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,

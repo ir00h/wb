@@ -8,6 +8,8 @@ mod folder;
 mod held_sections;
 mod history;
 mod ids;
+#[cfg(test)]
+mod killed_sections;
 pub mod lock;
 #[cfg(test)]
 mod outside_writers;

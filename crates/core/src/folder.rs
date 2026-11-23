@@ -84,6 +84,13 @@ fn read(folder: &Path, name: String) -> Result<Read, Error> {
     })
 }
 
+pub fn named(folder: &Path, name: &str) -> Result<Option<Found>, Error> {
+    Ok(match read(folder, name.to_owned())? {
+        Read::Note(file) => Some(*file),
+        Read::Stray | Read::Missing => None,
+    })
+}
+
 pub fn scan(folder: &Path) -> Result<Scan, Error> {
     let mut scan = Scan::default();
     let names = note_file_names(folder)?;

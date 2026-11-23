@@ -13,7 +13,7 @@ use wb_model::{
 
 use crate::lock::{BoardLocks, LOCKS_FOLDER, LockKey};
 use crate::replace::hook::{Moment, at_the_next, before_the_next_exchange};
-use crate::replace::{Created, Replaced, Target, create_new, replace_if_unchanged};
+use crate::replace::{Created, Flush, Replaced, Target, create_new, replace_if_unchanged};
 use crate::{Board, Replacement, TRASH_FOLDER, Volume, Workspace};
 
 const VOLUME: &str = "WB_TEST_VOLUME";
@@ -272,7 +272,7 @@ fn a_file_is_not_written_under_a_lock_for_something_else() {
         .acquire(&[LockKey::Note(note.id.clone())], AT_ONCE)
         .expect("note lock");
 
-    let replaced = replace_if_unchanged(&held, Target::Config, b"{}\n", b"{ }\n");
+    let replaced = replace_if_unchanged(&held, Target::Config, b"{}\n", b"{ }\n", Flush::Now);
     assert!(
         replaced.is_err(),
         "the config was replaced under a note's lock: {replaced:?}"
@@ -310,12 +310,13 @@ fn a_new_file_never_replaces_one_that_is_there() {
     );
     assert_eq!(fs::read(&file).expect("note file"), before);
     assert_eq!(
-        replace_if_unchanged(&held, target, &before, b"second, longer").expect("answer"),
+        replace_if_unchanged(&held, target, &before, b"second, longer", Flush::Now)
+            .expect("answer"),
         Replaced::Done
     );
     assert_eq!(fs::read(&file).expect("note file"), b"second, longer");
     assert_eq!(
-        replace_if_unchanged(&held, target, &before, b"third").expect("answer"),
+        replace_if_unchanged(&held, target, &before, b"third", Flush::Now).expect("answer"),
         Replaced::Changed {
             now: b"second, longer".to_vec()
         }
@@ -454,7 +455,8 @@ fn a_file_that_changed_before_the_exchange_is_never_exchanged() {
     fs::write(&file, "written by another program").expect("outside edit");
 
     before_the_next_exchange(|_| panic!("the file was exchanged although it had changed"));
-    let replaced = replace_if_unchanged(&held, target, b"read earlier", b"new").expect("answer");
+    let replaced =
+        replace_if_unchanged(&held, target, b"read earlier", b"new", Flush::Now).expect("answer");
     before_the_next_exchange(|_| {});
 
     assert_eq!(

@@ -1,0 +1,112 @@
+[
+  {
+    "run": ["section", "rename", "Beds", "Plots"],
+    "answer": "--- stdout\nBeds is now Plots; 2 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rename", "plots", "PLOTS"],
+    "answer": "--- stdout\nPlots is now PLOTS; 2 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rename", "BEDS", "  Plots ", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"BEDS\",\n  \"from\": \"PLOTS\",\n  \"to\": \"Plots\",\n  \"notes\": [\n    \"HERBS\",\n    \"PLANT\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rename", "Plots", "seed trays"],
+    "answer": "--- stdout\n\n--- stderr\nThere is already a section \"Seed trays\" at the top level (TRAYS); sibling sections need different names.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rename", "Plots", "  "],
+    "answer": "--- stdout\n\n--- stderr\nA section needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rename", "Shed", "X"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Plots; Plots / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rename", "Plots / Spring", "Early / Late"],
+    "answer": "--- stdout\nPlots / Spring is now Plots / Early/Late; 1 note rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rename", "Seed trays", "Seed trays"],
+    "answer": "--- stdout\nSeed trays is now Seed trays; 0 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\nSeed trays      1      TRAYS        -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "list"],
+    "answer": "--- stdout\nID       TITLE       SECTION             TAGS\nSEED  Seed order  -                   -\nPLANT  Plant list  Plots               plan\nHERBS  Herbs       Plots / Early/Late  -\nCOMPOST  Compost     Seed trays          -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "show", "HERBS"],
+    "answer": "--- stdout\nHERBS  Herbs\nboard:    garden\nfile:     <tmp>/ws/garden/herbs-HERBS.md\nsection:  Plots / Early/Late\ntags:     -\n\nBasil.\n\nBacklinks: none\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "show"],
+    "answer": "--- stdout\nGarden (garden)\n5 notes, 1 in no section\n<tmp>/ws/garden\n\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\nSeed trays      1      TRAYS        -       -\n\nTags: plan (1)\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: -\nColour: -\nLayout: -\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Plots / Early/Late\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Plots\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["section", "move", "Plots / Early/Late", "--parent", "Seed trays"],
+    "answer": "--- stdout\nPlots / Early/Late is now Seed trays / Early/Late; 1 note rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "move", "Seed trays / Early/Late", "--parent", "none", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"SPRING\",\n  \"from\": \"Seed trays / Early/Late\",\n  \"to\": \"Early/Late\",\n  \"notes\": [\n    \"HERBS\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "move", "Early/Late", "--parent", "BEDS"],
+    "answer": "--- stdout\nEarly/Late is now Plots / Early/Late; 1 note rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "move", "Plots", "--parent", "Plots"],
+    "answer": "--- stdout\n\n--- stderr\n\"Plots\" cannot move into itself or a section inside it.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "move", "Plots", "--parent", "Plots / Early/Late"],
+    "answer": "--- stdout\n\n--- stderr\n\"Plots\" cannot move into itself or a section inside it.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "add", "Pots"],
+    "answer": "--- stdout\nPOTS\nPots\n--- stderr\n\n--- exit 0\n",
+    "names": "POTS"
+  },
+  {
+    "run": ["section", "add", "Pots", "--parent", "Plots"],
+    "answer": "--- stdout\nINNER\nPlots / Pots\n--- stderr\n\n--- exit 0\n",
+    "names": "INNER"
+  },
+  {
+    "run": ["section", "move", "Plots / Pots", "--parent", "none"],
+    "answer": "--- stdout\n\n--- stderr\nThere is already a section \"Pots\" at the top level (POTS); sibling sections need different names.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "move", "Plots", "--parent", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Plots; Plots / Early/Late; Plots / Pots; Seed trays; Pots.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "move", "Shed", "--parent", "none"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Plots; Plots / Early/Late; Plots / Pots; Seed trays; Pots.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "move", "Plots"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the following required arguments were not provided:\n  --parent <SECTION|none>\n\nUsage: wb section move --parent <SECTION|none> <SECTION>\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\n  Pots          0      INNER        -       -\nSeed trays      1      TRAYS        -       -\nPots            0      POTS        -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Plots / Early/Late\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Plots\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    },\n    {\n      \"id\": \"POTS\",\n      \"name\": \"Pots\"\n    },\n    {\n      \"id\": \"INNER\",\n      \"name\": \"Pots\",\n      \"parent\": \"BEDS\"\n    }\n  ]\n}\n"
+  }
+]

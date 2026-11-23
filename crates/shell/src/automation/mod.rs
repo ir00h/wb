@@ -100,15 +100,26 @@ impl Operation {
                 kind: "saveView",
                 note: None,
             },
+            Op::ChangeSection { .. } => Operation {
+                kind: "changeSection",
+                note: None,
+            },
         }
     }
 
     pub fn record(self, outcome: &Result<Outcome, Error>) {
         let outcome = match outcome {
-            Ok(Outcome::Applied { .. } | Outcome::SectionAdded { .. } | Outcome::Placed { .. }) => {
-                Ending::Applied
-            }
-            Ok(Outcome::Conflict { .. } | Outcome::PlaceConflict { .. }) => Ending::Conflict,
+            Ok(
+                Outcome::Applied { .. }
+                | Outcome::SectionAdded { .. }
+                | Outcome::Placed { .. }
+                | Outcome::SectionsChanged { .. },
+            ) => Ending::Applied,
+            Ok(
+                Outcome::Conflict { .. }
+                | Outcome::PlaceConflict { .. }
+                | Outcome::SectionConflict { .. },
+            ) => Ending::Conflict,
             Err(_) => Ending::Failed,
         };
         let mut counts = OPERATIONS.lock().unwrap_or_else(PoisonError::into_inner);

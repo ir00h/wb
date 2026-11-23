@@ -74,6 +74,8 @@ pub enum Error {
 pub enum Invalid {
     #[error("a section needs a name")]
     EmptySectionName,
+    #[error("\"{path}\" cannot move into itself or a section inside it")]
+    MoveIntoItself { path: String },
     #[error("a section called `{name}` already exists there; pick another name")]
     SectionNameTaken { name: String },
     #[error(

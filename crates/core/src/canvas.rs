@@ -6,7 +6,7 @@ use wb_model::{BOARD_FILE, BoardFile, Error};
 use crate::config::ATTEMPTS;
 use crate::failure::{io_failure, kept_changing, malformed, not_a_plain_file, not_text};
 use crate::lock::Held;
-use crate::replace::{Replaced, Target, replace_if_unchanged};
+use crate::replace::{Flush, Replaced, Target, replace_if_unchanged};
 
 pub fn change<T>(
     held: &Held,
@@ -23,8 +23,14 @@ pub fn change<T>(
             return Ok(answer);
         }
         let new = file.render().map_err(malformed(&path))?;
-        on_disk = match replace_if_unchanged(held, Target::BoardFile, &on_disk, new.as_bytes())
-            .map_err(io_failure(&path))?
+        on_disk = match replace_if_unchanged(
+            held,
+            Target::BoardFile,
+            &on_disk,
+            new.as_bytes(),
+            Flush::Now,
+        )
+        .map_err(io_failure(&path))?
         {
             Replaced::Done => return Ok(answer),
             Replaced::Changed { now } => now,

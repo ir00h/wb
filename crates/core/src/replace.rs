@@ -55,17 +55,24 @@ pub enum Renamed {
     Gone,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flush {
+    Now,
+    Later,
+}
+
 pub fn replace_if_unchanged(
     held: &Held,
     target: Target,
     read: &[u8],
     new: &[u8],
+    flush: Flush,
 ) -> io::Result<Replaced> {
     let temporary = held.temporary_file(&target.key())?;
     let path = target.path(held.board());
-    let replaced = replace_unless_changed(held.volume(), &temporary, &path, read, new);
+    let replaced = replace_unless_changed(held.volume(), &temporary, &path, read, new, flush);
     let _ = fs::remove_file(&temporary);
-    if matches!(replaced, Ok(Replaced::Done)) {
+    if matches!(replaced, Ok(Replaced::Done)) && flush == Flush::Now {
         sync_folder_of(&path);
     }
     replaced
@@ -77,11 +84,10 @@ pub fn create_new(held: &Held, target: Target, new: &[u8]) -> io::Result<Created
     #[cfg(test)]
     hook::run(hook::Moment::BeforeTheCreation, &path);
     let created = match held.volume().creation {
-        Creation::RenameWithoutReplacing => write_temporary(&temporary, new, None)
+        Creation::RenameWithoutReplacing => write_temporary(&temporary, new, None, Flush::Now)
             .and_then(|()| platform::rename_without_replacing(&temporary, &path)),
-        Creation::HardLink => {
-            write_temporary(&temporary, new, None).and_then(|()| fs::hard_link(&temporary, &path))
-        }
+        Creation::HardLink => write_temporary(&temporary, new, None, Flush::Now)
+            .and_then(|()| fs::hard_link(&temporary, &path)),
         Creation::CreateNew => write_in_place(&path, new),
     };
     let _ = fs::remove_file(&temporary);
@@ -181,13 +187,14 @@ fn replace_unless_changed(
     path: &Path,
     read: &[u8],
     new: &[u8],
+    flush: Flush,
 ) -> io::Result<Replaced> {
     let permissions = match fs::symlink_metadata(path) {
         Ok(entry) if !entry.file_type().is_file() => return Ok(Replaced::NotAPlainFile),
         Ok(entry) => Some(entry.permissions()),
         Err(_) => None,
     };
-    write_temporary(temporary, new, permissions)?;
+    write_temporary(temporary, new, permissions, flush)?;
     #[cfg(test)]
     hook::run(hook::Moment::BeforeTheLastLook, path);
     if let Some(stop) = look(path, read)? {
@@ -241,6 +248,7 @@ fn write_temporary(
     temporary: &Path,
     bytes: &[u8],
     permissions: Option<Permissions>,
+    flush: Flush,
 ) -> io::Result<()> {
     let _ = fs::remove_file(temporary);
     let mut file = OpenOptions::new()
@@ -251,7 +259,10 @@ fn write_temporary(
     if let Some(permissions) = permissions {
         file.set_permissions(permissions)?;
     }
-    file.sync_all()
+    match flush {
+        Flush::Now => file.sync_all(),
+        Flush::Later => Ok(()),
+    }
 }
 
 fn sync_folder_of(path: &Path) {

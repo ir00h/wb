@@ -5,18 +5,19 @@ use serde::Serialize;
 use serde_json::Value;
 use wb_core::NoteFile;
 use wb_model::{
-    BoardConfig, Error, HUE_MAX, HUE_MIN, Invalid, Op, Outcome, SectionId, SectionNode,
-    SectionPath, SectionRef, SectionTree, same_section_name,
+    BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, MovedNote, Op, Outcome, SectionChange,
+    SectionId, SectionNode, SectionPath, SectionRef, SectionTree, same_section_name,
 };
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
 use crate::notes;
-use crate::output::{emit, or_dash, table};
+use crate::output::{count, emit, or_dash, table};
 
 const LAYOUT_KEY: &str = "layout";
 pub const NEXT_KEY: &str = "next";
 const CREATE_HINT: &str = " (pass --create to add it)";
+const NO_SECTION: &str = "none";
 
 #[derive(Subcommand)]
 pub enum SectionCommand {
@@ -47,6 +48,31 @@ pub enum SectionCommand {
         )]
         hue: Option<f64>,
     },
+    #[command(
+        about = "Rename a section, and rewrite the notes in it so they follow",
+        long_about = "Rename a section. The config changes first, then every note in the section or a section inside it gets the new path in its `section:` line.\n\nJSON: {id, from, to, notes: [id]}"
+    )]
+    Rename {
+        #[arg(help = "The section: a path like `Beds / Spring`, or an id")]
+        section: String,
+        #[arg(help = "The new name")]
+        name: String,
+    },
+    #[command(
+        about = "Move a section into another one, or to the top level",
+        long_about = "Move a section, with what it holds, into another section or to the top level (`--parent none`). The notes in it get their new paths.\n\nJSON: {id, from, to, notes: [id]}"
+    )]
+    Move {
+        #[arg(help = "The section: a path or an id")]
+        section: String,
+        #[arg(
+            long,
+            required = true,
+            value_name = "SECTION|none",
+            help = "Where to: a section's path or id, or `none` for the top level"
+        )]
+        parent: Option<String>,
+    },
 }
 
 pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
@@ -66,6 +92,14 @@ pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
             };
             emit(cx.json, &add(cx, request)?, render_added)
         }
+        SectionCommand::Rename { section, name } => {
+            emit(cx.json, &rename(cx, &section, &name)?, render_changed)
+        }
+        SectionCommand::Move { section, parent } => emit(
+            cx.json,
+            &move_into(cx, &section, parent.as_deref().unwrap_or_default())?,
+            render_changed,
+        ),
     }
 }
 
@@ -357,4 +391,103 @@ fn name_taken(board: &BoardRef, name: &str, parent: Option<&SectionId>) -> Failu
 
 fn render_added(added: &AddedSection) -> String {
     format!("{}\n{}", added.id, added.path)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Changed {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    pub notes: Vec<String>,
+}
+
+fn found(sections: &SectionTree, text: &str) -> Result<SectionId> {
+    sections
+        .lookup(text)
+        .cloned()
+        .ok_or_else(|| missing_section(text, sections))
+}
+
+fn change_sections(
+    board: &BoardRef,
+    change: SectionChange,
+    parent: Option<&SectionId>,
+) -> Result<Vec<MovedNote>> {
+    let outcome = board
+        .board
+        .apply(Op::ChangeSection { change })
+        .map_err(|error| match error {
+            Error::Invalid {
+                problem: Invalid::SectionNameTaken { name },
+            } => name_taken(board, &name, parent),
+            other => Failure::from(other),
+        })?;
+    match outcome {
+        Outcome::SectionsChanged { moved, .. } => Ok(moved),
+        _ => fail!("the sections were written but cannot be read back"),
+    }
+}
+
+fn changed(
+    board: &BoardRef,
+    id: &SectionId,
+    from: String,
+    change: SectionChange,
+    parent: Option<&SectionId>,
+) -> Result<Changed> {
+    let moved = change_sections(board, change, parent)?;
+    Ok(Changed {
+        to: path_text(&board.sections()?, id),
+        id: id.to_string(),
+        from,
+        notes: moved
+            .into_iter()
+            .map(|moved| moved.note.to_string())
+            .collect(),
+    })
+}
+
+fn rename(cx: &Context, text: &str, name: &str) -> Result<Changed> {
+    let board = cx.board()?;
+    let sections = board.sections()?;
+    let id = found(&sections, text)?;
+    let from = path_text(&sections, &id);
+    let change = SectionChange::Rename {
+        section: id.clone(),
+        name: Change {
+            base: None,
+            to: name.to_owned(),
+        },
+    };
+    let parent = sections.parent_of(&id).cloned();
+    changed(&board, &id, from, change, parent.as_ref())
+}
+
+fn move_into(cx: &Context, text: &str, parent: &str) -> Result<Changed> {
+    let board = cx.board()?;
+    let sections = board.sections()?;
+    let id = found(&sections, text)?;
+    let parent = if parent.trim().eq_ignore_ascii_case(NO_SECTION) {
+        None
+    } else {
+        Some(found(&sections, parent)?)
+    };
+    let from = path_text(&sections, &id);
+    let change = SectionChange::Move {
+        section: id.clone(),
+        parent: Change {
+            base: None,
+            to: parent.clone(),
+        },
+    };
+    changed(&board, &id, from, change, parent.as_ref())
+}
+
+fn render_changed(changed: &Changed) -> String {
+    format!(
+        "{} is now {}; {} rewritten",
+        changed.from,
+        changed.to,
+        count(changed.notes.len(), "note", "notes")
+    )
 }

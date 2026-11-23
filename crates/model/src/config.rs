@@ -138,6 +138,13 @@ impl BoardConfig {
         self.sections.as_deref().unwrap_or_default()
     }
 
+    pub fn forget_former_paths(&mut self) {
+        self.former_paths.clear();
+        for entry in self.sections.iter_mut().flatten() {
+            entry.former_paths.clear();
+        }
+    }
+
     pub fn add_section(
         &mut self,
         id: &SectionId,
