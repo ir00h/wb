@@ -4,6 +4,7 @@ import type { CommandId } from "../domain/commands";
 import { selectedIn } from "../domain/selection";
 import { useWindow } from "../state/store";
 import { FitIcon, FitSelectionIcon, MinusIcon, PlusIcon } from "./icons";
+import { usePercentOnScreen } from "./zoomOnScreen";
 
 export type RunCommand = (command: CommandId) => void;
 
@@ -39,7 +40,7 @@ function ToolButton({
 }
 
 function ZoomLevel({ run }: { readonly run: RunCommand }) {
-  const percent = useWindow((state) => Math.round(state.input.view.zoom * 100));
+  const percent = usePercentOnScreen();
   return (
     <ToolButton command="actualSize" run={run} className="zoom-level">
       <span data-zoom-level>{percent}%</span>

@@ -19,6 +19,8 @@ import { removedNote } from "./journeys/removed-note.ts";
 import { savedView } from "./journeys/saved-view.ts";
 import { ringFollowsZoom, sectionTitleKeepsSelection, selection } from "./journeys/selection.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
+import { zoomPercent } from "./journeys/zoom-percent.ts";
+
 export const JOURNEYS: readonly Journey[] = [
   keyReadsOnlyInTheTable,
   windowOpens,
@@ -47,5 +49,6 @@ export const JOURNEYS: readonly Journey[] = [
   commandsAndToolbar,
   keyboards,
   floating,
+  zoomPercent,
   look,
 ];

@@ -18,6 +18,7 @@ import { Floating } from "./Floating";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
 import { Toast } from "./Toast";
 import { ViewTools } from "./ViewTools";
+import { zoomDrawn } from "./zoomOnScreen";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
@@ -103,6 +104,7 @@ function useViewPainter({ world, scaled, dots, rings }: Layers): void {
     const draw = (view: View) => {
       shown = view;
       place(view);
+      zoomDrawn(view.zoom);
       const ringed = rings.current;
       if (ringed !== null) {
         ringed.style.setProperty("--view-x", String(onDevicePixels(view.x)));
