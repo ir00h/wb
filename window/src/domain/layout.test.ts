@@ -213,3 +213,20 @@ describe("layout of stored positions", () => {
     }
   });
 });
+
+describe("a frame around a card dropped at its edge", () => {
+  const heights = new Map(garden.notes.map((entry) => [entry.id, 100]));
+
+  it("grows on every side to hold the whole card", () => {
+    const harvest = frameOf(layout(garden, heights), "s3").rect;
+    const corner = { x: harvest.x - 60, y: harvest.y - 30 };
+    const placed = layout(stored(garden, { n3: [corner.x, corner.y] }), heights);
+    expect(at(placed, "n3")).toEqual([corner.x, corner.y]);
+    expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n3").rect)).toBe(true);
+    const anchored = layout(
+      stored(garden, { n3: [corner.x, corner.y] }, { s3: [harvest.x, harvest.y, 300, 300] }),
+      heights,
+    );
+    expect(contains(frameOf(anchored, "s3").rect, cardOf(anchored, "n3").rect)).toBe(true);
+  });
+});

@@ -118,19 +118,13 @@ function placeKept(
   section: SectionId | null,
   plan: Plan,
   placed: Placed,
-): Columns | null {
-  if (notes.length === 0) {
-    return null;
-  }
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (const note of notes) {
+): Rect | null {
+  const rects = notes.map((note) => {
     const rect = keptRect(note, plan);
     placed.cards.push({ note: note.id, section, rect, stored: { x: rect.x, y: rect.y } });
-    right = Math.max(right, rect.x + rect.width);
-    bottom = Math.max(bottom, rect.y + rect.height);
-  }
-  return { right, bottom };
+    return rect;
+  });
+  return enclosing(rects);
 }
 
 function placeFrame(
@@ -155,20 +149,27 @@ function placeFrame(
     childX = rect.x + rect.width + COLUMN_GAP;
   }
   const kept = placeKept(plan.kept.get(section.id) ?? [], section.id, plan, placed);
+  const left = Math.min(start.x, (kept?.x ?? Infinity) - FRAME_PADDING);
+  const top = Math.min(start.y, (kept?.y ?? Infinity) - FRAME_PADDING);
   if (kept !== null) {
-    right = Math.max(right, kept.right);
-    bottom = Math.max(bottom, kept.bottom);
+    right = Math.max(right, kept.x + kept.width);
+    bottom = Math.max(bottom, kept.y + kept.height);
   }
   const rect = {
-    x: start.x,
-    y: start.y,
+    x: left,
+    y: top,
     width:
       Math.max(
         right + FRAME_PADDING,
         inside.x + CARD_WIDTH + FRAME_PADDING,
         start.x + (anchor?.width ?? 0),
-      ) - start.x,
-    height: Math.max(bottom + FRAME_PADDING - start.y, FRAME_MIN_HEIGHT, anchor?.height ?? 0),
+      ) - left,
+    height:
+      Math.max(
+        bottom + FRAME_PADDING,
+        start.y + FRAME_MIN_HEIGHT,
+        start.y + (anchor?.height ?? 0),
+      ) - top,
   };
   placed.frames.splice(index, 0, { section, depth, rect });
   return rect;
