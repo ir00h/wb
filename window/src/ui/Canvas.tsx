@@ -8,12 +8,10 @@ import {
 } from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
-import { shownArriving } from "../domain/arriving";
-import { withKeptCards } from "../domain/board";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { boundsOf, layout } from "../domain/layout";
 import { between, glideShare, type Point, type View } from "../domain/view";
-import { input, useWindow } from "../state/store";
+import { input, shownBoard, useWindow } from "../state/store";
 import { CardView } from "./CardView";
 import { SectionFrame } from "./SectionFrame";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
@@ -283,14 +281,14 @@ type Props = {
 export function Canvas({ snapshot, problem }: Props) {
   const heights = useWindow((state) => state.heights);
   const sessions = useWindow((state) => state.sessions);
-  const arriving = useWindow((state) => state.arriving);
+  const placing = useWindow((state) => state.placing);
   const panning = useWindow((state) => state.input.interaction.kind === "panning");
   const moving = useWindow((state) => state.input.interaction.kind === "draggingCards");
   const space = useWindow((state) => state.input.space);
   const gliding = useWindow((state) => state.gliding);
   const shown = useMemo(
-    () => shownArriving(withKeptCards(snapshot, sessions.values()), arriving),
-    [snapshot, sessions, arriving],
+    () => shownBoard(snapshot, sessions, placing),
+    [snapshot, sessions, placing],
   );
   const placed = useMemo(() => layout(shown, heights), [shown, heights]);
   const bounds = useMemo(() => boundsOf(placed), [placed]);

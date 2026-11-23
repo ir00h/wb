@@ -36,9 +36,9 @@ function cardsOf(file: Json): Json {
   return typeof cards === "object" && cards !== null ? (cards as Json) : {};
 }
 
-function withoutCard(file: Json, note: string): Json {
-  const { [note]: _dropped, ...cards } = cardsOf(file);
-  return { ...file, cards };
+function withoutCanvas(file: Json): Json {
+  const { cards: _cards, sections: _sections, ...rest } = file;
+  return rest;
 }
 
 async function pressAndDrag(
@@ -166,9 +166,9 @@ export const dragDrop: Journey = {
     assert.match(text, /^section: Harvest$/m, `the note file names Harvest:\n${text}`);
     const fileAfter = await boardFile(workspace);
     assert.deepEqual(
-      withoutCard(fileAfter, plants),
-      withoutCard(fileBefore, plants),
-      "board.json differs only in the dropped card",
+      withoutCanvas(fileAfter),
+      withoutCanvas(fileBefore),
+      "board.json differs only in its cards and sections",
     );
     assert.deepEqual(Object.keys(cardsOf(fileAfter)[plants] as Json), ["x", "y"]);
     const changed = changedFiles(hashesBefore, await treeHashes(join(workspace, BOARD)));

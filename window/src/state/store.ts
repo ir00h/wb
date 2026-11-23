@@ -2,7 +2,6 @@ import { create } from "zustand";
 import type { BoardId } from "../bindings/BoardId";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { Events } from "../bindings/Calls";
-import type { CardPosition } from "../bindings/CardPosition";
 import type { DraftSection } from "../bindings/DraftSection";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
@@ -10,8 +9,7 @@ import type { Outcome } from "../bindings/Outcome";
 import type { Place } from "../bindings/Place";
 import type { SectionId } from "../bindings/SectionId";
 import { call, listen, runsInDesktopShell } from "../bridge/desktop";
-import { type Arriving, arrived, NOTHING_ARRIVING, withArriving } from "../domain/arriving";
-import { applyEvents } from "../domain/board";
+import { applyEvents, withKeptCards } from "../domain/board";
 import { type CloseEvent, type Closing, NOT_CLOSING, stepClose } from "../domain/closing";
 import {
   beginEditing,
@@ -31,6 +29,7 @@ import {
   START,
   step,
 } from "../domain/interaction";
+import { type Placement, placementOf, shownPlacing, withoutNotes } from "../domain/placement";
 import { DEFAULT_VIEW, sameView } from "../domain/view";
 
 export const SAVE_PAUSE_MS = 700;
@@ -64,7 +63,7 @@ export type WindowState = {
   readonly gliding: boolean;
   readonly sessions: ReadonlyMap<NoteId, EditSession>;
   readonly heights: ReadonlyMap<NoteId, number>;
-  readonly arriving: Arriving;
+  readonly placing: readonly Placement[];
   readonly notice: Notice | null;
 };
 
@@ -74,7 +73,7 @@ export const useWindow = create<WindowState>(() => ({
   gliding: false,
   sessions: new Map(),
   heights: new Map(),
-  arriving: NOTHING_ARRIVING,
+  placing: [],
   notice: null,
 }));
 
@@ -189,19 +188,26 @@ function settle(board: BoardId, note: NoteId, outcome: Outcome): void {
   }
 }
 
-function settleArrivals(notes: readonly NoteId[]): void {
-  useWindow.setState((state) => ({ arriving: arrived(state.arriving, notes) }));
-}
-
 let landings: Promise<void> = Promise.resolve();
 
+export function shownBoard(
+  snapshot: BoardSnapshot,
+  sessions: ReadonlyMap<NoteId, EditSession>,
+  placing: readonly Placement[],
+): BoardSnapshot {
+  return shownPlacing(withKeptCards(snapshot, sessions.values()), placing);
+}
+
 function drop(cards: readonly Dropped[]): void {
-  const board = openSnapshot()?.board.id;
-  if (board === undefined) {
+  const state = useWindow.getState();
+  if (state.board.kind !== "open") {
     return;
   }
-  useWindow.setState((state) => ({ arriving: withArriving(state.arriving, cards) }));
-  landings = landings.then(() => land(board, cards));
+  const board = state.board.snapshot.board.id;
+  const shown = shownBoard(state.board.snapshot, state.sessions, state.placing);
+  const placement = placementOf(shown, state.heights, cards);
+  useWindow.setState({ placing: [...state.placing, placement] });
+  landings = landings.then(() => land(board, placement));
 }
 
 function placeFrom(card: NoteCard): Place | null {
@@ -246,10 +252,10 @@ async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): P
   }
 }
 
-async function place(board: BoardId, cards: readonly CardPosition[]): Promise<void> {
+async function place(board: BoardId, placement: Placement): Promise<void> {
   const answer = await call("apply", {
     board,
-    op: { type: "placeCards", cards: [...cards], sections: [] },
+    op: { type: "placeCards", cards: [...placement.cards], sections: [...placement.sections] },
   });
   switch (answer.kind) {
     case "replied":
@@ -272,29 +278,34 @@ async function place(board: BoardId, cards: readonly CardPosition[]): Promise<vo
   }
 }
 
-async function land(board: BoardId, cards: readonly Dropped[]): Promise<void> {
-  const notes = cards.map((card) => card.note);
+function notesNow(board: BoardId): ReadonlyMap<NoteId, NoteCard> {
+  const now = openSnapshot();
+  return new Map(now?.board.id === board ? now.notes.map((note) => [note.id, note]) : []);
+}
+
+async function land(board: BoardId, placement: Placement): Promise<void> {
   try {
-    const placed: CardPosition[] = [];
-    for (const card of cards) {
-      const now = openSnapshot();
-      const note =
-        now?.board.id === board ? now.notes.find((entry) => entry.id === card.note) : undefined;
-      if (note === undefined) {
-        settleArrivals([card.note]);
-        continue;
+    const left = new Set<NoteId>();
+    for (const [moved, to] of placement.moves) {
+      const note = notesNow(board).get(moved);
+      if (note === undefined || !(await moveInto(board, note, to))) {
+        left.add(moved);
       }
-      if (card.section !== null && !(await moveInto(board, note, card.section.to))) {
-        settleArrivals([card.note]);
-        continue;
-      }
-      placed.push({ note: card.note, from: card.from, to: card.to });
     }
-    if (placed.length > 0 && openSnapshot()?.board.id === board) {
-      await place(board, placed);
+    const present = notesNow(board);
+    for (const card of placement.cards) {
+      if (!present.has(card.note)) {
+        left.add(card.note);
+      }
+    }
+    const kept = withoutNotes(placement, left);
+    if ((kept.cards.length > 0 || kept.sections.length > 0) && openSnapshot()?.board.id === board) {
+      await place(board, kept);
     }
   } finally {
-    settleArrivals(notes);
+    useWindow.setState((state) => ({
+      placing: state.placing.filter((entry) => entry !== placement),
+    }));
   }
 }
 

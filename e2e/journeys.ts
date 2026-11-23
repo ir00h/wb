@@ -8,6 +8,7 @@ import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { look } from "./journeys/look.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
 import { panZoom } from "./journeys/pan-zoom.ts";
+import { placement } from "./journeys/placement.ts";
 import { quitDuringAConflict, quitKeepsTypedText } from "./journeys/quit.ts";
 import { removedNote } from "./journeys/removed-note.ts";
 import { savedView } from "./journeys/saved-view.ts";
@@ -31,6 +32,7 @@ export const JOURNEYS: readonly Journey[] = [
   sectionTitleKeepsSelection,
   ringFollowsZoom,
   dragDrop,
+  placement,
   savedView,
   look,
 ];
