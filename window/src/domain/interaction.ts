@@ -89,6 +89,7 @@ export type Interaction =
       readonly kind: "draggingCards";
       readonly button: Button;
       readonly grab: Point;
+      readonly pointer: Point;
       readonly cards: readonly DraggedCard[];
       readonly offset: Point;
       readonly landing: readonly SectionId[];
@@ -497,6 +498,7 @@ function dragCards(
       kind: "draggingCards",
       button: pressing.button,
       grab,
+      pointer: at,
       cards,
       offset: { x: 0, y: 0 },
       landing: [],
@@ -516,7 +518,7 @@ function follow(input: Input, drag: DraggingCards, at: Point, context: Context):
   return {
     state: {
       ...input,
-      interaction: { ...drag, offset, landing: same ? drag.landing : landing },
+      interaction: { ...drag, pointer: at, offset, landing: same ? drag.landing : landing },
     },
     effects: [],
   };
@@ -755,6 +757,14 @@ function removed(input: Input, note: NoteId): Step {
 }
 
 export function step(input: Input, event: InputEvent, context: Context): Step {
+  const next = stepped(input, event, context);
+  const drag = next.state.interaction;
+  return drag.kind === "draggingCards" && next.state.view !== input.view
+    ? { state: follow(next.state, drag, drag.pointer, context).state, effects: next.effects }
+    : next;
+}
+
+function stepped(input: Input, event: InputEvent, context: Context): Step {
   const state = input.interaction;
   switch (event.type) {
     case "pressed":

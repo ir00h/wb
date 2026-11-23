@@ -184,6 +184,28 @@ async function offPointer(app: RunningApp, grip: Grip, pointer: Point): Promise<
   );
 }
 
+async function keptUnderThePointer(app: RunningApp, note: string): Promise<string[]> {
+  const misses: string[] = [];
+  const { grip, at } = await gripOf(app, note);
+  const pointer = { x: at.x + 60, y: at.y + 40 };
+  await pressAndDrag(app, at, pointer, 1);
+  const changes: readonly [string, () => Promise<void>][] = [
+    ["a wheel pan", () => app.wheel(pointer, { dx: 60, dy: -45 })],
+    ["⌘=", () => app.press("Equal", { modifiers: ["Meta"] })],
+  ];
+  for (const [name, change] of changes) {
+    await change();
+    await app.waitFor(() => document.querySelector(".gliding") === null, { timeout: 3_000 });
+    const off = await offPointer(app, grip, pointer);
+    if (off > UNDER_THE_POINTER) {
+      misses.push(`after ${name} the card is ${off.toFixed(1)} px off the pointer`);
+    }
+  }
+  await app.press("Escape");
+  await app.pointer(pointer, "up");
+  return misses;
+}
+
 async function grabbedDuringAGlide(app: RunningApp, note: string): Promise<string[]> {
   await app.wheel({ x: 500, y: 400 }, { dx: -120, dy: -80 });
   const { grip, at } = await gripOf(app, note);
@@ -288,6 +310,11 @@ export const dragDrop: Journey = {
     );
     assert.deepEqual(await app.operations(), operationsBeforeEscape, "no operation was sent");
 
+    assert.deepEqual(
+      await keptUnderThePointer(app, plants),
+      [],
+      "a view change in the middle of a drag keeps the card under the pointer",
+    );
     assert.deepEqual(
       await grabbedDuringAGlide(app, swap),
       [],

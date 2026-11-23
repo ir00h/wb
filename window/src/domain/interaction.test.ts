@@ -772,6 +772,29 @@ describe("dragging cards", () => {
     expect(offset.y * zoom).toBeCloseTo(41, 9);
   });
 
+  it.each<[string, InputEvent]>([
+    [
+      "a wheel pan",
+      { type: "scrolled", at: { x: 300, y: 300 }, dx: 60, dy: -45, mods: NONE, target: "card" },
+    ],
+    ["a zoom key", key("Equal", CMD)],
+    ["a stopped glide", { type: "glideStopped", view: { x: -115, y: 49.5, zoom: 1.25 } }],
+  ])("%s in the middle of a drag keeps the card under the pointer", (_name, change) => {
+    const press = grab(a);
+    const pointer = { x: press.type === "pressed" ? press.at.x + 40 : 0, y: 0 };
+    const held = by(press, 40, 30);
+    const { input } = walk(START, [press, held, change]);
+    const drag = dragging(input);
+    expect(input.view).not.toEqual(START.view);
+    const at = held.type === "moved" ? held.at : pointer;
+    const grabbed = {
+      x: (drag.grab.x + drag.offset.x) * input.view.zoom + input.view.x,
+      y: (drag.grab.y + drag.offset.y) * input.view.zoom + input.view.y,
+    };
+    expect(grabbed.x).toBeCloseTo(at.x, 9);
+    expect(grabbed.y).toBeCloseTo(at.y, 9);
+  });
+
   it("starts a drag from the view a stopped glide shows, so the card stays under the pointer", () => {
     const shown = { x: -90, y: -272.5, zoom: 1 };
     const target = { ...START, view: { x: 0, y: 0, zoom: 0.5 } };
