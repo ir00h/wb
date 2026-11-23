@@ -4,6 +4,7 @@ extern crate alloc;
 
 mod board_file;
 mod calls;
+mod canvas;
 mod config;
 mod edit;
 mod error;
@@ -23,6 +24,9 @@ pub use calls::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardUpdate, Boards, CALLS,
     CLOSE_REQUESTED_EVENT, CallFailure, CallShape, CloseAnswer, Handler, OpenBoard, TITLE_BAR,
     TitleBar, call_shapes, dispatch, event_shapes,
+};
+pub use canvas::{
+    Canvas, CardPosition, Point, SAME_POSITION_WITHIN, SavedView, StoredCard, StoredFrame,
 };
 pub use config::{
     BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, SectionEntry, TagColour,

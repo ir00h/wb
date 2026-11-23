@@ -1,5 +1,6 @@
 mod attachments;
 mod board;
+mod canvas;
 mod config;
 mod failure;
 mod folder;

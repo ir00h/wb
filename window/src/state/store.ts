@@ -171,6 +171,8 @@ function settle(board: BoardId, note: NoteId, outcome: Outcome): void {
       edit(note, { type: "conflict", current: outcome.current.body });
       break;
     case "sectionAdded":
+    case "placed":
+    case "placeConflict":
       break;
     default:
       unreachable(outcome);

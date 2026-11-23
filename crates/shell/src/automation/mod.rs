@@ -92,13 +92,23 @@ impl Operation {
                 kind: "setHead",
                 note: Some(note.to_string()),
             },
+            Op::PlaceCards { .. } => Operation {
+                kind: "placeCards",
+                note: None,
+            },
+            Op::SaveView { .. } => Operation {
+                kind: "saveView",
+                note: None,
+            },
         }
     }
 
     pub fn record(self, outcome: &Result<Outcome, Error>) {
         let outcome = match outcome {
-            Ok(Outcome::Applied { .. } | Outcome::SectionAdded { .. }) => Ending::Applied,
-            Ok(Outcome::Conflict { .. }) => Ending::Conflict,
+            Ok(Outcome::Applied { .. } | Outcome::SectionAdded { .. } | Outcome::Placed { .. }) => {
+                Ending::Applied
+            }
+            Ok(Outcome::Conflict { .. } | Outcome::PlaceConflict { .. }) => Ending::Conflict,
             Err(_) => Ending::Failed,
         };
         let mut counts = OPERATIONS.lock().unwrap_or_else(PoisonError::into_inner);

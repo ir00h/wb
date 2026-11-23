@@ -22,7 +22,7 @@ use crate::replace::{
     Created, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
     restore_note, trash_note,
 };
-use crate::{config, ids};
+use crate::{canvas, config, ids};
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {
     let path = folder.join(BOARD_FILE);
@@ -208,7 +208,26 @@ impl Board {
             Op::RemoveNote { note } => self.remove_note(&note),
             Op::RestoreNote { note } => self.restore_note(&note),
             Op::SetHead { note, head } => self.set_head(&note, &head),
+            Op::PlaceCards { cards } => self.change_canvas(|file| file.place_cards(&cards)),
+            Op::SaveView { view } => self.change_canvas(|file| file.save_view(&view)),
         }
+    }
+
+    fn change_canvas(
+        &self,
+        mut edit: impl FnMut(&mut BoardFile) -> Result<(), Refused>,
+    ) -> Result<Outcome, Error> {
+        let held = self.lock(&LockKey::Config, "the board's canvas")?;
+        canvas::change(&held, |file| match edit(file) {
+            Ok(()) => Ok(Outcome::Placed {
+                canvas: file.canvas(),
+            }),
+            Err(Refused::Stale(_)) => Ok(Outcome::PlaceConflict {
+                current: file.canvas(),
+            }),
+            Err(Refused::Invalid(problem)) => Err(Error::Invalid { problem }),
+            Err(Refused::NoSection(section)) => Err(Error::SectionNotFound { section }),
+        })
     }
 
     fn sections(&self) -> Result<SectionTree, Error> {

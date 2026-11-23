@@ -1,0 +1,358 @@
+mod common;
+
+use std::fs::{self, File};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Barrier};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use common::{
+    ROLE, Scratch, add_note, add_section, apply_until_it_is_not_busy, open_board, setting,
+    spawn_role, wait_for,
+};
+use serde_json::{Value, json};
+use wb_core::Board;
+use wb_model::{
+    BOARD_FILE, BoardFile, CardPosition, Change, Error, NoteId, Op, Outcome, Place, Point,
+    SectionId, SectionRef,
+};
+
+const OTHER_PROCESS: &str = "a_canvas_writer_plays_its_role";
+const WORKSPACE: &str = "WB_TEST_WORKSPACE";
+const NOTE: &str = "WB_TEST_NOTE";
+const GARDEN: &str = "garden";
+const WRITERS: u32 = 8;
+const ROUNDS: u32 = 25;
+const KILLS: u32 = 12;
+const FILLER_CARDS: u32 = 6000;
+const UNKNOWN_KEYS: &str = r#"{
+  "version": 2,
+  "name": "Garden",
+  "cards": {
+    "nkept01": { "x": 5.0, "y": 6.0, "w": 300.0, "noteSection": "Beds", "pinned": true }
+  },
+  "sections": {},
+  "ui": { "snap": false },
+  "shelf": [1, 2]
+}
+"#;
+
+fn at(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+fn place(note: &NoteId, from: Option<Point>, to: Point) -> Op {
+    Op::PlaceCards {
+        cards: vec![CardPosition {
+            note: note.clone(),
+            from,
+            to: Some(to),
+        }],
+    }
+}
+
+fn board_file(board: &Board) -> Value {
+    serde_json::from_str(&fs::read_to_string(board.folder().join(BOARD_FILE)).expect("board.json"))
+        .expect("board.json is JSON")
+}
+
+fn with_unknown_keys(board: &Board) {
+    fs::write(board.folder().join(BOARD_FILE), UNKNOWN_KEYS).expect("board.json");
+}
+
+fn stored(board: &Board, note: &NoteId) -> Option<Point> {
+    BoardFile::parse(&fs::read_to_string(board.folder().join(BOARD_FILE)).expect("board.json"))
+        .expect("board file")
+        .stored_position(note)
+}
+
+#[test]
+fn a_placement_writes_the_named_card_and_nothing_else() {
+    let scratch = Scratch::new("canvas-one");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let tomato = add_note(&board, "Tomato", "Stake them.").id;
+    let notes_before = fs::read_dir(board.folder()).expect("folder").count();
+
+    let answer = board.apply(place(&tomato, None, at(240.0, 80.0)));
+
+    let Ok(Outcome::Placed { canvas }) = answer else {
+        panic!("the placement answered {answer:?}");
+    };
+    assert!(
+        canvas
+            .cards
+            .iter()
+            .any(|card| card.note == tomato && at(card.x, card.y).same_as(&at(240.0, 80.0)))
+    );
+    let mut wanted: Value = serde_json::from_str(UNKNOWN_KEYS).expect("json");
+    wanted["cards"][tomato.as_str()] = json!({ "x": 240.0, "y": 80.0 });
+    assert_eq!(board_file(&board), wanted);
+    assert_eq!(
+        fs::read_dir(board.folder()).expect("folder").count(),
+        notes_before
+    );
+}
+
+#[test]
+fn a_placement_from_a_position_the_card_no_longer_has_writes_nothing() {
+    let scratch = Scratch::new("canvas-stale");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let kept = NoteId::parse("nkept01").expect("id");
+
+    let answer = board.apply(place(&kept, Some(at(1.0, 1.0)), at(9.0, 9.0)));
+
+    let Ok(Outcome::PlaceConflict { current }) = answer else {
+        panic!("the stale placement answered {answer:?}");
+    };
+    assert!(at(current.cards[0].x, current.cards[0].y).same_as(&at(5.0, 6.0)));
+    assert_eq!(
+        fs::read_to_string(board.folder().join(BOARD_FILE)).expect("board.json"),
+        UNKNOWN_KEYS,
+        "a refused placement rewrote the file"
+    );
+}
+
+#[test]
+fn a_placement_never_makes_a_board_file() {
+    let scratch = Scratch::new("canvas-gone");
+    let board = scratch.garden();
+    let tomato = add_note(&board, "Tomato", "").id;
+    fs::remove_file(board.folder().join(BOARD_FILE)).expect("remove board.json");
+
+    let answer = board.apply(place(&tomato, None, at(1.0, 2.0)));
+
+    assert!(matches!(answer, Err(Error::Io { .. })), "{answer:?}");
+    assert!(!board.folder().join(BOARD_FILE).exists());
+}
+
+#[test]
+fn placements_made_at_the_same_time_lose_nothing() {
+    let scratch = Scratch::new("canvas-writers");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let notes: Vec<NoteId> = (0..WRITERS)
+        .map(|number| add_note(&board, &format!("Row {number}"), "").id)
+        .collect();
+    let start = Arc::new(Barrier::new(WRITERS as usize));
+    let writers: Vec<_> = (0..WRITERS)
+        .zip(&notes)
+        .map(|(number, note)| {
+            let (workspace, start, note) = (
+                scratch.path().to_path_buf(),
+                Arc::clone(&start),
+                note.clone(),
+            );
+            thread::spawn(move || {
+                let board = open_board(&workspace, GARDEN);
+                start.wait();
+                let mut from = None;
+                for round in 0..ROUNDS {
+                    let to = at(f64::from(number) * 1000.0, f64::from(round));
+                    let answer = apply_until_it_is_not_busy(&board, &place(&note, from, to));
+                    assert!(
+                        matches!(answer.answer, Ok(Outcome::Placed { .. })),
+                        "{:?}",
+                        answer.answer
+                    );
+                    from = Some(to);
+                }
+            })
+        })
+        .collect();
+    for writer in writers {
+        writer.join().expect("writer");
+    }
+
+    for (number, note) in (0..WRITERS).zip(&notes) {
+        assert_eq!(
+            stored(&board, note),
+            Some(at(f64::from(number) * 1000.0, f64::from(ROUNDS - 1))),
+            "the last position of writer {number} was lost"
+        );
+    }
+    let file = board_file(&board);
+    assert_eq!(file["shelf"], json!([1, 2]));
+    assert_eq!(file["cards"]["nkept01"]["pinned"], json!(true));
+}
+
+fn move_to(note: &NoteId, section: &SectionId) -> Op {
+    Op::MoveNote {
+        note: note.clone(),
+        place: Change {
+            base: None,
+            to: Place {
+                section: Some(SectionRef::Id {
+                    id: section.clone(),
+                }),
+                stack: None,
+                order: None,
+            },
+        },
+    }
+}
+
+#[test]
+fn a_placement_racing_a_move_of_the_same_note_loses_neither() {
+    let scratch = Scratch::new("canvas-move");
+    let board = scratch.garden();
+    let beds = section_id(board.apply(add_section("Beds")));
+    let harvest = section_id(board.apply(add_section("Harvest")));
+    let tomato = add_note(&board, "Tomato", "").id;
+    let start = Arc::new(Barrier::new(2));
+
+    let mover = {
+        let (workspace, start, tomato, sections) = (
+            scratch.path().to_path_buf(),
+            Arc::clone(&start),
+            tomato.clone(),
+            [beds.clone(), harvest.clone()],
+        );
+        thread::spawn(move || {
+            let board = open_board(&workspace, GARDEN);
+            start.wait();
+            for round in 0..ROUNDS {
+                let answer = apply_until_it_is_not_busy(
+                    &board,
+                    &move_to(&tomato, &sections[round as usize % 2]),
+                );
+                assert!(matches!(answer.answer, Ok(Outcome::Applied { .. })));
+            }
+        })
+    };
+    start.wait();
+    let mut from = None;
+    for round in 0..ROUNDS {
+        let to = at(f64::from(round), f64::from(round) * 2.0);
+        let answer = apply_until_it_is_not_busy(&board, &place(&tomato, from, to));
+        assert!(matches!(answer.answer, Ok(Outcome::Placed { .. })));
+        from = Some(to);
+    }
+    mover.join().expect("mover");
+
+    let last = f64::from(ROUNDS - 1);
+    assert_eq!(stored(&board, &tomato), Some(at(last, last * 2.0)));
+    let card = board
+        .snapshot()
+        .expect("snapshot")
+        .notes
+        .into_iter()
+        .find(|card| card.id == tomato)
+        .expect("tomato");
+    assert_eq!(card.section, Some(beds), "the last move was lost");
+}
+
+fn section_id(answer: Result<Outcome, Error>) -> SectionId {
+    match answer {
+        Ok(Outcome::SectionAdded { section }) => section.id,
+        other => panic!("adding a section answered {other:?}"),
+    }
+}
+
+fn ready_marker(workspace: &Path) -> PathBuf {
+    workspace.join("ready")
+}
+
+#[test]
+fn a_canvas_writer_plays_its_role() {
+    let Ok(role) = std::env::var(ROLE) else {
+        return;
+    };
+    assert_eq!(role, "place-forever");
+    let workspace = PathBuf::from(setting(WORKSPACE));
+    let note = NoteId::parse(&setting(NOTE)).expect("note id");
+    let board = open_board(&workspace, GARDEN);
+    let mut from = stored(&board, &note);
+    let mut step = from.map_or(0.0, |point| point.x);
+    loop {
+        step += 1.0;
+        let to = at(step, step);
+        let answer = apply_until_it_is_not_busy(&board, &place(&note, from, to));
+        assert!(matches!(answer.answer, Ok(Outcome::Placed { .. })));
+        from = Some(to);
+        if !ready_marker(&workspace).exists() {
+            File::create(ready_marker(&workspace)).expect("marker");
+        }
+    }
+}
+
+fn a_little_while(trial: u32) -> Duration {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |now| now.subsec_nanos());
+    Duration::from_micros(u64::from(nanos % 200_000) + u64::from(trial % 3) * 50_000)
+}
+
+fn watch_for_a_torn_file(board: &Board, during: Duration) -> Option<String> {
+    let path = board.folder().join(BOARD_FILE);
+    let until = Instant::now() + during;
+    while Instant::now() < until {
+        let text = fs::read(&path).unwrap_or_default();
+        if !text.trim_ascii_end().ends_with(b"}") {
+            return Some(format!("it held {} bytes and no end", text.len()));
+        }
+    }
+    None
+}
+
+fn with_many_cards(board: &Board) {
+    let mut file: Value = serde_json::from_str(UNKNOWN_KEYS).expect("json");
+    for number in 0..FILLER_CARDS {
+        file["cards"][format!("nfill{number:04}")] =
+            json!({ "x": f64::from(number), "y": 0.0, "noteSection": "Beds / Raised beds" });
+    }
+    fs::write(
+        board.folder().join(BOARD_FILE),
+        serde_json::to_string_pretty(&file).expect("json"),
+    )
+    .expect("board.json");
+}
+
+#[test]
+fn a_writer_killed_while_it_places_leaves_the_old_file_or_the_new_one() {
+    let scratch = Scratch::new("canvas-kill");
+    let board = scratch.garden();
+    with_many_cards(&board);
+    let tomato = add_note(&board, "Tomato", "").id;
+    let root = scratch.path().to_string_lossy().into_owned();
+    let mut last = 0.0;
+    for trial in 0..KILLS {
+        let _ = fs::remove_file(ready_marker(scratch.path()));
+        let mut writer = spawn_role(
+            OTHER_PROCESS,
+            "place-forever",
+            &[(WORKSPACE, root.as_str()), (NOTE, tomato.as_str())],
+        );
+        wait_for("the writer's first placement", || {
+            ready_marker(scratch.path()).exists()
+        });
+        let torn = watch_for_a_torn_file(&board, a_little_while(trial));
+        writer.kill().expect("kill the writer");
+        writer.wait().expect("writer gone");
+        assert_eq!(
+            torn, None,
+            "trial {trial}: a reader saw a board file being written"
+        );
+
+        let file = board_file(&board);
+        let x = file["cards"][tomato.as_str()]["x"].as_f64().expect("x");
+        assert_eq!(file["cards"][tomato.as_str()]["y"].as_f64(), Some(x));
+        assert!(
+            x > last && x.fract() == 0.0,
+            "trial {trial}: {x} after {last}"
+        );
+        assert_eq!(file["shelf"], json!([1, 2]), "trial {trial}");
+        assert_eq!(
+            file["cards"]["nkept01"]["pinned"],
+            json!(true),
+            "trial {trial}"
+        );
+        assert_eq!(
+            file["cards"].as_object().map(serde_json::Map::len),
+            Some(FILLER_CARDS as usize + 2),
+            "trial {trial}"
+        );
+        last = x;
+    }
+}

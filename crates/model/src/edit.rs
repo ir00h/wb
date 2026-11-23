@@ -2,6 +2,7 @@ use alloc::borrow::ToOwned;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
+use crate::canvas::CardPosition;
 use crate::error::Invalid;
 use crate::history::VersionId;
 use crate::note::{KNOWN_KEYS, Note, Placement, can_keep, clean_body, clean_title, is_plain_key};
@@ -23,6 +24,7 @@ pub enum StaleBase {
     Source,
     Extra,
     Place,
+    Position,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,7 +212,7 @@ pub fn extra_keys(note: &Note) -> Vec<ExtraKey> {
 #[must_use]
 pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -> Option<Op> {
     match op {
-        Op::AddSection { .. } => None,
+        Op::AddSection { .. } | Op::SaveView { .. } => None,
         Op::AddNote { .. } | Op::RestoreNote { .. } => Some(Op::RemoveNote {
             note: after?.note.id.clone(),
         }),
@@ -242,6 +244,16 @@ pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -
                 base: Some(Place::of(&after?.note.placement)),
                 to: Place::of(&before?.note.placement),
             },
+        }),
+        Op::PlaceCards { cards } => Some(Op::PlaceCards {
+            cards: cards
+                .iter()
+                .map(|card| CardPosition {
+                    note: card.note.clone(),
+                    from: card.to,
+                    to: card.from,
+                })
+                .collect(),
         }),
         Op::SetHead { note, .. } => Some(Op::SetHead {
             note: note.clone(),

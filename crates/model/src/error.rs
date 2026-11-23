@@ -90,4 +90,12 @@ pub enum Invalid {
         "the front matter key `{key}` cannot be set this way: the app owns it, or it would not read back as written"
     )]
     UnusableKey { key: String },
+    #[error("the card `{note}` was given a position that is not a pair of finite numbers")]
+    Position { note: NoteId },
+    #[error("the card `{note}` was named twice in one placement")]
+    RepeatedCard { note: NoteId },
+    #[error("a view needs finite numbers and a zoom above 0")]
+    View,
+    #[error("`{key}` in the board file is not an object, so nothing was written into it")]
+    CanvasNotWritable { key: String },
 }
