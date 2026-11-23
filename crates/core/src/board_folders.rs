@@ -51,6 +51,12 @@ impl Workspace {
                 to,
                 place,
             } => self.move_note_between(&note, &from, &to, &place),
+            WorkspaceOp::CopyNote {
+                note,
+                from,
+                to,
+                place,
+            } => self.copy_note_to(&note, &from, &to, &place),
         }
     }
 

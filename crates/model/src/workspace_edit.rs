@@ -38,6 +38,12 @@ pub enum WorkspaceOp {
         to: BoardId,
         place: Change<Place>,
     },
+    CopyNote {
+        note: NoteId,
+        from: BoardId,
+        to: BoardId,
+        place: Place,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -64,6 +70,12 @@ pub enum WorkspaceOutcome {
     },
     NoteMoved {
         note: NoteCard,
+        board: BoardId,
+        attachments: bool,
+    },
+    NoteCopied {
+        note: NoteCard,
+        of: NoteId,
         board: BoardId,
         attachments: bool,
     },
@@ -122,6 +134,14 @@ pub fn workspace_inverse(
                     to: Place::of(&before?.note.placement),
                 },
             }))
+        }
+        (WorkspaceOp::CopyNote { .. }, WorkspaceOutcome::NoteCopied { note, board, .. }) => {
+            Some(Undo::Board {
+                board: board.clone(),
+                op: Op::RemoveNote {
+                    note: note.id.clone(),
+                },
+            })
         }
         _ => None,
     }

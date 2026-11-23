@@ -50,8 +50,8 @@ pub use layout::{
 };
 pub use move_record::{MoveRecord, Spot};
 pub use note::{
-    KNOWN_KEYS, Note, NoteKind, Parsed, Placement, clean_body, clean_title, file_name,
-    is_plain_key, parse, render, render_content, slug, with_content,
+    KNOWN_KEYS, Note, NoteKind, Parsed, Placement, attachments_retargeted, clean_body, clean_title,
+    copy_as, file_name, is_plain_key, parse, render, render_content, slug, with_content,
 };
 pub use section_edit::{
     LayoutChange, MovedNote, NoteBack, Removal, RemovedSection, Role, SectionChange,

@@ -369,3 +369,129 @@ fn a_move_followed_by_its_inverse_gives_both_boards_back() {
     );
     assert_eq!(seen(common::tree_bytes(two.scratch.path())), untouched);
 }
+
+fn copy_op(two: &Two, to: &Board) -> WorkspaceOp {
+    WorkspaceOp::CopyNote {
+        note: two.note.clone(),
+        from: two.garden.id().clone(),
+        to: to.id().clone(),
+        place: Place::default(),
+    }
+}
+
+#[test]
+fn a_copy_is_a_note_of_its_own_with_its_attachments_and_where_it_came_from() {
+    let two = Two::new("copy-own");
+    let link = format!("[map](files/{}/map.txt)", two.note);
+    two.garden
+        .apply(Op::EditNote {
+            note: two.note.clone(),
+            edit: NoteEdit {
+                title: None,
+                body: Some(BodyChange::Append { text: link }),
+            },
+        })
+        .expect("a link to the attachment");
+    let original = fs::read(two.garden.note_file(&two.note).expect("file").path).expect("bytes");
+    let head = two
+        .garden
+        .history(&two.note)
+        .expect("history")
+        .head()
+        .map(|version| version.id.clone())
+        .expect("a head");
+    for to in [&two.kitchen, &two.garden] {
+        let copied = two.workspace.apply(copy_op(&two, to)).expect("copied");
+        let WorkspaceOutcome::NoteCopied {
+            note,
+            of,
+            board,
+            attachments,
+        } = copied
+        else {
+            panic!("{copied:?}")
+        };
+        assert_ne!(note.id, two.note);
+        assert_eq!((&of, &board, attachments), (&two.note, to.id(), true));
+        let copy = to.note(&note.id).expect("the copy");
+        assert_eq!(copy.title, "Plant list");
+        assert!(
+            copy.body
+                .contains(&format!("[map](files/{}/map.txt)", note.id)),
+            "{}",
+            copy.body
+        );
+        assert!(
+            to.folder()
+                .join("files")
+                .join(note.id.as_str())
+                .join("map.txt")
+                .is_file()
+        );
+        let log = fs::read_to_string(
+            to.folder()
+                .join(".history")
+                .join(note.id.as_str())
+                .join("log.jsonl"),
+        )
+        .expect("the copy's history");
+        assert_eq!(log.lines().count(), 1);
+        assert!(
+            log.contains(&format!(
+                "\"copiedFrom\":\"garden#{}@{}\"",
+                two.note,
+                head.as_str()
+            )),
+            "{log}"
+        );
+    }
+    assert_eq!(
+        fs::read(two.garden.note_file(&two.note).expect("file").path).expect("bytes"),
+        original
+    );
+}
+
+#[test]
+fn a_copy_followed_by_its_inverse_gives_the_boards_back() {
+    let two = Two::new("copy-inverse");
+    let seen = || {
+        let files = common::tree_bytes(two.scratch.path());
+        let live: Vec<String> = [&two.garden, &two.kitchen]
+            .iter()
+            .flat_map(|board| board.notes().expect("notes"))
+            .map(|file| file.note.id.to_string())
+            .collect();
+        files
+            .into_iter()
+            .filter(|(path, _)| !path.contains(".locks/") && !path.contains(".trash/"))
+            .filter(|(path, _)| {
+                !path.contains(".history/")
+                    || live
+                        .iter()
+                        .any(|id| path.contains(&format!(".history/{id}/")))
+            })
+            .filter(|(path, _)| {
+                !path.contains("/files/")
+                    || live
+                        .iter()
+                        .any(|id| path.contains(&format!("/files/{id}/")))
+            })
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    for to in [&two.kitchen, &two.garden] {
+        let before = seen();
+        let op = copy_op(&two, to);
+        let outcome = two.workspace.apply(op.clone()).expect("copied");
+        assert_ne!(seen(), before);
+        let Some(Undo::Board { board, op: back }) = workspace_inverse(&op, &outcome, None, None)
+        else {
+            panic!("no inverse")
+        };
+        two.workspace
+            .board(&board)
+            .expect("the board")
+            .apply(back)
+            .expect("removed");
+        assert_eq!(seen(), before);
+    }
+}

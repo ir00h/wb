@@ -1,25 +1,31 @@
 use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
 use wb_model::{
     BoardId, Change, Error, HISTORY_FOLDER, MoveRecord, NoteCard, NoteId, NoteKind, Op, Outcome,
-    Place, Spot, WorkspaceOutcome, render,
+    Place, Placement, Spot, WorkspaceOutcome, attachments_retargeted, copy_as, file_name, render,
+    render_content,
 };
 
 use super::Board;
-use crate::attachments;
-use crate::config;
-use crate::failure::{io_failure, kept_changing, lock_failure};
+use crate::attachments::{self, ATTACHMENTS_FOLDER};
+use crate::failure::{io_failure, kept_changing, lock_failure, not_recorded};
+use crate::history::NoteHistory;
 use crate::lock::{Held, LOCKS_FOLDER, LockError, LockKey};
-use crate::replace::{Flush, Renamed, Replaced, cross_note, move_without_replacing, sync_folder};
+use crate::replace::{
+    Created, Flush, Renamed, Replaced, Target, create_new, cross_note, move_without_replacing,
+    sync_folder,
+};
 use crate::workspace::Workspace;
+use crate::{config, ids};
 
 const MOVES_FOLDER: &str = "moves";
 const RECORD_EXTENSION: &str = "json";
 const TEMPORARY_EXTENSION: &str = "tmp";
 const ASSETS_FOLDER: &str = "assets";
 const ASSET_NAME_MARKS: &str = "._-";
+const STAGING_EXTENSION: &str = "copying";
 
 struct Records {
     folder: PathBuf,
@@ -415,4 +421,175 @@ fn place(target: &Board, ends: &Ends, record: &MoveRecord) -> Result<(), Error> 
         }
     }
     Err(kept_changing(target.folder()))
+}
+
+fn hold_for_a_copy(
+    source: &Board,
+    target: &Board,
+    note: &NoteId,
+    copy: &NoteId,
+) -> Result<(Held, Option<Held>), LockError> {
+    if source.id == target.id {
+        let both = source
+            .locks
+            .acquire_with_the_config_shared(&[note.clone(), copy.clone()], source.lock_deadline)?;
+        return Ok((both, None));
+    }
+    let take_source = || {
+        source.locks.acquire(
+            std::slice::from_ref(&LockKey::Note(note.clone())),
+            source.lock_deadline,
+        )
+    };
+    let take_target = || {
+        target
+            .locks
+            .acquire_with_the_config_shared(std::slice::from_ref(copy), target.lock_deadline)
+    };
+    if source.id < target.id {
+        let first = take_source()?;
+        Ok((first, Some(take_target()?)))
+    } else {
+        let first = take_target()?;
+        Ok((take_source()?, Some(first)))
+    }
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| entry.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn copy_attachments(from: &Path, to: &Path) -> Result<(), Error> {
+    let staging = to.with_file_name(format!(
+        ".{}.{STAGING_EXTENSION}",
+        to.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    ));
+    let _ = fs::remove_dir_all(&staging);
+    copy_tree(from, &staging).map_err(io_failure(from))?;
+    match move_without_replacing(&staging, to).map_err(io_failure(&staging))? {
+        Renamed::Done => Ok(()),
+        Renamed::Taken | Renamed::Gone => {
+            let _ = fs::remove_dir_all(&staging);
+            Err(Error::FileExists {
+                path: to.display().to_string(),
+            })
+        }
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+impl Workspace {
+    pub(crate) fn copy_note_to(
+        &self,
+        note: &NoteId,
+        from: &BoardId,
+        to: &BoardId,
+        place: &Place,
+    ) -> Result<WorkspaceOutcome, Error> {
+        let source = self.board(from)?;
+        let target = if from == to {
+            source.clone()
+        } else {
+            self.board(to)?
+        };
+        self.finish_moves_touching(from)?;
+        self.finish_moves_touching(to)?;
+        for _ in 0..config::ATTEMPTS {
+            let mut taken = target.taken_note_ids()?;
+            taken.extend(names_in(&target.folder().join(ATTACHMENTS_FOLDER)));
+            taken.extend(names_in(&target.folder().join(HISTORY_FOLDER)));
+            let copy_id = ids::new_note_id(|id| taken.contains(id.as_str()));
+            let (held, other) = hold_for_a_copy(&source, &target, note, &copy_id)
+                .map_err(lock_failure(source.folder(), &format!("the note `{note}`")))?;
+            let held_target = other.as_ref().unwrap_or(&held);
+            let found = source.find(note)?;
+            let sections = target.sections()?;
+            let section = match &place.section {
+                Some(reference) => Some(
+                    sections
+                        .current_ref(reference)
+                        .and_then(|id| sections.path_of(id))
+                        .ok_or_else(|| Error::SectionNotFound {
+                            section: reference.clone(),
+                        })?,
+                ),
+                None => None,
+            };
+            let placement = Placement {
+                section,
+                stack: place.stack.clone(),
+                order: place.order,
+            };
+            let mut copy = copy_as(&found.note, copy_id.clone(), placement);
+            let attached = attachments::on_the_board(source.folder(), note);
+            let has_attachments = attached.is_dir();
+            if has_attachments {
+                copy_attachments(
+                    &attached,
+                    &attachments::on_the_board(target.folder(), &copy_id),
+                )?;
+                copy.body = attachments_retargeted(&copy.body, note, &copy_id);
+            }
+            if from != to {
+                copy_pictures(source.folder(), target.folder(), &copy.body)?;
+            }
+            let (name, text) = (file_name(&copy), render(&copy));
+            let path = target.folder().join(&name);
+            let created = create_new(
+                held_target,
+                Target::Note {
+                    id: &copy_id,
+                    name: &name,
+                },
+                text.as_bytes(),
+            )
+            .map_err(io_failure(&path))?;
+            if created == Created::Exists {
+                let _ = fs::remove_dir_all(attachments::on_the_board(target.folder(), &copy_id));
+                continue;
+            }
+            let copied_from = source
+                .history(note)?
+                .head()
+                .map(|head| format!("{from}#{note}@{}", head.id.as_str()));
+            NoteHistory::of(target.folder(), &copy_id)
+                .record_copy(
+                    held_target,
+                    &render_content(&copy),
+                    &target.author,
+                    copied_from,
+                )
+                .map_err(not_recorded(&copy_id))?;
+            return Ok(WorkspaceOutcome::NoteCopied {
+                note: NoteCard::of(&copy, &sections),
+                of: note.clone(),
+                board: to.clone(),
+                attachments: has_attachments,
+            });
+        }
+        Err(kept_changing(target.folder()))
+    }
 }

@@ -102,7 +102,7 @@ enum Command {
     Section(SectionCommand),
     #[command(
         subcommand,
-        about = "List, show, add and edit notes, and their versions"
+        about = "List, show, add, edit, move and copy notes, and their versions"
     )]
     Note(NoteCommand),
 }

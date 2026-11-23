@@ -328,3 +328,37 @@ fn a_move_killed_before_a_removal_of_either_board_is_finished_first() {
     assert_eq!(two.attached_on(&two.kitchen), ATTACHED.len());
     assert_eq!(two.records(), 0);
 }
+
+#[test]
+fn a_copy_killed_before_its_note_is_written_shows_no_copy_and_leaves_the_original() {
+    let two = Two::new("copy-killed");
+    let original = fs::read(two.garden.note_file(&two.note).expect("file").path).expect("bytes");
+    let copy = || WorkspaceOp::CopyNote {
+        note: two.note.clone(),
+        from: two.garden.id().clone(),
+        to: two.kitchen.id().clone(),
+        place: Place::default(),
+    };
+    at_the_next(Moment::BeforeTheCreation, |_: &Path| panic!("killed"));
+    let killed = catch_unwind(AssertUnwindSafe(|| two.workspace.apply(copy())));
+    assert!(killed.is_err(), "the copy was not killed");
+    assert!(
+        two.kitchen.notes().expect("notes").is_empty(),
+        "half a copy is shown"
+    );
+    assert_eq!(
+        fs::read(two.garden.note_file(&two.note).expect("file").path).expect("bytes"),
+        original
+    );
+    let copied = two.workspace.apply(copy()).expect("copied again");
+    let WorkspaceOutcome::NoteCopied { note, .. } = copied else {
+        panic!("{copied:?}")
+    };
+    assert_eq!(two.kitchen.notes().expect("notes").len(), 1);
+    assert_eq!(
+        fs::read_dir(two.kitchen.folder().join("files").join(note.id.as_str()))
+            .expect("its attachments")
+            .count(),
+        ATTACHED.len()
+    );
+}

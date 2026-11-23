@@ -121,6 +121,28 @@ impl NoteHistory {
         self.record_onto(held, history, content, author, Moment::now())
     }
 
+    pub fn record_copy(
+        &self,
+        held: &Held,
+        content: &str,
+        author: &Author,
+        copied_from: Option<String>,
+    ) -> Result<(), Error> {
+        self.check(held)?;
+        let moment = Moment::now();
+        let history = self.read()?;
+        let hash = sha256_hex(content.as_bytes());
+        let Some(mut version) = history.record(&hash, author, moment.at(), new_version_id(moment))
+        else {
+            return Ok(());
+        };
+        version.copied_from = copied_from;
+        self.store_object(&hash, content)?;
+        let id = version.id.clone();
+        self.append(&Event::Version(version))?;
+        self.write_head(&id)
+    }
+
     pub fn move_head(&self, held: &Held, version: &Version, author: &Author) -> Result<(), Error> {
         self.check(held)?;
         self.append(&Event::Head {

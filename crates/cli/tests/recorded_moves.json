@@ -115,5 +115,72 @@
   {
     "run": ["board", "list"],
     "answer": "--- stdout\nID            NAME     NOTES  HUE  REPOS\ngarden        Garden   7      -    -\ngarden/seeds  Seeds    0      -    -\nkitchen       Kitchen  2      -    -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "copy", "PLANT"],
+    "answer": "--- stdout\nCOPYONE\n<tmp>/ws/garden/plant-list-COPYONE.md\nIts attachments were copied with it\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYONE"
+  },
+  {
+    "file": "garden/plant-list-COPYONE.md",
+    "text": "---\nid: COPYONE\nsection: Seed trays\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n"
+  },
+  {
+    "run": ["note", "copy", "COMPOST", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COPYTWO\",\n  \"of\": \"garden#COMPOST\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/compost-COPYTWO.md\",\n  \"section\": null,\n  \"attachments\": true\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYTWO"
+  },
+  {
+    "file": "garden/files/COPYTWO/bed map.txt",
+    "text": "map\n"
+  },
+  {
+    "run": ["note", "copy", "PLANT", "--section", "none", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COPYTHREE\",\n  \"of\": \"garden#PLANT\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/plant-list-COPYTHREE.md\",\n  \"section\": null,\n  \"attachments\": true\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYTHREE"
+  },
+  {
+    "run": ["note", "copy", "PLANT", "--to-board", "kitchen", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COPYFOUR\",\n  \"of\": \"garden#PLANT\",\n  \"board\": \"kitchen\",\n  \"path\": \"<tmp>/ws/kitchen/plant-list-COPYFOUR.md\",\n  \"section\": null,\n  \"attachments\": true\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYFOUR"
+  },
+  {
+    "run": ["note", "copy", "PLANT", "--to-board", "kitchen", "--section", "Pots"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Pots\" on this board (pass --create to add it); sections: Shelves.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "copy", "PLANT", "--to-board", "kitchen", "--section", "Pots", "--create"],
+    "answer": "--- stdout\nCOPYFIVE\n<tmp>/ws/kitchen/plant-list-COPYFIVE.md\nIts attachments were copied with it\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYFIVE"
+  },
+  {
+    "run": ["note", "copy", "nrules02"],
+    "answer": "--- stdout\nCOPYSIX\n<tmp>/ws/garden/rules-COPYSIX.md\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYSIX"
+  },
+  {
+    "file": "garden/rules-COPYSIX.md",
+    "text": "---\nid: COPYSIX\n---\n\n# Rules\n\nBe brief.\n"
+  },
+  {
+    "run": ["note", "copy", "NESTCARD", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COPYSEVEN\",\n  \"of\": \"garden#NESTCARD\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/seeds-COPYSEVEN.md\",\n  \"section\": null,\n  \"attachments\": false\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "COPYSEVEN"
+  },
+  {
+    "file": "garden/seeds-COPYSEVEN.md",
+    "text": "---\nid: COPYSEVEN\nkind: board\n---\n\n# Seeds\n"
+  },
+  {
+    "run": ["note", "copy", "kitchen#COMPOST"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note COMPOST on board kitchen; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "copy", "nope"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nope on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Garden\",\n    \"notes\": 12,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"kitchen\",\n    \"name\": \"Kitchen\",\n    \"notes\": 4,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
   }
 ]

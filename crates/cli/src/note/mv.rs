@@ -240,3 +240,67 @@ pub fn render_moved_on(moved: &MovedOn) -> String {
         moved.id, moved.from, moved.section
     )
 }
+
+#[derive(Debug, Serialize)]
+pub struct Copied {
+    pub id: String,
+    pub of: String,
+    pub board: String,
+    pub path: String,
+    pub section: Option<String>,
+    pub attachments: bool,
+}
+
+pub fn copy(cx: &Context, text: &str, to: &Destination) -> Result<Copied> {
+    let (board, id) = note_ref(cx, text)?;
+    let found = live(&board, &id)?;
+    let target_board = match to.board {
+        Some(named) => cx.board_named(named)?,
+        None => cx.board_named(board.id.as_str())?,
+    };
+    let section = match to.section {
+        None if target_board.id == board.id => found
+            .note
+            .placement
+            .section
+            .clone()
+            .map(|path| SectionRef::Path { path }),
+        Some(named) => target(&target_board, named, to.create)?.map(|id| SectionRef::Id { id }),
+        None => default_target(&target_board)?.map(|id| SectionRef::Id { id }),
+    };
+    let op = WorkspaceOp::CopyNote {
+        note: found.note.id.clone(),
+        from: board.id.clone(),
+        to: target_board.id.clone(),
+        place: Place {
+            section,
+            stack: None,
+            order: None,
+        },
+    };
+    let (copy, attachments) = match cx.workspace()?.apply(op) {
+        Ok(WorkspaceOutcome::NoteCopied {
+            note, attachments, ..
+        }) => (note, attachments),
+        Ok(_) => fail!("the note {id} could not be copied; nothing was written"),
+        Err(Error::NoteNotFound { .. }) => return Err(not_found(&board, &id)),
+        Err(other) => return Err(Failure::from(other)),
+    };
+    let file = target_board.board.note_file(&copy.id)?;
+    Ok(Copied {
+        id: copy.id.to_string(),
+        of: format!("{}#{id}", board.id),
+        board: target_board.id.to_string(),
+        path: file.path.display().to_string(),
+        section: file.note.placement.section.map(|path| path.to_string()),
+        attachments,
+    })
+}
+
+pub fn render_copied(copied: &Copied) -> String {
+    let mut out = format!("{}\n{}", copied.id, copied.path);
+    if copied.attachments {
+        out.push_str("\nIts attachments were copied with it");
+    }
+    out
+}

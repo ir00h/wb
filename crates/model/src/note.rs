@@ -143,6 +143,37 @@ pub fn render_content(note: &Note) -> String {
     }
 }
 
+const ATTACHMENTS_FOLDER: &str = "files";
+const LINK_OPENINGS: [&str; 4] = ["](", "](./", "<", "<./"];
+
+#[must_use]
+pub fn copy_as(note: &Note, id: NoteId, placement: Placement) -> Note {
+    Note {
+        id,
+        kind: match &note.kind {
+            NoteKind::Rules => NoteKind::Plain,
+            other => other.clone(),
+        },
+        placement,
+        tags: note.tags.clone(),
+        source: note.source.clone(),
+        board: None,
+        extra: note.extra.clone(),
+        title: note.title.clone(),
+        body: note.body.clone(),
+    }
+}
+
+#[must_use]
+pub fn attachments_retargeted(body: &str, from: &NoteId, to: &NoteId) -> String {
+    LINK_OPENINGS.iter().fold(body.to_owned(), |body, opening| {
+        body.replace(
+            &format!("{opening}{ATTACHMENTS_FOLDER}/{from}/"),
+            &format!("{opening}{ATTACHMENTS_FOLDER}/{to}/"),
+        )
+    })
+}
+
 #[must_use]
 pub fn with_content(note: &Note, content: &str) -> Note {
     Note {

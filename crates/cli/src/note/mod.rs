@@ -165,6 +165,28 @@ pub enum NoteCommand {
         create: bool,
     },
     #[command(
+        about = "Copy a note as a note of its own, with a new id",
+        long_about = "Copy a note as a note of its own, with a new id: its title, text, tags, source and other keys are copied, and so are its attachments (files/<id>/), under the copy's id, with the links to them. It is placed anew: in the original's section, or --section, or on another board with --to-board (in that board's default section unless --section), where its pictures go along. What the original is stays its own: the copy of the board's rules is a plain note, the copy of a board card opens a board of its own once it is opened in the app.\n\nJSON: {id, of, board, path, section, attachments}; `attachments` is true when files were copied.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note copy n3\n  wb --workspace boards --board garden note copy n3 --section \"Beds / Spring\"\n  wb --workspace boards --board garden note copy n3 --to-board kitchen/recipes"
+    )]
+    Copy {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(
+            long,
+            value_name = "SECTION|none",
+            help = "The copy's section: a path, an id, or `none` [default: the original's; with --to-board, the board's default section]"
+        )]
+        section: Option<String>,
+        #[arg(long, value_name = "BOARD", help = "Put the copy on this board")]
+        to_board: Option<String>,
+        #[arg(
+            long,
+            help = "Add the section, and the sections above it, when the config lacks them"
+        )]
+        create: bool,
+    },
+    #[command(
         about = "Move a note on to the next section of its section, as ⌘Enter does in the app",
         long_about = "Move a note to the next section of the section it is in: the one the section's `next` in board.config.json names, where the app's ⌘Enter moves a note too. It goes to the bottom there, out of its stack and its place in the old section's order; the app moves its card. A note in no section, or in a section without a next one, is refused. Notes still move anywhere with `wb note mv`.\n\nJSON: {id, board, path, from, section, next}; `from` and `section` are paths, `next` the id of the section it is in now.",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note next n3"
@@ -293,6 +315,19 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             };
             emit(cx.json, &mv::move_note(cx, &id, &to)?, mv::render_moved)
         }
+        NoteCommand::Copy {
+            id,
+            section,
+            to_board,
+            create,
+        } => {
+            let to = mv::Destination {
+                section: section.as_deref(),
+                board: to_board.as_deref(),
+                create,
+            };
+            emit(cx.json, &mv::copy(cx, &id, &to)?, mv::render_copied)
+        }
         NoteCommand::Next { id } => emit(cx.json, &mv::move_next(cx, &id)?, mv::render_moved_on),
         NoteCommand::Rm { id, force } => emit(
             cx.json,
@@ -307,19 +342,27 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             title,
             body,
             append,
-        } => {
-            let body = if title.is_some() && !append {
-                read_given_body(body)?
-            } else {
-                read_body(body)?
-            };
-            emit(
-                cx.json,
-                &edit::edit(cx, &id, title, body, append)?,
-                edit::render,
-            )
-        }
+        } => run_edit(cx, &id, title, body, append),
     }
+}
+
+fn run_edit(
+    cx: &Context,
+    id: &str,
+    title: Option<String>,
+    body: BodyArgs,
+    append: bool,
+) -> Result<()> {
+    let body = if title.is_some() && !append {
+        read_given_body(body)?
+    } else {
+        read_body(body)?
+    };
+    emit(
+        cx.json,
+        &edit::edit(cx, id, title, body, append)?,
+        edit::render,
+    )
 }
 
 fn read_body(args: BodyArgs) -> Result<Option<String>> {
