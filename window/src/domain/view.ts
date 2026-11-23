@@ -96,6 +96,12 @@ function bezier(a: number, b: number, t: number): number {
 }
 
 export function glideShare(progress: number): number {
+  if (progress <= 0) {
+    return 0;
+  }
+  if (progress >= 1) {
+    return 1;
+  }
   let low = 0;
   let high = 1;
   for (let step = 0; step < CURVE_STEPS; step += 1) {

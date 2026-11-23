@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { between, DEFAULT_VIEW, glideShare, inSight } from "./view";
 
 describe("a glide", () => {
-  it("starts at the view it leaves and ends at the view it goes to", () => {
-    expect(glideShare(0)).toBeCloseTo(0, 6);
-    expect(glideShare(1)).toBeCloseTo(1, 6);
+  it("starts at the view it leaves and ends exactly at the view it goes to", () => {
+    expect(glideShare(0)).toBe(0);
+    expect(glideShare(1)).toBe(1);
+    const to = { x: 90, y: 272.5, zoom: 0.83 };
+    expect(between({ x: 0, y: 0, zoom: 1 }, to, glideShare(1))).toEqual(to);
   });
 
   it("covers most of the way early and never turns back", () => {
