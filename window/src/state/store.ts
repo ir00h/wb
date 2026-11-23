@@ -268,7 +268,7 @@ function sendNudges(): void {
 
 async function canvasSettled(): Promise<void> {
   sendNudges();
-  await landings;
+  await Promise.all([landings, saveViewNow()]);
 }
 
 function placeFrom(card: NoteCard): Place | null {
@@ -616,21 +616,23 @@ async function answerClose(): Promise<void> {
 }
 
 let viewTimer: ReturnType<typeof setTimeout> | undefined;
+let saveViewNow: () => Promise<unknown> = () => Promise.resolve();
 
 function saveViewWhenItRests(board: BoardId): void {
   let saved = useWindow.getState().input.view;
-  const save = () => {
+  saveViewNow = () => {
+    clearTimeout(viewTimer);
     const view = useWindow.getState().input.view;
     if (openSnapshot()?.board.id !== board || sameView(view, saved)) {
-      return;
+      return Promise.resolve();
     }
     saved = view;
-    void call("apply", { board, op: { type: "saveView", view } });
+    return call("apply", { board, op: { type: "saveView", view } });
   };
   useWindow.subscribe((state, before) => {
     if (state.input.view !== before.input.view) {
       clearTimeout(viewTimer);
-      viewTimer = setTimeout(save, VIEW_SAVE_PAUSE_MS);
+      viewTimer = setTimeout(() => void saveViewNow(), VIEW_SAVE_PAUSE_MS);
     }
   });
 }

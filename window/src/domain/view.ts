@@ -21,8 +21,14 @@ export function sameView(a: View, b: View): boolean {
   return a.x === b.x && a.y === b.y && a.zoom === b.zoom;
 }
 
+export const FARTHEST_OFFSET = 1e7;
+
 export function opened(view: View): View {
-  const usable = [view.x, view.y, view.zoom].every(Number.isFinite) && view.zoom > 0;
+  const usable =
+    [view.x, view.y, view.zoom].every(Number.isFinite) &&
+    view.zoom > 0 &&
+    Math.abs(view.x) <= FARTHEST_OFFSET &&
+    Math.abs(view.y) <= FARTHEST_OFFSET;
   return usable ? { ...view, zoom: clampZoom(view.zoom) } : DEFAULT_VIEW;
 }
 

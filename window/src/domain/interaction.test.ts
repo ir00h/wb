@@ -946,6 +946,8 @@ describe("the view a board opens at", () => {
     ["a zoom beyond the farthest", { x: 10, y: 20, zoom: 0.001 }, { x: 10, y: 20, zoom: MIN_ZOOM }],
     ["a zoom of 0", { x: 10, y: 20, zoom: 0 }, DEFAULT_VIEW],
     ["a position that is not a number", { x: Number.NaN, y: 20, zoom: 1 }, DEFAULT_VIEW],
+    ["a position no card can be found at", { x: 1e308, y: 20, zoom: 1 }, DEFAULT_VIEW],
+    ["a position far beyond any board", { x: 10, y: -2e7, zoom: 1 }, DEFAULT_VIEW],
   ])("is %s as it can be shown", (_name, saved, shown) => {
     expect(run([key("Equal", CMD), { type: "boardReplaced", view: saved }]).view).toEqual(shown);
   });
