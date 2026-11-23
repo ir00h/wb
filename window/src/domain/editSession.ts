@@ -170,12 +170,11 @@ function removed(session: EditSession, card: NoteCard): EditStep {
 }
 
 function failed(session: EditSession, error: ErrorKind): EditStep {
-  const notice: EditEffect = { type: "notice", notice: { kind: "notSaved", error } };
   switch (session.phase.kind) {
     case "saving":
       return {
         session: { ...session, open: true, phase: DIRTY, failure: error },
-        effects: [{ type: "stayOpen" }, notice],
+        effects: [{ type: "stayOpen" }, { type: "notice", notice: { kind: "notSaved", error } }],
       };
     case "restoring":
       return {
@@ -184,7 +183,7 @@ function failed(session: EditSession, error: ErrorKind): EditStep {
           phase: { kind: "removed", card: session.phase.card },
           failure: error,
         },
-        effects: [{ type: "stayOpen" }, notice],
+        effects: [{ type: "stayOpen" }, { type: "notice", notice: { kind: "notRestored", error } }],
       };
     default:
       return unchanged(session);

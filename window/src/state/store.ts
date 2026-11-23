@@ -68,7 +68,7 @@ export type BoardState =
       readonly snapshot: BoardSnapshot;
       readonly problem: string | null;
     }
-  | { readonly kind: "failed"; readonly error: ErrorKind }
+  | { readonly kind: "failed"; readonly error: ErrorKind; readonly path: string | null }
   | { readonly kind: "preview" };
 
 export type WindowState = {
@@ -813,7 +813,9 @@ export async function start(): Promise<void> {
       break;
     }
     case "failed":
-      useWindow.setState({ board: { kind: "failed", error: answer.failure.kind } });
+      useWindow.setState({
+        board: { kind: "failed", error: answer.failure.kind, path: answer.failure.path },
+      });
       break;
     default:
       unreachable(answer);

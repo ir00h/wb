@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ERROR_TYPES } from "../bindings/Calls";
 import { noteId } from "./boards.fixture";
 import { beginEditing, type EditSession, stepEdit } from "./editSession";
-import { CAUSES, sentenceOf, unreadableSentence } from "./notices";
+import { CAUSES, cannotOpen, sentenceOf, unreadableSentence } from "./notices";
 import { saveStateOf, saveWords } from "./saving";
 import { placeTip } from "./tooltip";
 
@@ -13,6 +13,26 @@ describe("notices", () => {
       expect(sentence).toMatch(/^Your change was not saved\. [A-Z].*\.$/);
       expect(CAUSES[kind]).not.toMatch(/[`/\\]|\d|[a-z][A-Z]/);
     }
+  });
+
+  it("say after a failed save that the text is kept and what tries again", () => {
+    expect(sentenceOf({ kind: "notSaved", error: "io" })).toBe(
+      "Your change was not saved. The note's file could not be read or written. Your text is kept in the card: type on, or close the card, to try again.",
+    );
+    expect(sentenceOf({ kind: "notRestored", error: "io" })).toBe(
+      "The note was not saved as a new note. The note's file could not be read or written. Your text is kept: save it as a new note again, or discard it.",
+    );
+  });
+
+  it("name the file of a board that cannot be opened, not its path", () => {
+    expect(cannotOpen("malformed", "/tmp/run-1/workspace/garden/board.config.json")).toBe(
+      "This board cannot be read: board.config.json cannot be read as written. Repair it and open Whiteboard again.",
+    );
+    expect(cannotOpen("io", "/tmp/run-1/workspace/garden/board.json")).toBe(
+      "This board cannot be read: board.json could not be read. Make it readable and open Whiteboard again.",
+    );
+    expect(cannotOpen("noBoardToOpen", null)).toBe(CAUSES.noBoardToOpen);
+    expect(cannotOpen("malformed", null)).toBe(CAUSES.malformed);
   });
 
   it("name the file of a board that cannot be read, not its path", () => {
@@ -46,9 +66,14 @@ describe("the save state", () => {
     const sent = stepEdit(typedIn(), { type: "saveDue" }).session;
     const failed = stepEdit(sent, { type: "failed", error: "busy" }).session;
     expect(saveStateOf([failed])).toEqual({ kind: "failed", error: "busy" });
-    const resent = stepEdit(failed, { type: "saveDue" }).session;
-    expect(saveStateOf([resent])).toEqual({ kind: "failed", error: "busy" });
-    const applied = stepEdit(resent, { type: "applied", body: "Tomatoes, basil." }).session;
+    const typedAgain = stepEdit(failed, {
+      type: "typed",
+      draft: "Tomatoes, basil, beans.",
+    }).session;
+    expect(saveStateOf([typedAgain])).toEqual({ kind: "failed", error: "busy" });
+    const resent = stepEdit(typedAgain, { type: "saveDue" }).session;
+    expect(saveStateOf([resent])).toEqual({ kind: "saving" });
+    const applied = stepEdit(resent, { type: "applied", body: "Tomatoes, basil, beans." }).session;
     expect(saveStateOf([applied])).toEqual({ kind: "saved" });
     expect(saveWords({ kind: "failed", error: "busy" }).tip).toBe(
       "Not saved. Another program is changing the note right now. Try again in a moment.",

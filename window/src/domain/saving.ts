@@ -23,9 +23,10 @@ function stateOf(session: EditSession): SaveState {
       return { kind: "conflict" };
     case "clean":
       return { kind: "saved" };
-    case "dirty":
     case "saving":
     case "restoring":
+      return { kind: "saving" };
+    case "dirty":
       return session.failure === null
         ? { kind: "saving" }
         : { kind: "failed", error: session.failure };

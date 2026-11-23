@@ -133,10 +133,10 @@ describe("edit session", () => {
     const refused = stepEdit(restoring.session, { type: "failed", error: "busy" });
     expect(refused.session.phase).toEqual({ kind: "removed", card: plantCard });
     expect(refused.session.failure).toBe("busy");
-    expect(refused.effects).toContainEqual({
-      type: "notice",
-      notice: { kind: "notSaved", error: "busy" },
-    });
+    expect(refused.effects).toEqual([
+      { type: "stayOpen" },
+      { type: "notice", notice: { kind: "notRestored", error: "busy" } },
+    ]);
     expect(stepEdit(restoring.session, { type: "restored" }).effects).toEqual([{ type: "end" }]);
     expect(stepEdit(removed.session, { type: "discard" }).effects).toEqual([{ type: "end" }]);
   });

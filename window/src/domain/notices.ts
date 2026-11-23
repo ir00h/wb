@@ -43,6 +43,7 @@ export type Notice =
   | { readonly kind: "notMoved"; readonly error: ErrorKind }
   | { readonly kind: "placesNotKept"; readonly why: "changedElsewhere" | "notWritten" }
   | { readonly kind: "placeOfRemoved"; readonly title: string }
+  | { readonly kind: "notRestored"; readonly error: ErrorKind }
   | { readonly kind: "conflict" }
   | { readonly kind: "removed" }
   | { readonly kind: "notQuit"; readonly text: string };
@@ -50,13 +51,15 @@ export type Notice =
 export function sentenceOf(notice: Notice): string {
   switch (notice.kind) {
     case "notSaved":
-      return `Your change was not saved. ${CAUSES[notice.error]}`;
+      return `Your change was not saved. ${CAUSES[notice.error]} Your text is kept in the card: type on, or close the card, to try again.`;
     case "notMoved":
       return `The card was not moved. ${CAUSES[notice.error]}`;
     case "placesNotKept":
       return notice.why === "changedElsewhere" ? PLACES_CHANGED_ELSEWHERE : PLACES_NOT_WRITTEN;
     case "placeOfRemoved":
       return placeOfRemovedNote(notice.title);
+    case "notRestored":
+      return `The note was not saved as a new note. ${CAUSES[notice.error]} Your text is kept: save it as a new note again, or discard it.`;
     case "conflict":
       return "Another program changed a note while you were typing. Your text is kept: choose Keep mine or Take theirs.";
     case "removed":
@@ -74,12 +77,30 @@ export const staysUntilDismissed = (notice: Notice): boolean => notice.kind === 
 
 const QUOTED = /`([^`]+)`/;
 
-export function unreadableSentence(problem: string): string {
-  const quoted = QUOTED.exec(problem)?.[1];
-  const name = quoted
-    ?.split("/")
+const fileName = (path: string): string | undefined =>
+  path
+    .split("/")
     .filter((part) => part !== "")
     .pop();
+
+export function cannotOpen(error: ErrorKind, path: string | null): string {
+  const name = path === null ? undefined : fileName(path);
+  if (name === undefined) {
+    return CAUSES[error];
+  }
+  switch (error) {
+    case "malformed":
+      return `This board cannot be read: ${name} cannot be read as written. Repair it and open Whiteboard again.`;
+    case "io":
+      return `This board cannot be read: ${name} could not be read. Make it readable and open Whiteboard again.`;
+    default:
+      return CAUSES[error];
+  }
+}
+
+export function unreadableSentence(problem: string): string {
+  const quoted = QUOTED.exec(problem)?.[1];
+  const name = quoted === undefined ? undefined : fileName(quoted);
   const what = name === undefined ? "A file of this board" : name;
   return `This board cannot be read right now: ${what} cannot be read. The cards shown are the last ones that could be read, and they come back up to date by themselves.`;
 }

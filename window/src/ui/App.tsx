@@ -1,7 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useMemo } from "react";
 import { TITLE_BAR } from "../bindings/Calls";
 import { unreachable } from "../domain/exhaustive";
-import { CAUSES } from "../domain/notices";
+import { cannotOpen } from "../domain/notices";
 import { PRODUCT_NAME, windowTitle } from "../domain/product";
 import { saveStateOf, saveWords } from "../domain/saving";
 import { input, start, useWindow } from "../state/store";
@@ -41,7 +41,7 @@ function Body() {
     case "preview":
       return <Page>This page shows a board only inside the desktop app.</Page>;
     case "failed":
-      return <Page>{CAUSES[board.error]}</Page>;
+      return <Page>{cannotOpen(board.error, board.path)}</Page>;
     case "open":
       return <Canvas snapshot={board.snapshot} problem={board.problem} />;
     default:

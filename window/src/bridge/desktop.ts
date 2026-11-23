@@ -15,6 +15,7 @@ export type Failure = {
   readonly kind: CoreError["type"];
   readonly message: string;
   readonly note: NoteId | null;
+  readonly path: string | null;
 };
 
 export type Answer<K extends CallName> =
@@ -43,12 +44,17 @@ export function parseFailure(call: CallName, rejection: unknown): Failure {
       isRecord(rejection.error) && typeof rejection.error.note === "string"
         ? (rejection.error.note as NoteId)
         : null;
-    return { kind, message: rejection.message, note };
+    const path =
+      isRecord(rejection.error) && typeof rejection.error.path === "string"
+        ? rejection.error.path
+        : null;
+    return { kind, message: rejection.message, note, path };
   }
   return {
     kind: "badCall",
-    note: null,
     message: `the app answered ${call} in a form the window does not know: ${String(rejection)}`,
+    note: null,
+    path: null,
   };
 }
 

@@ -16,6 +16,7 @@ import { panZoom } from "./journeys/pan-zoom.ts";
 import { heldNudges, placement, placesNotWritten, storedBoard } from "./journeys/placement.ts";
 import { quitDuringAConflict, quitKeepsTypedText } from "./journeys/quit.ts";
 import { removedNote } from "./journeys/removed-note.ts";
+import { saveFailure } from "./journeys/save-failure.ts";
 import { savedView } from "./journeys/saved-view.ts";
 import { ringFollowsZoom, sectionTitleKeepsSelection, selection } from "./journeys/selection.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
@@ -50,5 +51,6 @@ export const JOURNEYS: readonly Journey[] = [
   keyboards,
   floating,
   zoomPercent,
+  saveFailure,
   look,
 ];
