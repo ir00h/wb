@@ -442,6 +442,41 @@ fn a_path_an_unfinished_change_still_names_is_given_to_no_section_until_its_swee
 }
 
 #[test]
+fn notes_a_killed_sweep_rewrote_are_flushed_before_the_next_command_drops_its_record() {
+    let garden = Garden::new("flushed-after-a-kill");
+    let change = SectionChange::Rename {
+        section: garden.id_of("Beds"),
+        name: Change {
+            base: None,
+            to: "Plots".to_owned(),
+        },
+    };
+    at_the_next(Moment::TheVolumeFlushed, |_| {
+        panic!("killed before the flush")
+    });
+    let killed = catch_unwind(AssertUnwindSafe(|| {
+        garden.board.apply(Op::ChangeSection { change })
+    }));
+    assert!(killed.is_err());
+    assert_eq!(lines_under(garden.board.folder(), "Plots"), 9);
+    assert!(garden.sections().has_former_paths());
+    let _before = crate::replace::hook::seen_since_the_last_look();
+    garden.note("Seeds", "Shed");
+    let seen = crate::replace::hook::seen_since_the_last_look();
+    let flushed = seen
+        .iter()
+        .position(|(moment, _)| *moment == Moment::TheVolumeFlushed);
+    let record_dropped = seen.iter().position(|(moment, path)| {
+        *moment == Moment::BeforeTheLastLook && path.ends_with(wb_model::CONFIG_FILE)
+    });
+    assert!(!garden.sections().has_former_paths());
+    assert!(
+        flushed.is_some_and(|flushed| record_dropped.is_some_and(|dropped| flushed < dropped)),
+        "{seen:?}"
+    );
+}
+
+#[test]
 fn every_note_a_sweep_rewrote_is_on_its_way_to_the_disk_before_the_former_paths_go() {
     let garden = Garden::new("flushed");
     let change = SectionChange::Rename {

@@ -99,7 +99,7 @@ fn never_replaces(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) mod platform {
+pub(crate) mod system {
     use std::fs::File;
     use std::io;
     use std::path::Path;
@@ -149,7 +149,7 @@ pub(crate) mod platform {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub(crate) mod platform {
+pub(crate) mod system {
     use std::fs::File;
     use std::io::{self, ErrorKind};
     use std::path::Path;
@@ -172,5 +172,29 @@ pub(crate) mod platform {
 
     pub fn flush_the_volume(folder: &File) -> io::Result<()> {
         folder.sync_all()
+    }
+}
+
+#[cfg(not(test))]
+pub(crate) use system as platform;
+
+#[cfg(test)]
+pub(crate) mod platform {
+    use std::fs::File;
+    use std::io;
+    use std::path::Path;
+
+    use crate::replace::hook::{self, Moment};
+
+    pub use super::system::{exchange, is_missing, rename_without_replacing};
+
+    pub fn send_to_the_disk(file: &File) -> io::Result<()> {
+        hook::run(Moment::SentToTheDisk, Path::new(""));
+        super::system::send_to_the_disk(file)
+    }
+
+    pub fn flush_the_volume(folder: &File) -> io::Result<()> {
+        hook::run(Moment::TheVolumeFlushed, Path::new(""));
+        super::system::flush_the_volume(folder)
     }
 }

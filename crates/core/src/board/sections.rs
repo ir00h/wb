@@ -110,21 +110,16 @@ impl Board {
                 Some(notes) => notes,
                 None => folder::scan(&self.folder)?.notes,
             };
-            let mut rewrote = false;
             for found in notes {
-                let followed = self.follow(found, &sections)?;
-                #[cfg(test)]
-                if followed {
+                if self.follow(found, &sections)? {
+                    #[cfg(test)]
                     crate::replace::hook::run(
                         crate::replace::hook::Moment::AfterANoteFollowed,
                         &self.folder,
                     );
                 }
-                rewrote |= followed;
             }
-            if rewrote {
-                self.flush()?;
-            }
+            self.flush()?;
             if self.forget_former_paths()? {
                 return Ok(());
             }
@@ -163,10 +158,7 @@ impl Board {
     fn flush(&self) -> Result<(), Error> {
         File::open(&self.folder)
             .and_then(|folder| platform::flush_the_volume(&folder))
-            .map_err(io_failure(&self.folder))?;
-        #[cfg(test)]
-        crate::replace::hook::run(crate::replace::hook::Moment::TheVolumeFlushed, &self.folder);
-        Ok(())
+            .map_err(io_failure(&self.folder))
     }
 
     fn forget_former_paths(&self) -> Result<bool, Error> {

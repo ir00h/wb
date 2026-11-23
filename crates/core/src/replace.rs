@@ -261,12 +261,7 @@ fn write_temporary(
     }
     match flush {
         Flush::Now => file.sync_all(),
-        Flush::Later => {
-            platform::send_to_the_disk(&file)?;
-            #[cfg(test)]
-            hook::run(hook::Moment::SentToTheDisk, temporary);
-            Ok(())
-        }
+        Flush::Later => platform::send_to_the_disk(&file),
     }
 }
 
