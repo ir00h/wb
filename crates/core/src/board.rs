@@ -288,6 +288,10 @@ impl Board {
         })
     }
 
+    pub fn finish_unfinished_changes(&self) -> Result<(), Error> {
+        self.sweep(None)
+    }
+
     fn once_no_former_list_holds_it(
         &self,
         swept: Result<(), Error>,

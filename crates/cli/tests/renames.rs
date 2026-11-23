@@ -329,7 +329,7 @@ fn a_section_command_never_reaches_a_section_through_a_path_it_had_before() {
             .wb(&["--board", BOARD, "section", "add", "Tools"])
             .ok();
         as_an_unfinished_removal_leaves_it(&scratch.workspace(), swept);
-        let before = scratch.tree();
+        let mut finished = None;
         for command in commands {
             let mut args = vec!["--board", BOARD, "section"];
             args.extend_from_slice(command);
@@ -352,7 +352,28 @@ fn a_section_command_never_reaches_a_section_through_a_path_it_had_before() {
                 command.join(" "),
                 run.stdout
             );
-            assert_eq!(scratch.tree(), before, "`wb section {}`", command.join(" "));
+            let lines = section_lines(&scratch.workspace());
+            assert!(
+                lines
+                    .iter()
+                    .all(|(_, section)| section.as_deref() == Some("Shed")),
+                "{swept} notes swept, after the refused `wb section {}`: {lines:?}",
+                command.join(" ")
+            );
+            assert!(
+                !config(&scratch.workspace())
+                    .to_string()
+                    .contains(FORMER_PATHS),
+                "`wb section {}` left former paths",
+                command.join(" ")
+            );
+            let tree = scratch.tree();
+            assert_eq!(
+                finished.get_or_insert_with(|| tree.clone()),
+                &tree,
+                "`wb section {}`",
+                command.join(" ")
+            );
         }
     }
 }

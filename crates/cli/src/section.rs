@@ -264,6 +264,13 @@ pub fn rows(config: &BoardConfig, notes: &[NoteFile]) -> Vec<SectionRow> {
     rows
 }
 
+fn changing(cx: &Context) -> Result<BoardRef> {
+    let board = cx.board()?;
+    let _a_change_another_program_still_holds_is_left_to_it =
+        board.board.finish_unfinished_changes();
+    Ok(board)
+}
+
 pub fn missing(id: &str) -> String {
     format!("{id} (missing)")
 }
@@ -407,7 +414,7 @@ pub struct NewSection {
 }
 
 fn add(cx: &Context, request: NewSection) -> Result<AddedSection> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let parent = match request.parent.as_deref() {
         Some(text) => Some(named(&board.sections()?, text)?),
         None => None,
@@ -538,7 +545,7 @@ fn remove(
     move_to: Option<&str>,
     recursive: bool,
 ) -> Result<SectionsRemoved> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
     let move_to = match move_to {
@@ -588,7 +595,7 @@ fn changed(
 }
 
 fn rename(cx: &Context, text: &str, name: &str) -> Result<Changed> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
     let from = path_text(&sections, &id);
@@ -604,7 +611,7 @@ fn rename(cx: &Context, text: &str, name: &str) -> Result<Changed> {
 }
 
 fn move_into(cx: &Context, text: &str, parent: &str) -> Result<Changed> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
     let parent = if parent.trim().eq_ignore_ascii_case(NO_SECTION) {
@@ -639,7 +646,7 @@ fn set(
     no_next: bool,
     layout: LayoutArgs,
 ) -> Result<SectionRow> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
     let layout = layout.settings();
@@ -688,7 +695,7 @@ pub struct RoleSet {
 }
 
 fn set_role(cx: &Context, role: Role, text: &str) -> Result<RoleSet> {
-    let board = cx.board()?;
+    let board = changing(cx)?;
     let sections = board.sections()?;
     let id = if text.trim().eq_ignore_ascii_case(NO_SECTION) {
         None
