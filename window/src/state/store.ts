@@ -41,6 +41,10 @@ import { DEFAULT_VIEW, sameView } from "../domain/view";
 export const SAVE_PAUSE_MS = 700;
 export const VIEW_SAVE_PAUSE_MS = 500;
 export const NUDGE_REST_MS = 500;
+export const PLACES_CHANGED_ELSEWHERE =
+  "The cards were not kept where you put them, because the board was changed elsewhere at the same time. They are shown where the board has them now.";
+export const PLACES_NOT_WRITTEN =
+  "The cards were not kept where you put them, because the board file could not be written. They are shown where the board has them.";
 const GLIDE_MS = 420;
 const CLOSE_WAIT_MS = 5_000;
 const CLOSE_SEND_ROUNDS = 2;
@@ -322,13 +326,14 @@ async function place(board: BoardId, placement: Placement): Promise<void> {
           break;
         case "placeConflict":
           applyUpdate({ board, events: [{ type: "canvasChanged", canvas: answer.reply.current }] });
+          showNotice(PLACES_CHANGED_ELSEWHERE);
           break;
         default:
           break;
       }
       break;
     case "failed":
-      showNotice(answer.failure.message);
+      showNotice(PLACES_NOT_WRITTEN);
       break;
     default:
       unreachable(answer);

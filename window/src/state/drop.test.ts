@@ -35,7 +35,15 @@ vi.mock("../bridge/desktop", () => ({
   },
 }));
 
-const { input, NUDGE_REST_MS, shownBoard, start, useWindow } = await import("./store");
+const {
+  input,
+  NUDGE_REST_MS,
+  PLACES_CHANGED_ELSEWHERE,
+  PLACES_NOT_WRITTEN,
+  shownBoard,
+  start,
+  useWindow,
+} = await import("./store");
 
 const [plants, tomato, peas] = [noteId("n1"), noteId("n2"), noteId("n3")];
 const [beds, harvest] = [sectionId("s1"), sectionId("s2")];
@@ -170,7 +178,7 @@ describe("the first placement on a board with nothing stored", () => {
     shell.snapshot = NOTHING_STORED;
     shell.sent = [];
     shell.answer = (op) => applied(op as Op);
-    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS });
+    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS, notice: null });
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: NOTHING_STORED, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
@@ -225,7 +233,7 @@ describe("a drop", () => {
     shell.snapshot = GARDEN;
     shell.sent = [];
     shell.answer = (op) => applied(op as Op);
-    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS });
+    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS, notice: null });
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
@@ -321,11 +329,35 @@ describe("a drop", () => {
     expect(shell.sent.map((op) => (op as Op).type)).toEqual(["moveNote", "placeCards"]);
     expect(cardNow(plants).section).toBe(harvest);
     expect(canvasNow()).toEqual(theirs);
+    expect(useWindow.getState().notice).toEqual({
+      kind: "message",
+      text: PLACES_CHANGED_ELSEWHERE,
+    });
     const shown = context();
     const card = shown.cards.find((entry) => entry.note === plants);
     const frame = shown.frames.find((entry) => entry.section.id === harvest);
     expect(card?.section).toBe(harvest);
     expect(card !== undefined && frame !== undefined && card.rect.x >= frame.rect.x).toBe(true);
+  });
+
+  it("says in plain words that a placement could not be written, and shows the board as it is", async () => {
+    shell.answer = (op) =>
+      (op as Op).type === "placeCards"
+        ? {
+            kind: "failed",
+            failure: {
+              kind: "io",
+              message: "/tmp/garden/board.json: Permission denied (os error 13)",
+            },
+          }
+        : applied(op as Op);
+    dragBy(plants, 560, 0);
+    await settle();
+    await settle();
+    expect(cardNow(plants).section).toBe(harvest);
+    expect(useWindow.getState().notice).toEqual({ kind: "message", text: PLACES_NOT_WRITTEN });
+    expect(useWindow.getState().placing).toEqual([]);
+    expect(canvasNow()).toEqual(GARDEN.canvas);
   });
 
   it("sends a move of a card that names no section without a base", async () => {
@@ -351,7 +383,7 @@ describe("nudges", () => {
     shell.snapshot = GARDEN;
     shell.sent = [];
     shell.answer = (op) => applied(op as Op);
-    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS });
+    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS, notice: null });
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
     send({ type: "boardReplaced", view: DEFAULT_VIEW });

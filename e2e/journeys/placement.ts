@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { chmod, cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Box, centreOf, launchGarden, type PageBoard, readBoard } from "../board-page.ts";
 import type { Driver, Journey, OperationCount, Point, RunningApp } from "../driver.ts";
@@ -403,5 +403,37 @@ export const heldNudges: Journey = {
       { x: first.x, y: first.y + NUDGES_BEFORE_A_QUIT },
       "the nudges made right before the quit were written",
     );
+  },
+};
+
+const NOT_WRITTEN =
+  "The cards were not kept where you put them, because the board file could not be written. They are shown where the board has them.";
+
+export const placesNotWritten: Journey = {
+  name: "a placement that cannot be written says so in plain words",
+  async run(driver) {
+    const { app, garden } = await launchGarden(driver);
+    const path = join(app.workspace, BOARD, "board.json");
+    const page = await readBoard(app);
+    const card = boxOf(page, garden.notes.plants);
+    const harvest = boxOf(page, garden.sections.harvest);
+    await chmod(path, 0o000);
+    try {
+      await dropBy(app, garden.notes.plants, {
+        x: harvest.x + 20 - card.x,
+        y: harvest.y + 40 - card.y,
+      });
+      const notice = await app.waitFor(
+        () => document.querySelector(".notice,[role=status]")?.textContent ?? null,
+        { timeout: 5_000 },
+      );
+      assert.ok(
+        String(notice).includes(NOT_WRITTEN) && !String(notice).includes("/"),
+        `the notice says what happened without a path: ${notice}`,
+      );
+    } finally {
+      await chmod(path, 0o644);
+    }
+    await app.quit();
   },
 };
