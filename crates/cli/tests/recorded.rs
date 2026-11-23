@@ -168,7 +168,26 @@ impl Recorded {
             capital[..1].make_ascii_uppercase();
             text = text.replace(id.as_str(), name).replace(&capital, name);
         }
-        text
+        without_moments(&text)
+    }
+
+    fn named_path(&self, path: &str) -> String {
+        let mut names = self.names.clone();
+        names.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
+        names
+            .iter()
+            .fold(path.to_owned(), |path, (name, id)| path.replace(name, id))
+    }
+
+    fn card_from(&mut self, step: &Value, run: &Run) {
+        if let Some(name) = step["card"].as_str() {
+            let id = text_of(&run.json()["card"], "id");
+            self.names.push((name.to_owned(), id));
+        }
+        if let Some(name) = step["card_text"].as_str() {
+            let id = run.stdout.split_whitespace().last().expect("a card id");
+            self.names.push((name.to_owned(), id.to_owned()));
+        }
     }
 
     fn name_from(&mut self, name: Option<&str>, run: &Run) {
@@ -269,6 +288,28 @@ impl Recorded {
     }
 }
 
+const MOMENT_DIGITS: usize = 13;
+const MOMENT: &str = "-<ms>";
+
+fn without_moments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('-') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == MOMENT_DIGITS {
+            out.push_str(MOMENT);
+            rest = &after[digits..];
+        } else {
+            out.push('-');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn words(args: &[Value]) -> Vec<&str> {
     args.iter()
         .map(|arg| arg.as_str().expect("a word"))
@@ -286,8 +327,9 @@ fn replay(name: &str, steps: &str) {
             let config = fs::read_to_string(recorded.board().join(CONFIG)).expect("the config");
             assert_eq!(recorded.clean(&config) + "\n", expected);
         } else if let Some(file) = step["file"].as_str() {
-            let text = fs::read_to_string(recorded.scratch.workspace().join(file))
-                .unwrap_or_else(|error| panic!("{file}: {error}"));
+            let text =
+                fs::read_to_string(recorded.scratch.workspace().join(recorded.named_path(file)))
+                    .unwrap_or_else(|error| panic!("{file}: {error}"));
             assert_eq!(
                 recorded.clean(&text) + "\n",
                 step["text"].as_str().expect("its text"),
@@ -301,6 +343,7 @@ fn replay(name: &str, steps: &str) {
         } else {
             let run = recorded.wb(&words(step["run"].as_array().expect("a command")));
             recorded.name_from(names, &run);
+            recorded.card_from(step, &run);
             recorded.compare(step, &run);
         }
     }

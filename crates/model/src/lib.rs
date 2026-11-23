@@ -21,6 +21,7 @@ mod sections;
 mod tag;
 pub mod text;
 mod wire;
+mod workspace_edit;
 
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
@@ -63,3 +64,4 @@ pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,
     KeysEdit, NoteCard, NoteDraft, NoteEdit, Op, Outcome, Place, TagHue, TagsChange, diff,
 };
+pub use workspace_edit::{Undo, WorkspaceOp, WorkspaceOutcome, workspace_inverse};

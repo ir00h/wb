@@ -66,5 +66,93 @@
   {
     "run": ["board", "list", "--json"],
     "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard\",\n    \"notes\": 5,\n    \"repos\": [],\n    \"hue\": 30.0\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "add", "Seeds", "--parent", "garden", "--section", "Beds", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/seeds\",\n  \"name\": \"Seeds\",\n  \"path\": \"<tmp>/ws/garden/seeds\",\n  \"card\": {\n    \"board\": \"garden\",\n    \"id\": \"NESTCARD\",\n    \"path\": \"<tmp>/ws/garden/seeds-NESTCARD.md\"\n  }\n}\n--- stderr\n\n--- exit 0\n",
+    "card": "NESTCARD"
+  },
+  {
+    "run": ["board", "add", "Herbs", "--parent", "garden", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/herbs\",\n  \"name\": \"Herbs\",\n  \"path\": \"<tmp>/ws/garden/herbs\",\n  \"card\": {\n    \"board\": \"garden\",\n    \"id\": \"HERBCARD\",\n    \"path\": \"<tmp>/ws/garden/herbs-HERBCARD.md\"\n  }\n}\n--- stderr\n\n--- exit 0\n",
+    "card": "HERBCARD"
+  },
+  {
+    "run": ["board", "add", "Pots", "--parent", "garden", "--section", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "add", "  ", "--parent", "garden"],
+    "answer": "--- stdout\n\n--- stderr\nA board needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "add", "Pots", "--parent", "nowhere"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/herbs, garden/seeds.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "add", "Pots", "--section", "Beds"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the following required arguments were not provided:\n  --parent <BOARD>\n\nUsage: wb board add --parent <BOARD> --section <SECTION> <NAME>\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "quietly": ["section", "set-default", "Seed trays"]
+  },
+  {
+    "run": ["board", "add", "Tools  Shed", "--parent", "garden/seeds", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/seeds/tools-shed\",\n  \"name\": \"Tools Shed\",\n  \"path\": \"<tmp>/ws/garden/seeds/tools-shed\",\n  \"card\": {\n    \"board\": \"garden/seeds\",\n    \"id\": \"TOOLCARD\",\n    \"path\": \"<tmp>/ws/garden/seeds/tools-shed-TOOLCARD.md\"\n  }\n}\n--- stderr\n\n--- exit 0\n",
+    "card": "TOOLCARD"
+  },
+  {
+    "run": ["board", "add", "Twine", "--parent", "garden/seeds/tools-shed"],
+    "answer": "--- stdout\ngarden/seeds/tools-shed/twine\n<tmp>/ws/garden/seeds/tools-shed/twine\nIts card on garden/seeds/tools-shed is TWINECARD\n--- stderr\n\n--- exit 0\n",
+    "card_text": "TWINECARD"
+  },
+  {
+    "run": ["board", "add", "Bulbs", "--parent", "garden", "--section", "beds / spring", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/bulbs\",\n  \"name\": \"Bulbs\",\n  \"path\": \"<tmp>/ws/garden/bulbs\",\n  \"card\": {\n    \"board\": \"garden\",\n    \"id\": \"BULBCARD\",\n    \"path\": \"<tmp>/ws/garden/bulbs-BULBCARD.md\"\n  }\n}\n--- stderr\n\n--- exit 0\n",
+    "card": "BULBCARD"
+  },
+  {
+    "file": "garden/seeds-NESTCARD.md",
+    "text": "---\nid: NESTCARD\nkind: board\nsection: Beds\nboard: seeds\n---\n\n# Seeds\n"
+  },
+  {
+    "file": "garden/seeds/board.json",
+    "text": "{\n  \"version\": 2,\n  \"name\": \"Seeds\",\n  \"cards\": {},\n  \"sections\": {}\n}\n"
+  },
+  {
+    "run": ["note", "list"],
+    "answer": "--- stdout\nID       TITLE       SECTION        TAGS\nHERBCARD  Herbs       -              -\nSEED  Seed order  -              -\nPLANT  Plant list  Beds           plan\nNESTCARD  Seeds       Beds           -\nBULBCARD  Bulbs       Beds / Spring  -\nHERBS  Herbs       Beds / Spring  -\nCOMPOST  Compost     Seed trays     -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list"],
+    "answer": "--- stdout\nID                             NAME        NOTES  HUE  REPOS\ngarden                         Yard        8      30   -\ngarden/bulbs                   Bulbs       0      -    -\ngarden/herbs                   Herbs       0      -    -\ngarden/seeds                   Seeds       1      -    -\ngarden/seeds/tools-shed        Tools Shed  1      -    -\ngarden/seeds/tools-shed/twine  Twine       0      -    -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rm", "garden/seeds", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/seeds\",\n  \"trashed\": \"<tmp>/ws/.trash/garden--seeds-<ms>\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rm", "garden/seeds"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board garden/seeds; boards: garden, garden/bulbs, garden/herbs.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "rm", "nowhere"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/bulbs, garden/herbs.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "rm"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the following required arguments were not provided:\n  <ID>\n\nUsage: wb board rm <ID>\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["board", "rm", "garden/herbs"],
+    "answer": "--- stdout\nMoved garden/herbs to the trash: <tmp>/ws/.trash/garden--herbs-<ms>\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard\",\n    \"notes\": 8,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"garden/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "show", "NESTCARD"],
+    "answer": "--- stdout\nNESTCARD  Seeds\nboard:    garden\nfile:     <tmp>/ws/garden/seeds-NESTCARD.md\nsection:  Beds\ntags:     -\nkind:     board\nopens:    seeds\n\nBacklinks: none\n--- stderr\n\n--- exit 0\n"
   }
 ]

@@ -265,6 +265,24 @@ fn write_temporary(
     }
 }
 
+pub fn move_folder(from: &Path, to: &Path) -> io::Result<Renamed> {
+    let moved = match platform::rename_without_replacing(from, to) {
+        Err(error) if error.kind() == ErrorKind::Unsupported => rename_after_a_look(from, to),
+        other => other,
+    };
+    match moved {
+        Ok(()) => {
+            sync_folder_of(from);
+            sync_folder_of(to);
+            Ok(Renamed::Done)
+        }
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(Renamed::Taken),
+        Err(error) if error.kind() == ErrorKind::DirectoryNotEmpty => Ok(Renamed::Taken),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(Renamed::Gone),
+        Err(error) => Err(error),
+    }
+}
+
 fn sync_folder_of(path: &Path) {
     if let Some(folder) = path.parent()
         && let Ok(folder) = File::open(folder)

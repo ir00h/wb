@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::fs;
 
 use clap::Subcommand;
 use serde::Serialize;
 use serde_json::Value;
+use wb_core::TRASH_FOLDER;
 use wb_model::{
     BoardSettings, BoardState, Change, HUE_MAX, HUE_MIN, LayoutChange, Op, Outcome, SectionId,
-    SectionTree, describe, text,
+    SectionTree, WorkspaceOp, WorkspaceOutcome, describe, text,
 };
 
 use crate::context::Context;
@@ -33,14 +35,29 @@ pub enum BoardCommand {
     },
     #[command(
         about = "Create a board, at the top level or inside another board",
-        long_about = "Create a board, at the top level or inside another board.\n\nJSON: {id, name, path, card: {board, id, path} | null}",
-        after_long_help = "Examples:\n  wb --workspace boards board add Garden\n  wb --workspace boards board add Recipes --parent kitchen"
+        long_about = "Create a board, at the top level or inside another board. Inside another board it also gets a card there (a `kind: board` note), in --section or the parent's default section.\n\nJSON: {id, name, path, card: {board, id, path} | null}",
+        after_long_help = "Examples:\n  wb --workspace boards board add Garden\n  wb --workspace boards board add Recipes --parent kitchen --section Inbox"
     )]
     Add {
         #[arg(help = "The board's name. Its folder is made from it")]
         name: String,
         #[arg(long, value_name = "BOARD", help = "The board to create it inside")]
         parent: Option<String>,
+        #[arg(
+            long,
+            requires = "parent",
+            value_name = "SECTION",
+            help = "With --parent: the section of the parent board its card goes into"
+        )]
+        section: Option<String>,
+    },
+    #[command(
+        about = "Delete a board: its folder moves to the workspace's .trash",
+        long_about = "Delete a board, with the boards inside it: its folder moves to the workspace's .trash folder, from where it can be moved back by hand. A card for it on the parent board stays.\n\nJSON: {id, trashed}"
+    )]
+    Rm {
+        #[arg(help = "The board. Required, so a board is never deleted by accident")]
+        id: String,
     },
     #[command(
         about = "Rename the current board",
@@ -97,9 +114,16 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
     match command {
         BoardCommand::List => emit(cx.json, &list(cx)?[..], render_list),
         BoardCommand::Show { id } => emit(cx.json, &show(cx, id.as_deref())?, render_show),
-        BoardCommand::Add { name, parent } => {
-            emit(cx.json, &add(cx, &name, parent.as_deref())?, render_added)
-        }
+        BoardCommand::Add {
+            name,
+            parent,
+            section,
+        } => emit(
+            cx.json,
+            &add(cx, &name, parent.as_deref(), section.as_deref())?,
+            render_added,
+        ),
+        BoardCommand::Rm { id } => emit(cx.json, &remove(cx, &id)?, render_removed),
         BoardCommand::Rename { name } => emit(cx.json, &rename(cx, &name)?, render_renamed),
         BoardCommand::Set { hue, name, layout } => {
             let settings = BoardSettings {
@@ -125,21 +149,23 @@ pub struct BoardRow {
 
 fn list(cx: &Context) -> Result<Vec<BoardRow>> {
     let workspace = cx.workspace()?;
-    workspace
-        .boards()?
-        .into_iter()
-        .map(|info| {
-            let board = cx.board_named(info.id.as_str())?;
-            let config = board.board.config().unwrap_or_default();
-            Ok(BoardRow {
-                notes: board.board.notes()?.len(),
-                id: info.id.to_string(),
-                name: info.name,
-                repos: config.repos.unwrap_or_default(),
-                hue: config.hue.as_ref().and_then(serde_json::Number::as_f64),
+    workspace.read(|| {
+        workspace
+            .boards()?
+            .into_iter()
+            .map(|info| {
+                let board = cx.board_named(info.id.as_str())?;
+                let config = board.board.config().unwrap_or_default();
+                Ok(BoardRow {
+                    notes: board.board.notes()?.len(),
+                    id: info.id.to_string(),
+                    name: info.name,
+                    repos: config.repos.unwrap_or_default(),
+                    hue: config.hue.as_ref().and_then(serde_json::Number::as_f64),
+                })
             })
-        })
-        .collect()
+            .collect()
+    })
 }
 
 fn hue_text(hue: Option<f64>) -> String {
@@ -305,18 +331,34 @@ fn render_show(board: &ShownBoard) -> String {
 }
 
 #[derive(Debug, Serialize)]
+pub struct BoardCard {
+    pub board: String,
+    pub id: String,
+    pub path: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct AddedBoard {
     pub id: String,
     pub name: String,
     pub path: String,
-    pub card: Option<Value>,
+    pub card: Option<BoardCard>,
 }
 
-fn add(cx: &Context, name: &str, parent: Option<&str>) -> Result<AddedBoard> {
+fn add(
+    cx: &Context,
+    name: &str,
+    parent: Option<&str>,
+    section: Option<&str>,
+) -> Result<AddedBoard> {
     if text::single_spaced(name).is_empty() {
         fail!("a board needs a name")
     }
     let parent = parent.map(|parent| cx.board_named(parent)).transpose()?;
+    let card_section = match (&parent, section) {
+        (Some(parent), Some(text)) => Some(section::named(&parent.sections()?, text)?),
+        _ => None,
+    };
     fs::create_dir_all(&cx.root).map_err(|error| {
         Failure(format!(
             "could not make the workspace {}: {error}",
@@ -324,18 +366,68 @@ fn add(cx: &Context, name: &str, parent: Option<&str>) -> Result<AddedBoard> {
         ))
     })?;
     let workspace = cx.workspace()?;
-    let added = workspace.add_board(name, parent.as_ref().map(|parent| &parent.id))?;
-    let made = cx.board_named(added.id.as_str())?;
+    let op = WorkspaceOp::AddBoard {
+        name: name.to_owned(),
+        parent: parent.as_ref().map(|parent| parent.id.clone()),
+        card_section,
+    };
+    let WorkspaceOutcome::BoardAdded { board, card } = workspace.apply(op)? else {
+        fail!("the workspace answered with something other than the new board")
+    };
+    let made = cx.board_named(board.id.as_str())?;
+    let card = match (card, &parent) {
+        (Some(card), Some(parent)) => Some(BoardCard {
+            board: parent.id.to_string(),
+            path: parent.board.note_file(&card.id)?.path.display().to_string(),
+            id: card.id.to_string(),
+        }),
+        _ => None,
+    };
     Ok(AddedBoard {
-        id: added.id.to_string(),
-        name: added.name,
+        id: board.id.to_string(),
+        name: board.name,
         path: made.board.folder().display().to_string(),
-        card: None,
+        card,
     })
 }
 
 fn render_added(added: &AddedBoard) -> String {
-    format!("{}\n{}", added.id, added.path)
+    let mut out = format!("{}\n{}", added.id, added.path);
+    if let Some(card) = &added.card {
+        let _ = write!(out, "\nIts card on {} is {}", card.board, card.id);
+    }
+    out
+}
+
+#[derive(Debug, Serialize)]
+pub struct RemovedBoard {
+    pub id: String,
+    pub trashed: String,
+}
+
+fn remove(cx: &Context, id: &str) -> Result<RemovedBoard> {
+    let board = cx.board_named(id)?;
+    let workspace = cx.workspace()?;
+    let op = WorkspaceOp::RemoveBoard {
+        board: board.id.clone(),
+        card: None,
+    };
+    let WorkspaceOutcome::BoardRemoved { board, trashed } = workspace.apply(op)? else {
+        fail!("the workspace answered with something other than the removed board")
+    };
+    Ok(RemovedBoard {
+        id: board.to_string(),
+        trashed: workspace
+            .root()
+            .join(TRASH_FOLDER)
+            .join(trashed)
+            .display()
+            .to_string(),
+    })
+}
+
+fn render_removed(removed: &RemovedBoard) -> String {
+    format!("Moved {} to the trash: {}", removed.id, removed.trashed)
 }
 
 #[derive(Debug, Serialize)]

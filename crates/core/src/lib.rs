@@ -1,5 +1,6 @@
 mod attachments;
 mod board;
+mod board_folders;
 mod canvas;
 mod config;
 mod failure;
@@ -20,6 +21,7 @@ mod removed_notes;
 mod replace;
 mod volume;
 mod workspace;
+mod workspace_lock;
 
 pub use attachments::ATTACHMENTS_FOLDER;
 pub use board::{Board, NoteFile};

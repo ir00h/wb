@@ -13,21 +13,24 @@ use crate::volume::Volume;
 pub const LOCKS_FOLDER: &str = ".locks";
 const CONFIG_STEM: &str = "board.config";
 const SWEEP_STEM: &str = "board.sweep";
-const SIDECAR_EXTENSION: &str = "lock";
+const WORKSPACE_STEM: &str = "workspace";
+pub(crate) const SIDECAR_EXTENSION: &str = "lock";
 const TEMPORARY_EXTENSION: &str = "tmp";
 const PROBE_EXTENSION: &str = "probe";
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LockKey {
+    Workspace,
     Config,
     Sweep,
     Note(NoteId),
 }
 
 impl LockKey {
-    fn file_name(&self, extension: &str) -> String {
+    pub(crate) fn file_name(&self, extension: &str) -> String {
         match self {
+            LockKey::Workspace => format!("{WORKSPACE_STEM}.{extension}"),
             LockKey::Config => format!("{CONFIG_STEM}.{extension}"),
             LockKey::Sweep => format!("{SWEEP_STEM}.{extension}"),
             LockKey::Note(id) => format!("{id}.{extension}"),
@@ -129,7 +132,7 @@ impl BoardLocks {
             let id = name
                 .to_str()
                 .and_then(|name| name.strip_suffix(&format!(".{SIDECAR_EXTENSION}")))
-                .filter(|stem| ![CONFIG_STEM, SWEEP_STEM].contains(stem))
+                .filter(|stem| ![CONFIG_STEM, SWEEP_STEM, WORKSPACE_STEM].contains(stem))
                 .and_then(|stem| NoteId::parse(stem).ok());
             ids.extend(id);
         }

@@ -6,9 +6,9 @@ use std::time::Duration;
 use wb_model::{
     Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, CardPlace,
     CardPosition, Change, DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId,
-    Op, Outcome, Parsed, Placement, Refused, SectionId, SectionNode, SectionPath, SectionPosition,
-    SectionRef, SectionTree, StoredIn, Tag, Version, clean_body, clean_title, edit_note, file_name,
-    move_note, parse, render, render_content, set_keys, text, with_content,
+    NoteKind, Op, Outcome, Parsed, Placement, Refused, SectionId, SectionNode, SectionPath,
+    SectionPosition, SectionRef, SectionTree, StoredIn, Tag, Version, clean_body, clean_title,
+    edit_note, file_name, move_note, parse, render, render_content, set_keys, text, with_content,
 };
 
 use crate::attachments;
@@ -220,7 +220,7 @@ impl Board {
             } => self.once_no_former_list_holds_it(swept, || {
                 self.add_section(&name, parent.as_ref(), &note, hue)
             }),
-            Op::AddNote { draft } => self.add_note(&draft),
+            Op::AddNote { draft } => self.add_note(&draft, None),
             Op::EditNote { note, edit } => {
                 self.change_note(&note, |found, _| edit_note(found, &edit))
             }
@@ -390,7 +390,21 @@ impl Board {
         })
     }
 
-    fn add_note(&self, draft: &NoteDraft) -> Result<Outcome, Error> {
+    pub(crate) fn add_card(
+        &self,
+        name: &str,
+        folder: &str,
+        section: DraftSection,
+    ) -> Result<Outcome, Error> {
+        let draft = NoteDraft {
+            title: name.to_owned(),
+            section,
+            ..NoteDraft::default()
+        };
+        self.add_note(&draft, Some(folder))
+    }
+
+    fn add_note(&self, draft: &NoteDraft, opens: Option<&str>) -> Result<Outcome, Error> {
         let tags = Tag::list(&draft.tags);
         if let Some(tag) = tags.iter().find(|tag| !tag.is_well_formed()) {
             return Err(Error::Invalid {
@@ -433,6 +447,12 @@ impl Board {
                 source: text::trim(&draft.source).to_owned(),
                 title: clean_title(&draft.title),
                 body: clean_body(&draft.body),
+                kind: if opens.is_some() {
+                    NoteKind::Board
+                } else {
+                    NoteKind::Plain
+                },
+                board: opens.map(str::to_owned),
                 ..Note::new(id)
             };
             let (name, text) = (file_name(&note), render(&note));

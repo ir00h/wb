@@ -10,6 +10,7 @@ use crate::failure::{io_failure, lock_failure, malformed};
 use crate::lock::{BoardLocks, LOCKS_FOLDER, LockKey};
 use crate::replace::{Created, Target, create_new};
 use crate::volume::Volume;
+use crate::workspace_lock::WorkspaceLock;
 
 pub const DEFAULT_LOCK_DEADLINE: Duration = Duration::from_secs(10);
 const RESERVED_FOLDERS: [&str; 2] = ["assets", "files"];
@@ -72,9 +73,15 @@ impl Workspace {
     }
 
     pub fn boards(&self) -> Result<Vec<BoardInfo>, Error> {
-        let mut boards = Vec::new();
-        collect_boards(&self.root, None, &mut boards)?;
-        Ok(boards)
+        self.read(|| {
+            let mut boards = Vec::new();
+            collect_boards(&self.root, None, &mut boards)?;
+            Ok(boards)
+        })
+    }
+
+    pub fn read<T, E: From<Error>>(&self, read: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+        self.structure().read(read)
     }
 
     pub fn board(&self, id: &BoardId) -> Result<Board, Error> {
@@ -153,7 +160,11 @@ impl Workspace {
         }
     }
 
-    fn folder_of(&self, id: &BoardId) -> PathBuf {
+    pub(crate) fn structure(&self) -> WorkspaceLock {
+        WorkspaceLock::of(&self.root, self.lock_deadline)
+    }
+
+    pub(crate) fn folder_of(&self, id: &BoardId) -> PathBuf {
         id.as_str()
             .split('/')
             .fold(self.root.clone(), |folder, part| folder.join(part))

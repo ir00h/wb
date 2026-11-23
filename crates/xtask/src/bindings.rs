@@ -12,7 +12,7 @@ use wb_model::{
     LayoutSetting, MovedNote, NoteBack, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard,
     Outcome, Place, Point, RemovedSection, Role, SavedView, SectionChange, SectionId, SectionNode,
     SectionPath, SectionPosition, SectionRef, SectionSettings, StoredCard, StoredFrame, TITLE_BAR,
-    Tag, TagHue, TagsChange,
+    Tag, TagHue, TagsChange, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -67,6 +67,8 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     BoardSettings::export_all(config)?;
     BoardState::export_all(config)?;
     Op::export_all(config)?;
+    WorkspaceOp::export_all(config)?;
+    WorkspaceOutcome::export_all(config)?;
     Outcome::export_all(config)?;
     BoardEvent::export_all(config)?;
     TagHue::export_all(config)?;

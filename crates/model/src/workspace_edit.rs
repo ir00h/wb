@@ -1,0 +1,85 @@
+use alloc::string::String;
+
+use serde::{Deserialize, Serialize};
+
+use crate::id::{BoardId, NoteId};
+use crate::sections::SectionRef;
+use crate::wire::{BoardInfo, NoteCard, Op};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum WorkspaceOp {
+    AddBoard {
+        name: String,
+        parent: Option<BoardId>,
+        card_section: Option<SectionRef>,
+    },
+    RemoveBoard {
+        board: BoardId,
+        card: Option<NoteId>,
+    },
+    RestoreBoard {
+        board: BoardId,
+        trashed: String,
+        card: Option<NoteId>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum WorkspaceOutcome {
+    BoardAdded {
+        board: BoardInfo,
+        card: Option<NoteCard>,
+    },
+    BoardRemoved {
+        board: BoardId,
+        trashed: String,
+    },
+    BoardRestored {
+        board: BoardInfo,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Undo {
+    Board { board: BoardId, op: Op },
+    Workspace(WorkspaceOp),
+}
+
+#[must_use]
+pub fn workspace_inverse(op: &WorkspaceOp, outcome: &WorkspaceOutcome) -> Option<Undo> {
+    match (op, outcome) {
+        (WorkspaceOp::AddBoard { .. }, WorkspaceOutcome::BoardAdded { board, card }) => {
+            Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
+                board: board.id.clone(),
+                card: card.as_ref().map(|card| card.id.clone()),
+            }))
+        }
+        (
+            WorkspaceOp::RemoveBoard { card, .. },
+            WorkspaceOutcome::BoardRemoved { board, trashed },
+        ) => Some(Undo::Workspace(WorkspaceOp::RestoreBoard {
+            board: board.clone(),
+            trashed: trashed.clone(),
+            card: card.clone(),
+        })),
+        (WorkspaceOp::RestoreBoard { card, .. }, WorkspaceOutcome::BoardRestored { board }) => {
+            Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
+                board: board.id.clone(),
+                card: card.clone(),
+            }))
+        }
+        _ => None,
+    }
+}
