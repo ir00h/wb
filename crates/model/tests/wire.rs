@@ -16,6 +16,8 @@ fn card(id: &str, title: &str) -> NoteCard {
         body: String::new(),
         tags: Vec::new(),
         section: None,
+        stack: None,
+        order: None,
     }
 }
 
@@ -214,7 +216,10 @@ fn operations_and_outcomes_cross_the_bridge_as_tagged_objects() {
         .expect("json"),
         json!({
             "type": "conflict",
-            "current": { "id": "n1", "title": "T", "body": "", "tags": [], "section": null }
+            "current": {
+                "id": "n1", "title": "T", "body": "", "tags": [], "section": null,
+                "stack": null, "order": null
+            }
         })
     );
 }
@@ -274,5 +279,25 @@ fn the_difference_names_changed_tag_colours_and_files_without_an_id() {
                 strays: after.strays.clone()
             },
         ]
+    );
+}
+
+#[test]
+fn a_card_states_the_stack_and_order_of_its_note() {
+    let Parsed::Note(note) = parse("---\nid: n1\nstack: Pile\norder: 1536\n---\n\n# Plant list\n")
+    else {
+        panic!("a note");
+    };
+    let stacked = NoteCard::of(&note, &wb_model::SectionTree::default());
+    let sent = serde_json::to_value(&stacked).expect("JSON");
+    assert_eq!(
+        (&sent["stack"], &sent["order"]),
+        (&json!("Pile"), &json!(1536.0))
+    );
+    let without_a_place =
+        json!({ "id": "n2", "title": "Seed order", "body": "", "tags": [], "section": null });
+    assert_eq!(
+        serde_json::from_value::<NoteCard>(without_a_place).expect("card"),
+        card("n2", "Seed order")
     );
 }

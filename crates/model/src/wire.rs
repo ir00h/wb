@@ -35,7 +35,7 @@ pub struct TagHue {
     pub hue: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct NoteCard {
@@ -44,6 +44,12 @@ pub struct NoteCard {
     pub body: String,
     pub tags: Vec<Tag>,
     pub section: Option<SectionId>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub stack: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub order: Option<f64>,
 }
 
 impl NoteCard {
@@ -60,6 +66,8 @@ impl NoteCard {
                 .as_ref()
                 .and_then(|path| sections.resolve(path))
                 .cloned(),
+            stack: note.placement.stack.clone(),
+            order: note.placement.order,
         }
     }
 }

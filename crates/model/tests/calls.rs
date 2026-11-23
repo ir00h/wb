@@ -31,6 +31,8 @@ impl Handler for Garden {
                 body: String::new(),
                 tags: Vec::new(),
                 section: None,
+                stack: None,
+                order: None,
             },
         })
     }
