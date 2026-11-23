@@ -6,6 +6,7 @@ import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
 import { dragDrop } from "./journeys/drag-drop.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { look } from "./journeys/look.ts";
+import { noteIntoAFullSection, typingInPlace } from "./journeys/making-room.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
 import { panZoom } from "./journeys/pan-zoom.ts";
 import { heldNudges, placement, placesNotWritten, storedBoard } from "./journeys/placement.ts";
@@ -14,7 +15,6 @@ import { removedNote } from "./journeys/removed-note.ts";
 import { savedView } from "./journeys/saved-view.ts";
 import { ringFollowsZoom, sectionTitleKeepsSelection, selection } from "./journeys/selection.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
-
 export const JOURNEYS: readonly Journey[] = [
   windowOpens,
   channelToken,
@@ -35,6 +35,8 @@ export const JOURNEYS: readonly Journey[] = [
   placement,
   storedBoard,
   heldNudges,
+  typingInPlace,
+  noteIntoAFullSection,
   placesNotWritten,
   savedView,
   look,
