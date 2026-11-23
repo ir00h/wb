@@ -23,6 +23,8 @@ export function applyEvent(snapshot: BoardSnapshot, event: BoardEvent): BoardSna
       return { ...snapshot, tags: event.tags };
     case "straysChanged":
       return { ...snapshot, strays: event.strays };
+    case "canvasChanged":
+      return { ...snapshot, canvas: event.canvas };
     default:
       return unreachable(event);
   }

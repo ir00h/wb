@@ -159,3 +159,47 @@ fn a_hue_outside_the_colour_circle_is_refused() {
             .expect("added");
     }
 }
+
+#[test]
+fn cards_keep_their_place_unless_the_layout_of_their_section_makes_them_flow() {
+    let config: BoardConfig = serde_json::from_value(json!({
+        "layout": { "view": "compact" },
+        "sections": [
+            { "id": "s1", "name": "Beds", "layout": { "view": "cards" } },
+            { "id": "s2", "name": "Raised beds", "parent": "s1" },
+            { "id": "s3", "name": "Harvest" },
+            { "id": "s4", "name": "Seeds", "layout": { "view": "cards", "cardOrder": "title" } },
+            { "id": "s5", "name": "Packets", "parent": "s4", "layout": { "cardOrder": "manual" } },
+            { "id": "s6", "name": "Shed", "layout": { "view": "cards", "cardColumns": 2 } },
+            { "id": "s7", "name": "Tools", "layout": { "view": "cards", "height": { "max": 400 } } },
+            { "id": "s8", "name": "Pots", "parent": "s7" },
+            { "id": "s9", "name": "Odd", "layout": { "view": "poster", "cardOrder": "random" } }
+        ]
+    }))
+    .expect("config");
+    let tree = SectionTree::from_config(&config);
+    let free: Vec<(&str, bool)> = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9"]
+        .into_iter()
+        .map(|section| (section, tree.lets_cards_keep_their_place(&id(section))))
+        .collect();
+    assert_eq!(
+        free,
+        [
+            ("s1", true),
+            ("s2", true),
+            ("s3", false),
+            ("s4", false),
+            ("s5", true),
+            ("s6", false),
+            ("s7", false),
+            ("s8", true),
+            ("s9", true),
+        ]
+    );
+    assert!(
+        SectionTree::from_config(&BoardConfig::default())
+            .nodes()
+            .is_empty()
+    );
+    assert!(sample().nodes().iter().all(|node| node.free_cards));
+}

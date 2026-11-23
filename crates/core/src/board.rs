@@ -79,7 +79,11 @@ impl Board {
     }
 
     pub fn snapshot(&self) -> Result<BoardSnapshot, Error> {
-        let board = self.info()?;
+        let file = read_board_file(&self.folder)?;
+        let board = BoardInfo {
+            id: self.id.clone(),
+            name: file.name.clone(),
+        };
         let config = self.config()?;
         let sections = SectionTree::from_config(&config);
         let scan = folder::scan(&self.folder)?;
@@ -93,6 +97,7 @@ impl Board {
                 .map(|file| NoteCard::of(&file.note, &sections))
                 .collect(),
             strays: scan.strays,
+            canvas: file.canvas(),
         })
     }
 
@@ -277,11 +282,13 @@ impl Board {
                 .last()
                 .map(|entry| (entry.name.clone(), entry.note.clone()))
                 .unwrap_or_default();
+            let free_cards = SectionTree::from_config(config).lets_cards_keep_their_place(&id);
             Ok(SectionNode {
                 id,
                 name,
                 note,
                 hue,
+                free_cards,
                 children: Vec::new(),
             })
         })?;

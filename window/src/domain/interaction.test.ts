@@ -426,6 +426,7 @@ describe("selection", () => {
     note,
     section: null,
     rect: { x, y: 0, width: 236, height: 100 },
+    stored: null,
   });
   const BOARD: Context = {
     ...CONTEXT,

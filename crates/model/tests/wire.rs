@@ -1,8 +1,8 @@
 use serde_json::json;
 use wb_model::{
-    BoardEvent, BoardId, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, Note,
+    BoardEvent, BoardId, BoardInfo, BoardSnapshot, BodyChange, Canvas, Change, DraftSection, Note,
     NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Refused, SectionId, SectionNode,
-    SectionRef, StaleBase, Tag, TagHue, diff, edit_note, parse, render,
+    SectionRef, StaleBase, StoredCard, Tag, TagHue, diff, edit_note, parse, render,
 };
 
 fn note_id(text: &str) -> NoteId {
@@ -27,6 +27,7 @@ fn section(id: &str, name: &str) -> SectionNode {
         name: name.to_owned(),
         note: String::new(),
         hue: None,
+        free_cards: true,
         children: Vec::new(),
     }
 }
@@ -41,6 +42,7 @@ fn snapshot(sections: Vec<SectionNode>, notes: Vec<NoteCard>) -> BoardSnapshot {
         tags: Vec::new(),
         notes,
         strays: Vec::new(),
+        canvas: Canvas::default(),
     }
 }
 
@@ -299,5 +301,22 @@ fn a_card_states_the_stack_and_order_of_its_note() {
     assert_eq!(
         serde_json::from_value::<NoteCard>(without_a_place).expect("card"),
         card("n2", "Seed order")
+    );
+}
+
+#[test]
+fn a_changed_canvas_is_one_event_carrying_the_canvas_as_it_is_now() {
+    let before = snapshot(Vec::new(), vec![card("n1", "Plant list")]);
+    let mut after = before.clone();
+    after.canvas.cards.push(StoredCard {
+        note: note_id("n1"),
+        x: 40.0,
+        y: 60.0,
+    });
+    assert_eq!(
+        diff(&before, &after),
+        vec![BoardEvent::CanvasChanged {
+            canvas: after.canvas.clone()
+        }]
     );
 }

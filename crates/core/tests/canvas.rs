@@ -356,3 +356,15 @@ fn a_writer_killed_while_it_places_leaves_the_old_file_or_the_new_one() {
         last = x;
     }
 }
+
+#[test]
+fn the_snapshot_carries_the_positions_the_board_file_stores() {
+    let scratch = Scratch::new("canvas-snapshot");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let canvas = board.snapshot().expect("snapshot").canvas;
+    assert_eq!(canvas.cards.len(), 1);
+    assert_eq!(canvas.cards[0].note.as_str(), "nkept01");
+    assert!(at(canvas.cards[0].x, canvas.cards[0].y).same_as(&at(5.0, 6.0)));
+    assert_eq!(canvas.view, None);
+}

@@ -26,6 +26,7 @@ pub struct BoardSnapshot {
     pub tags: Vec<TagHue>,
     pub notes: Vec<NoteCard>,
     pub strays: Vec<String>,
+    pub canvas: Canvas,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -273,6 +274,7 @@ pub enum BoardEvent {
     SectionsChanged { sections: Vec<SectionNode> },
     TagsChanged { tags: Vec<TagHue> },
     StraysChanged { strays: Vec<String> },
+    CanvasChanged { canvas: Canvas },
 }
 
 #[must_use]
@@ -291,6 +293,11 @@ pub fn diff(before: &BoardSnapshot, after: &BoardSnapshot) -> Vec<BoardEvent> {
     if before.strays != after.strays {
         events.push(BoardEvent::StraysChanged {
             strays: after.strays.clone(),
+        });
+    }
+    if before.canvas != after.canvas {
+        events.push(BoardEvent::CanvasChanged {
+            canvas: after.canvas.clone(),
         });
     }
     for note in &after.notes {

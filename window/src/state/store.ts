@@ -126,6 +126,7 @@ function applyUpdate(update: BoardUpdate): void {
       case "sectionsChanged":
       case "tagsChanged":
       case "straysChanged":
+      case "canvasChanged":
         break;
       default:
         unreachable(event);
