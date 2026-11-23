@@ -724,7 +724,7 @@ struct ClickRequest {
 }
 
 #[cfg(target_os = "macos")]
-const KEYS: [(&str, macos::Key); 15] = [
+const KEYS: [(&str, macos::Key); 16] = [
     ("Escape", key(53, "\u{1b}")),
     ("Enter", key(36, "\r")),
     ("Tab", key(48, "\t")),
@@ -740,6 +740,7 @@ const KEYS: [(&str, macos::Key); 15] = [
     ("Digit1", key(18, "1")),
     ("Digit2", key(19, "2")),
     ("KeyA", key(0, "a")),
+    ("Slash", key(44, "/")),
 ];
 
 #[cfg(target_os = "macos")]
@@ -820,6 +821,7 @@ enum PointerPhase {
     Down,
     Drag,
     Up,
+    Move,
 }
 
 #[cfg(target_os = "macos")]
@@ -902,7 +904,7 @@ fn pointer(window: &WebviewWindow, body: &str) -> Reply {
         Ok(request) => request,
         Err(error) => {
             return Reply::Failed(format!(
-                "a pointer event is {{\"x\": <number>, \"y\": <number>, \"phase\": \"down\" | \"drag\" | \"up\", \"button\": \"left\" | \"right\", \"modifiers\": [..]}}: {error}"
+                "a pointer event is {{\"x\": <number>, \"y\": <number>, \"phase\": \"down\" | \"drag\" | \"up\" | \"move\", \"button\": \"left\" | \"right\", \"modifiers\": [..]}}: {error}"
             ));
         }
     };
@@ -917,6 +919,7 @@ fn pointer(window: &WebviewWindow, body: &str) -> Reply {
             PointerPhase::Down => macos::PointerPhase::Down,
             PointerPhase::Drag => macos::PointerPhase::Drag,
             PointerPhase::Up => macos::PointerPhase::Up,
+            PointerPhase::Move => macos::PointerPhase::Move,
         },
         modifiers: flags(&request.modifiers),
     };

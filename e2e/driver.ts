@@ -21,7 +21,8 @@ export type Key =
   | "Digit0"
   | "Digit1"
   | "Digit2"
-  | "KeyA";
+  | "KeyA"
+  | "Slash";
 
 export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
 
@@ -30,7 +31,7 @@ export type KeyOptions = {
   readonly phase?: "press" | "down" | "up";
 };
 
-export type PointerPhase = "down" | "drag" | "up";
+export type PointerPhase = "down" | "drag" | "up" | "move";
 
 export type PointerOptions = {
   readonly button?: "left" | "right";

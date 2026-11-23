@@ -238,6 +238,7 @@ pub enum PointerPhase {
     Down,
     Drag,
     Up,
+    Move,
 }
 
 pub struct Click {
@@ -360,7 +361,7 @@ fn hold(button: MouseButton, phase: PointerPhase) {
         PointerPhase::Up => {
             PRESSED_BUTTONS.fetch_and(!button_bit(button), Ordering::SeqCst);
         }
-        PointerPhase::Drag => {}
+        PointerPhase::Drag | PointerPhase::Move => {}
     }
 }
 
@@ -377,8 +378,16 @@ fn mouse_kind(button: MouseButton, phase: PointerPhase) -> MouseKind {
         (MouseButton::Right, PointerPhase::Down) => (3, sel!(rightMouseDown:)),
         (MouseButton::Right, PointerPhase::Up) => (4, sel!(rightMouseUp:)),
         (MouseButton::Right, PointerPhase::Drag) => (7, sel!(rightMouseDragged:)),
+        (_, PointerPhase::Move) => return moved_as_a_window_that_is_not_key_takes_it(),
     };
     MouseKind { code, send }
+}
+
+fn moved_as_a_window_that_is_not_key_takes_it() -> MouseKind {
+    MouseKind {
+        code: 6,
+        send: sel!(mouseDragged:),
+    }
 }
 
 fn send_mouse(
