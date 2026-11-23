@@ -190,6 +190,7 @@ export const look: Journey = {
       titleBarName: ".title-bar h1",
       titleBarCount: ".title-bar .card-count",
       cardSelected: `[data-card="${plants}"]`,
+      selectionRing: `[data-ring="${plants}"]`,
       selectionBar: ".selection-bar",
       selectionCount: "[data-selection-count]",
       selectionClear: "[data-clear-selection]",

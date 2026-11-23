@@ -298,7 +298,8 @@ export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean
   const before = useWindow.getState().input;
   const next = step(before, event, context);
   if (next.state !== before) {
-    useWindow.setState({ input: next.state });
+    const glides = next.effects.some((effect) => effect.type === "glide");
+    useWindow.setState(glides ? { input: next.state, gliding: true } : { input: next.state });
   }
   for (const effect of next.effects) {
     runInteractionEffect(effect);

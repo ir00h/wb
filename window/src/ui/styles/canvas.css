@@ -31,8 +31,26 @@
   top: 0;
   transform-origin: 0 0;
 }
-.canvas.gliding .world {
-  transition: transform 0.38s cubic-bezier(0.2, 0.7, 0.2, 1);
+.selection-rings {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+.selection-ring {
+  --ring: max(1px, calc(var(--zoom) * 1px));
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--width) * var(--zoom) * 1px);
+  height: calc(var(--height) * var(--zoom) * 1px);
+  border-radius: calc(10px * var(--zoom));
+  outline: var(--ring) solid var(--accent);
+  box-shadow: 0 0 0 calc(2 * var(--ring)) #000;
+  transform: translate(
+    calc((var(--view-x) + var(--x) * var(--zoom)) * 1px),
+    calc((var(--view-y) + var(--y) * var(--zoom)) * 1px)
+  );
 }
 .selection-box {
   position: absolute;
@@ -118,11 +136,9 @@
 }
 .card.selected,
 .card.editing {
-  --screen-px: max(1px, calc(1px * var(--inverse-zoom, 1)));
   z-index: 1001;
   border-color: var(--accent);
-  outline: var(--screen-px) solid var(--accent);
-  box-shadow: 0 0 0 calc(2 * var(--screen-px)) #000;
+  box-shadow: none;
 }
 .card-tag {
   display: flex;

@@ -127,6 +127,159 @@ async function selectAllPrevented(app: RunningApp): Promise<boolean> {
   return seen.every((key) => key.prevented);
 }
 
+type RingFrame = readonly [ms: number, zoom: number, ring: number, edge: number, apart: number];
+
+type RingWatch = { __ring?: { frames: RingFrame[]; watching: boolean } };
+
+const RING_TOLERANCE_PX = 0.5;
+const LEAST_RING_FRAMES = 10;
+const FRAMES_AFTER_REST_MS = 300;
+const ZOOM_OUT_PRESSES = 15;
+const SMALLEST_ZOOM = 0.04;
+const PINCH_EVENTS = 12;
+
+function restingZoom(): number | null {
+  const world = document.querySelector(".world");
+  const scaled = document.querySelector(".world-scale");
+  if (
+    world === null ||
+    scaled === null ||
+    document.querySelector(".gliding") !== null ||
+    document.getAnimations().length > 0 ||
+    new DOMMatrix(getComputedStyle(world).transform).a !== 1
+  ) {
+    return null;
+  }
+  return new DOMMatrix(getComputedStyle(scaled).transform).a;
+}
+
+function watchRing(id: string): null {
+  const page = window as unknown as RingWatch;
+  const record = { frames: [] as RingFrame[], watching: true };
+  page.__ring = record;
+  const started = performance.now();
+  const frame = () => {
+    if (!record.watching) {
+      return;
+    }
+    const world = document.querySelector(".world");
+    const scaled = document.querySelector(".world-scale");
+    const card = document.querySelector(`[data-card="${id}"]`);
+    const ring = document.querySelector(`[data-ring="${id}"]`);
+    if (world !== null && scaled !== null && card !== null && ring !== null) {
+      const zoom =
+        new DOMMatrix(getComputedStyle(world).transform).a *
+        new DOMMatrix(getComputedStyle(scaled).transform).a;
+      const style = getComputedStyle(ring);
+      const spread = Number.parseFloat(style.boxShadow.trim().split(/\s+/).at(-1) ?? "");
+      const cardBox = card.getBoundingClientRect();
+      const ringBox = ring.getBoundingClientRect();
+      record.frames.push([
+        Math.round(performance.now() - started),
+        zoom,
+        Number.parseFloat(style.outlineWidth),
+        spread,
+        Math.max(
+          Math.abs(cardBox.left - ringBox.left),
+          Math.abs(cardBox.top - ringBox.top),
+          Math.abs(cardBox.right - ringBox.right),
+          Math.abs(cardBox.bottom - ringBox.bottom),
+        ),
+      ]);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+  return null;
+}
+
+function ringFrames(): RingFrame[] {
+  const record = (window as unknown as RingWatch).__ring;
+  if (record === undefined) {
+    return [];
+  }
+  record.watching = false;
+  return record.frames;
+}
+
+function offRule([, zoom, ring, edge, apart]: RingFrame): boolean {
+  const width = Math.max(1, zoom);
+  return (
+    Math.abs(ring - width) > RING_TOLERANCE_PX ||
+    Math.abs(edge - 2 * width) > RING_TOLERANCE_PX ||
+    apart > RING_TOLERANCE_PX
+  );
+}
+
+async function zoomRests(app: RunningApp, away: number) {
+  await app.waitFor(
+    (from) => {
+      const world = document.querySelector(".world");
+      const scaled = document.querySelector(".world-scale");
+      if (
+        world === null ||
+        scaled === null ||
+        document.querySelector(".gliding") !== null ||
+        document.getAnimations().length > 0 ||
+        new DOMMatrix(getComputedStyle(world).transform).a !== 1
+      ) {
+        return false;
+      }
+      return Math.abs(new DOMMatrix(getComputedStyle(scaled).transform).a - from) > 1e-6;
+    },
+    { timeout: 5_000 },
+    away,
+  );
+}
+
+async function restsAt(app: RunningApp, zoom: number) {
+  await app.waitFor(
+    (wanted) => {
+      const world = document.querySelector(".world");
+      const scaled = document.querySelector(".world-scale");
+      return (
+        world !== null &&
+        scaled !== null &&
+        document.querySelector(".gliding") === null &&
+        document.getAnimations().length === 0 &&
+        new DOMMatrix(getComputedStyle(world).transform).a === 1 &&
+        new DOMMatrix(getComputedStyle(scaled).transform).a === wanted
+      );
+    },
+    { timeout: 5_000 },
+    zoom,
+  );
+}
+
+async function zoomOutFully(app: RunningApp) {
+  for (let press = 0; press < ZOOM_OUT_PRESSES; press += 1) {
+    await app.press("Minus", { modifiers: ["Meta"] });
+  }
+  await restsAt(app, SMALLEST_ZOOM);
+}
+
+async function ringWhile(
+  app: RunningApp,
+  ringed: string,
+  name: string,
+  zoom: () => Promise<void>,
+): Promise<string | null> {
+  const before = await app.waitFor(restingZoom, { timeout: 5_000 });
+  assert.ok(before !== null, "the view rests before the zoom");
+  await app.evaluate(watchRing, ringed);
+  await zoom();
+  await zoomRests(app, before);
+  await new Promise((done) => setTimeout(done, FRAMES_AFTER_REST_MS));
+  const frames = await app.evaluate(ringFrames);
+  if (frames.length < LEAST_RING_FRAMES) {
+    return `${name}: only ${frames.length} frames were read`;
+  }
+  const off = frames.filter(offRule);
+  return off.length === 0
+    ? null
+    : `${name}: ${off.length} of ${frames.length} frames show the ring off its width or off its card on screen, first [ms, zoom, ring px, edge px, px between ring and card]: ${JSON.stringify(off.slice(0, 4))}`;
+}
+
 function middle(card: PageCard): Point {
   return { x: card.box.x + card.box.width / 2, y: card.box.y + card.box.height / 2 };
 }
@@ -159,18 +312,12 @@ export const selection: Journey = {
     await app.waitFor(() => document.querySelector("[data-selection-box]") === null, {
       timeout: 3_000,
     });
-    const rings = await app.evaluate(
-      (ids) =>
-        Array.from(document.querySelectorAll("[data-card]"), (card) => ({
-          id: card.getAttribute("data-card"),
-          ringed: ids.includes(String(card.getAttribute("data-card"))),
-          outline: getComputedStyle(card).outlineStyle,
-        })),
-      boxed,
+    const rings = await app.evaluate(() =>
+      Array.from(document.querySelectorAll("[data-ring]"), (ring) =>
+        String(ring.getAttribute("data-ring")),
+      ).sort(),
     );
-    for (const ring of rings) {
-      assert.equal(ring.outline, ring.ringed ? "solid" : "none", `the ring of ${ring.id}`);
-    }
+    assert.deepEqual(rings, [...boxed].sort(), "the ringed cards");
     await app.snapshot(join(artifacts, "selection-three-of-five.png"));
 
     await app.click(await centreOf(app, `[data-card="${first.id}"] .card-title`));
@@ -210,6 +357,58 @@ export const selection: Journey = {
     await app.waitFor(() => document.querySelector("[data-editor]") === null, { timeout: 3_000 });
     assert.equal(await selectAllPrevented(app), true, "⌘A on the canvas selects the cards");
     await selectionIs(app, all, "5 cards selected");
+    await app.quit();
+  },
+};
+
+export const ringFollowsZoom: Journey = {
+  name: "the selection ring keeps its width on screen while the view zooms",
+  async run(driver) {
+    const { app, garden } = await launchGarden(driver);
+    const all = Object.values(garden.notes);
+    const ringed = garden.notes.plants;
+    await app.press("KeyA", { modifiers: ["Meta"] });
+    await selectionIs(app, all, "4 cards selected");
+    const centre = await centreOf(app, ".canvas");
+
+    const faults: (string | null)[] = [];
+    await zoomOutFully(app);
+    faults.push(
+      await ringWhile(app, ringed, "⇧2 from 4%", () =>
+        app.press("Digit2", { modifiers: ["Shift"] }),
+      ),
+    );
+    await zoomOutFully(app);
+    faults.push(
+      await ringWhile(app, ringed, "⌘0 from 4%", () =>
+        app.press("Digit0", { modifiers: ["Meta"] }),
+      ),
+    );
+    await zoomOutFully(app);
+    faults.push(
+      await ringWhile(app, ringed, "a pinch in from 4%", async () => {
+        for (let event = 0; event < PINCH_EVENTS; event += 1) {
+          await app.wheel(centre, { dy: -20, modifiers: ["Control"] });
+        }
+      }),
+    );
+    await app.press("Digit0", { modifiers: ["Meta"] });
+    await restsAt(app, 1);
+    faults.push(
+      await ringWhile(app, ringed, "a pinch out from 100%", () =>
+        app.wheel(centre, { dy: 400, modifiers: ["Control"] }),
+      ),
+    );
+    faults.push(
+      await ringWhile(app, ringed, "⇧1 from 4%", () =>
+        app.press("Digit1", { modifiers: ["Shift"] }),
+      ),
+    );
+    assert.deepEqual(
+      faults.filter((fault) => fault !== null),
+      [],
+    );
+    await selectionIs(app, all, "4 cards selected");
     await app.quit();
   },
 };

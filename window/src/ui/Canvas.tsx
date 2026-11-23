@@ -11,16 +11,17 @@ import type { NoteId } from "../bindings/NoteId";
 import { withKeptCards } from "../domain/board";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { boundsOf, layout } from "../domain/layout";
-import type { Point, View } from "../domain/view";
+import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, useWindow } from "../state/store";
 import { CardView } from "./CardView";
 import { SectionFrame } from "./SectionFrame";
-import { SelectionBar, SelectionBox } from "./Selection";
+import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
 const DOTS_HIDDEN_BELOW = 0.25;
 const ZOOM_REST_MS = 160;
+const GLIDE_MOTION_MS = 380;
 const TOOLBAR = '[role="toolbar"]';
 const CONTROLS = "button, a, input, textarea, select, [contenteditable], [data-no-drag]";
 
@@ -91,11 +92,15 @@ type Layers = {
   readonly world: RefObject<HTMLDivElement | null>;
   readonly scaled: RefObject<HTMLDivElement | null>;
   readonly dots: RefObject<HTMLDivElement | null>;
+  readonly rings: RefObject<HTMLDivElement | null>;
 };
 
-function useViewPainter({ world, scaled, dots }: Layers): void {
+function useViewPainter({ world, scaled, dots, rings }: Layers): void {
   useLayoutEffect(() => {
     let painted = useWindow.getState().input.view.zoom;
+    let shown = useWindow.getState().input.view;
+    let glide: { readonly from: View; readonly to: View; readonly started: number } | null = null;
+    let frame = 0;
     let rest: ReturnType<typeof setTimeout> | undefined;
     const place = (view: View) => {
       if (world.current !== null) {
@@ -108,21 +113,14 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
         scaled.current.style.setProperty("--inverse-zoom", String(1 / painted));
       }
     };
-    const repaint = () => {
-      if (useWindow.getState().gliding) {
-        rest = setTimeout(repaint, ZOOM_REST_MS);
-        return;
-      }
-      const view = useWindow.getState().input.view;
-      painted = view.zoom;
-      paint();
+    const draw = (view: View) => {
+      shown = view;
       place(view);
-    };
-    const show = (view: View) => {
-      place(view);
-      if (view.zoom !== painted) {
-        clearTimeout(rest);
-        rest = setTimeout(repaint, ZOOM_REST_MS);
+      const ringed = rings.current;
+      if (ringed !== null) {
+        ringed.style.setProperty("--view-x", String(onDevicePixels(view.x)));
+        ringed.style.setProperty("--view-y", String(onDevicePixels(view.y)));
+        ringed.style.setProperty("--zoom", String(view.zoom));
       }
       const layer = dots.current;
       if (layer !== null) {
@@ -132,8 +130,43 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
         layer.style.transform = `translate(${dotShift(view.x, step)}px, ${dotShift(view.y, step)}px)`;
       }
     };
+    const glideFrame = (now: number) => {
+      if (glide === null) {
+        return;
+      }
+      const progress = Math.min(1, Math.max(0, (now - glide.started) / GLIDE_MOTION_MS));
+      draw(between(glide.from, glide.to, glideShare(progress)));
+      if (progress < 1) {
+        frame = requestAnimationFrame(glideFrame);
+      } else {
+        glide = null;
+      }
+    };
+    const repaint = () => {
+      if (useWindow.getState().gliding || glide !== null) {
+        rest = setTimeout(repaint, ZOOM_REST_MS);
+        return;
+      }
+      painted = shown.zoom;
+      paint();
+      place(shown);
+    };
+    const show = (view: View) => {
+      cancelAnimationFrame(frame);
+      if (useWindow.getState().gliding) {
+        glide = { from: shown, to: view, started: performance.now() };
+        frame = requestAnimationFrame(glideFrame);
+      } else {
+        glide = null;
+        draw(view);
+      }
+      if (view.zoom !== painted) {
+        clearTimeout(rest);
+        rest = setTimeout(repaint, ZOOM_REST_MS);
+      }
+    };
     paint();
-    show(useWindow.getState().input.view);
+    draw(shown);
     const stop = useWindow.subscribe((state, before) => {
       if (state.input.view !== before.input.view) {
         show(state.input.view);
@@ -142,8 +175,9 @@ function useViewPainter({ world, scaled, dots }: Layers): void {
     return () => {
       stop();
       clearTimeout(rest);
+      cancelAnimationFrame(frame);
     };
-  }, [world, scaled, dots]);
+  }, [world, scaled, dots, rings]);
 }
 
 function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Context): void {
@@ -256,6 +290,7 @@ export function Canvas({ snapshot, problem }: Props) {
   const world = useRef<HTMLDivElement>(null);
   const scaled = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLDivElement>(null);
+  const rings = useRef<HTMLDivElement>(null);
   const placedNow = useRef({ bounds, cards: placed.cards });
   placedNow.current = { bounds, cards: placed.cards };
   const context = useMemo(
@@ -270,7 +305,7 @@ export function Canvas({ snapshot, problem }: Props) {
     [],
   );
   const notes = useMemo(() => placed.cards.map((placement) => placement.note), [placed]);
-  const layers = useMemo(() => ({ world, scaled, dots }), []);
+  const layers = useMemo(() => ({ world, scaled, dots, rings }), []);
   useViewPainter(layers);
   useWindowInput(canvas, context);
 
@@ -351,6 +386,9 @@ export function Canvas({ snapshot, problem }: Props) {
             );
           })}
         </div>
+      </div>
+      <div ref={rings} className="selection-rings">
+        <SelectionRings cards={placed.cards} />
       </div>
       <SelectionBox />
       <SelectionBar notes={notes} />

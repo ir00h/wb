@@ -58,3 +58,33 @@ export function fitView(bounds: Rect, viewport: Size): View {
 export function wheelZoomFactor(deltaY: number): number {
   return Math.exp(-deltaY * WHEEL_ZOOM_RATE);
 }
+
+const GLIDE_CURVE = { x1: 0.2, y1: 0.7, x2: 0.2, y2: 1 } as const;
+const CURVE_STEPS = 24;
+
+function bezier(a: number, b: number, t: number): number {
+  const u = 1 - t;
+  return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t;
+}
+
+export function glideShare(progress: number): number {
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < CURVE_STEPS; step += 1) {
+    const middle = (low + high) / 2;
+    if (bezier(GLIDE_CURVE.x1, GLIDE_CURVE.x2, middle) < progress) {
+      low = middle;
+    } else {
+      high = middle;
+    }
+  }
+  return bezier(GLIDE_CURVE.y1, GLIDE_CURVE.y2, (low + high) / 2);
+}
+
+export function between(from: View, to: View, share: number): View {
+  return {
+    x: from.x + (to.x - from.x) * share,
+    y: from.y + (to.y - from.y) * share,
+    zoom: from.zoom + (to.zoom - from.zoom) * share,
+  };
+}

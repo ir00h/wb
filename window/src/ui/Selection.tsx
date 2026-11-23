@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { type CSSProperties, useMemo } from "react";
 import type { NoteId } from "../bindings/NoteId";
-import { selectedIn } from "../domain/selection";
+import type { CardPlacement } from "../domain/layout";
+import { isSelected, selectedIn } from "../domain/selection";
 import { input, useWindow } from "../state/store";
 
 const BAR_SHOWN_FROM = 2;
@@ -19,6 +20,24 @@ export function SelectionBox() {
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
     />
   );
+}
+
+export function SelectionRings({ cards }: { readonly cards: readonly CardPlacement[] }) {
+  const selection = useWindow((state) => state.input.selection);
+  const editing = useWindow((state) =>
+    state.input.interaction.kind === "editing" ? state.input.interaction.note : null,
+  );
+  return cards
+    .filter((card) => card.note === editing || isSelected(selection, card.note))
+    .map(({ note, rect }) => {
+      const place: CSSProperties = {
+        ["--x" as string]: rect.x,
+        ["--y" as string]: rect.y,
+        ["--width" as string]: rect.width,
+        ["--height" as string]: rect.height,
+      };
+      return <div key={note} className="selection-ring" data-ring={note} style={place} />;
+    });
 }
 
 function ClearIcon() {
