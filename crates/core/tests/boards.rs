@@ -189,6 +189,9 @@ fn every_board_operation_followed_by_its_inverse_gives_the_workspace_back() {
             parent: None,
             card_section: None,
         },
+        WorkspaceOp::CopyBoard {
+            board: garden.id().clone(),
+        },
         WorkspaceOp::RemoveBoard {
             board: kitchen.clone(),
             card: None,
@@ -300,3 +303,171 @@ fn a_reader_of_the_workspace_sees_a_removed_board_whole_or_not_at_all() {
 }
 
 const READS: usize = 2000;
+
+fn note_files(board: &Board, count: usize) {
+    for at in 0..count {
+        fs::write(
+            board.folder().join(format!("row-{at}-nrow{at:04}.md")),
+            format!("---\nid: nrow{at:04}\n---\n\n# Row {at}\n"),
+        )
+        .expect("a note");
+    }
+}
+
+#[test]
+fn a_copy_holds_what_the_board_holds_under_its_own_name() {
+    let scratch = Scratch::new("board-copy");
+    let workspace = scratch.workspace();
+    let garden = scratch.garden();
+    let note = common::add_note(&garden, "Plant list", "Beans.");
+    fs::create_dir_all(garden.folder().join("files").join(note.id.as_str())).expect("files");
+    fs::write(
+        garden
+            .folder()
+            .join("files")
+            .join(note.id.as_str())
+            .join("map.txt"),
+        "map",
+    )
+    .expect("an attachment");
+    workspace
+        .apply(WorkspaceOp::AddBoard {
+            name: "Seeds".to_owned(),
+            parent: Some(garden.id().clone()),
+            card_section: None,
+        })
+        .expect("nested");
+    let trashed = common::add_note(&garden, "Old tray", "Cracked.");
+    garden
+        .apply(Op::RemoveNote { note: trashed.id })
+        .expect("trashed");
+    let copied = workspace
+        .apply(WorkspaceOp::CopyBoard {
+            board: garden.id().clone(),
+        })
+        .expect("copied");
+    let WorkspaceOutcome::BoardCopied { board } = copied else {
+        panic!("{copied:?}")
+    };
+    assert_eq!(board.id.as_str(), "garden-copy");
+    assert_eq!(board.name, "Garden copy");
+    let copy = workspace.board(&board.id).expect("the copy");
+    let mut original = files(&garden);
+    original.retain(|path, _| !path.starts_with(".trash/") && !path.contains("/.locks/"));
+    let mut copied = files(&copy);
+    for tree in [&mut original, &mut copied] {
+        tree.remove("board.json");
+    }
+    assert_eq!(copied, original);
+    assert_eq!(copy.info().expect("info").name, "Garden copy");
+    assert_eq!(
+        workspace
+            .board(&BoardId::parse("garden-copy/seeds").expect("id"))
+            .expect("the inner board")
+            .info()
+            .expect("info")
+            .name,
+        "Seeds"
+    );
+    let again = workspace
+        .apply(WorkspaceOp::CopyBoard {
+            board: garden.id().clone(),
+        })
+        .expect("copied again");
+    let WorkspaceOutcome::BoardCopied { board } = again else {
+        panic!("{again:?}")
+    };
+    assert_eq!(board.id.as_str(), "garden-copy-2");
+}
+
+#[test]
+fn a_copy_left_by_a_killed_copier_is_cleared_and_one_in_progress_is_not() {
+    let scratch = Scratch::new("board-copy-abandoned");
+    let workspace = scratch.workspace();
+    let garden = scratch.garden();
+    let abandoned = scratch.path().join(".garden-copy.0000000000000001.copying");
+    let busy = scratch.path().join(".garden-copy.0000000000000002.copying");
+    for folder in [&abandoned, &busy] {
+        fs::create_dir_all(folder.join("seeds")).expect("a staging folder");
+        fs::write(folder.join("board.json"), "{}").expect("half a copy");
+    }
+    let busy_lock = busy.with_extension("copying.lock");
+    let held = fs::File::create(&busy_lock).expect("its lock");
+    held.lock().expect("held");
+    workspace
+        .apply(WorkspaceOp::CopyBoard {
+            board: garden.id().clone(),
+        })
+        .expect("copied");
+    assert!(!abandoned.exists(), "the abandoned copy stayed");
+    assert!(busy.exists(), "a copy in progress was cleared");
+    let listed: Vec<String> = workspace
+        .boards()
+        .expect("boards")
+        .into_iter()
+        .map(|board| board.id.to_string())
+        .collect();
+    assert_eq!(listed, ["garden", "garden-copy"]);
+}
+
+#[test]
+fn a_reader_of_the_workspace_sees_a_copy_whole_or_not_at_all() {
+    let scratch = Scratch::new("board-copy-readers");
+    let workspace = scratch.workspace();
+    let garden = scratch.garden();
+    note_files(&garden, COPIED_NOTES);
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let writer = {
+        let (workspace, stop, garden) = (workspace.clone(), stop.clone(), garden.id().clone());
+        std::thread::spawn(move || {
+            let mut rounds = 0;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let op = WorkspaceOp::CopyBoard {
+                    board: garden.clone(),
+                };
+                let outcome = workspace.apply(op.clone()).expect("copied");
+                let Some(Undo::Workspace(back)) = workspace_inverse(&op, &outcome) else {
+                    panic!("no inverse")
+                };
+                workspace.apply(back).expect("removed");
+                rounds += 1;
+            }
+            rounds
+        })
+    };
+    let mut copies_seen = 0;
+    for _ in 0..COPY_READS {
+        let listed: Vec<(String, String, usize)> = workspace
+            .read(|| {
+                workspace
+                    .boards()?
+                    .into_iter()
+                    .map(|board| {
+                        let notes = workspace.board(&board.id)?.notes()?.len();
+                        Ok((board.id.to_string(), board.name, notes))
+                    })
+                    .collect::<Result<Vec<_>, wb_model::Error>>()
+            })
+            .expect("a listing");
+        let original = ("garden".to_owned(), "Garden".to_owned(), COPIED_NOTES);
+        let copy = (
+            "garden-copy".to_owned(),
+            "Garden copy".to_owned(),
+            COPIED_NOTES,
+        );
+        match listed.as_slice() {
+            [only] => assert_eq!(*only, original),
+            [first, second] => {
+                assert_eq!((first, second), (&original, &copy));
+                copies_seen += 1;
+            }
+            other => panic!("a listing showed {other:?}"),
+        }
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    let rounds = writer.join().expect("the writer");
+    assert!(rounds > 0, "{rounds} copies, {copies_seen} seen");
+}
+
+const COPIED_NOTES: usize = 200;
+const COPY_READS: usize = 300;

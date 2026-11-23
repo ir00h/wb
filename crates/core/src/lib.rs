@@ -1,5 +1,6 @@
 mod attachments;
 mod board;
+mod board_copy;
 mod board_folders;
 mod canvas;
 mod config;

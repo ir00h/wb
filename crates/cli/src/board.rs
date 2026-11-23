@@ -52,6 +52,14 @@ pub enum BoardCommand {
         section: Option<String>,
     },
     #[command(
+        about = "Copy a board, with its notes, pictures and inner boards, next to it",
+        long_about = "Copy a board, with its notes, pictures, config and inner boards, next to the original.\n\nJSON: {id, name, path}"
+    )]
+    Dup {
+        #[arg(help = "The board [default: the current board]")]
+        id: Option<String>,
+    },
+    #[command(
         about = "Delete a board: its folder moves to the workspace's .trash",
         long_about = "Delete a board, with the boards inside it: its folder moves to the workspace's .trash folder, from where it can be moved back by hand. A card for it on the parent board stays.\n\nJSON: {id, trashed}"
     )]
@@ -123,6 +131,7 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
             &add(cx, &name, parent.as_deref(), section.as_deref())?,
             render_added,
         ),
+        BoardCommand::Dup { id } => emit(cx.json, &copy(cx, id.as_deref())?, render_added),
         BoardCommand::Rm { id } => emit(cx.json, &remove(cx, &id)?, render_removed),
         BoardCommand::Rename { name } => emit(cx.json, &rename(cx, &name)?, render_renamed),
         BoardCommand::Set { hue, name, layout } => {
@@ -397,6 +406,27 @@ fn render_added(added: &AddedBoard) -> String {
         let _ = write!(out, "\nIts card on {} is {}", card.board, card.id);
     }
     out
+}
+
+fn copy(cx: &Context, id: Option<&str>) -> Result<AddedBoard> {
+    let board = match id {
+        Some(id) => cx.board_named(id)?,
+        None => cx.board()?,
+    };
+    let workspace = cx.workspace()?;
+    let op = WorkspaceOp::CopyBoard {
+        board: board.id.clone(),
+    };
+    let WorkspaceOutcome::BoardCopied { board } = workspace.apply(op)? else {
+        fail!("the workspace answered with something other than the copy")
+    };
+    let made = cx.board_named(board.id.as_str())?;
+    Ok(AddedBoard {
+        id: board.id.to_string(),
+        name: board.name,
+        path: made.board.folder().display().to_string(),
+        card: None,
+    })
 }
 
 #[derive(Debug, Serialize)]

@@ -128,9 +128,7 @@ impl Workspace {
         name: &str,
         text: &str,
     ) -> Result<(String, PathBuf), Error> {
-        let base = Some(slug(name))
-            .filter(|base| !base.is_empty() && !RESERVED_FOLDERS.contains(&base.as_str()))
-            .unwrap_or_else(|| FALLBACK_FOLDER.to_owned());
+        let base = folder_base(name);
         let mut attempt = 0_u32;
         loop {
             attempt += 1;
@@ -171,7 +169,13 @@ impl Workspace {
     }
 }
 
-fn child_id(parent: Option<&BoardId>, folder_name: &str) -> Option<BoardId> {
+pub(crate) fn folder_base(name: &str) -> String {
+    Some(slug(name))
+        .filter(|base| !base.is_empty() && !RESERVED_FOLDERS.contains(&base.as_str()))
+        .unwrap_or_else(|| FALLBACK_FOLDER.to_owned())
+}
+
+pub(crate) fn child_id(parent: Option<&BoardId>, folder_name: &str) -> Option<BoardId> {
     let id = match parent {
         Some(parent) => format!("{parent}/{folder_name}"),
         None => folder_name.to_owned(),

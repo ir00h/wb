@@ -19,6 +19,9 @@ pub enum WorkspaceOp {
         parent: Option<BoardId>,
         card_section: Option<SectionRef>,
     },
+    CopyBoard {
+        board: BoardId,
+    },
     RemoveBoard {
         board: BoardId,
         card: Option<NoteId>,
@@ -42,6 +45,9 @@ pub enum WorkspaceOutcome {
         board: BoardInfo,
         card: Option<NoteCard>,
     },
+    BoardCopied {
+        board: BoardInfo,
+    },
     BoardRemoved {
         board: BoardId,
         trashed: String,
@@ -64,6 +70,12 @@ pub fn workspace_inverse(op: &WorkspaceOp, outcome: &WorkspaceOutcome) -> Option
             Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
                 board: board.id.clone(),
                 card: card.as_ref().map(|card| card.id.clone()),
+            }))
+        }
+        (WorkspaceOp::CopyBoard { .. }, WorkspaceOutcome::BoardCopied { board }) => {
+            Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
+                board: board.id.clone(),
+                card: None,
             }))
         }
         (

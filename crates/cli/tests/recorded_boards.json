@@ -124,8 +124,59 @@
     "answer": "--- stdout\nID       TITLE       SECTION        TAGS\nHERBCARD  Herbs       -              -\nSEED  Seed order  -              -\nPLANT  Plant list  Beds           plan\nNESTCARD  Seeds       Beds           -\nBULBCARD  Bulbs       Beds / Spring  -\nHERBS  Herbs       Beds / Spring  -\nCOMPOST  Compost     Seed trays     -\n--- stderr\n\n--- exit 0\n"
   },
   {
+    "quietly": ["note", "rm", "SEED"]
+  },
+  {
+    "run": ["board", "dup"],
+    "answer": "--- stdout\nyard-copy\n<tmp>/ws/yard-copy\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "dup", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"yard-copy-2\",\n  \"name\": \"Yard copy\",\n  \"path\": \"<tmp>/ws/yard-copy-2\",\n  \"card\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "dup", "garden/bulbs", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/bulbs-copy\",\n  \"name\": \"Bulbs copy\",\n  \"path\": \"<tmp>/ws/garden/bulbs-copy\",\n  \"card\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "dup", "nowhere"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/bulbs, garden/bulbs-copy, garden/herbs, garden/seeds, garden/seeds/tools-shed, garden/seeds/tools-shed/twine, yard-copy, yard-copy/bulbs, yard-copy/herbs, yard-copy/seeds, yard-copy/seeds/tools-shed, yard-copy/seeds/tools-shed/twine, yard-copy-2, yard-copy-2/bulbs, yard-copy-2/herbs, yard-copy-2/seeds, yard-copy-2/seeds/tools-shed, yard-copy-2/seeds/tools-shed/twine.\n--- exit 1\n"
+  },
+  {
     "run": ["board", "list"],
-    "answer": "--- stdout\nID                             NAME        NOTES  HUE  REPOS\ngarden                         Yard        8      30   -\ngarden/bulbs                   Bulbs       0      -    -\ngarden/herbs                   Herbs       0      -    -\ngarden/seeds                   Seeds       1      -    -\ngarden/seeds/tools-shed        Tools Shed  1      -    -\ngarden/seeds/tools-shed/twine  Twine       0      -    -\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\nID                                  NAME        NOTES  HUE  REPOS\ngarden                              Yard        7      30   -\ngarden/bulbs                        Bulbs       0      -    -\ngarden/bulbs-copy                   Bulbs copy  0      -    -\ngarden/herbs                        Herbs       0      -    -\ngarden/seeds                        Seeds       1      -    -\ngarden/seeds/tools-shed             Tools Shed  1      -    -\ngarden/seeds/tools-shed/twine       Twine       0      -    -\nyard-copy                           Yard copy   7      30   -\nyard-copy/bulbs                     Bulbs       0      -    -\nyard-copy/herbs                     Herbs       0      -    -\nyard-copy/seeds                     Seeds       1      -    -\nyard-copy/seeds/tools-shed          Tools Shed  1      -    -\nyard-copy/seeds/tools-shed/twine    Twine       0      -    -\nyard-copy-2                         Yard copy   7      30   -\nyard-copy-2/bulbs                   Bulbs       0      -    -\nyard-copy-2/herbs                   Herbs       0      -    -\nyard-copy-2/seeds                   Seeds       1      -    -\nyard-copy-2/seeds/tools-shed        Tools Shed  1      -    -\nyard-copy-2/seeds/tools-shed/twine  Twine       0      -    -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "file": "yard-copy/board.json",
+    "text": "{\n  \"version\": 2,\n  \"name\": \"Yard copy\",\n  \"cards\": {},\n  \"sections\": {}\n}\n"
+  },
+  {
+    "file": "yard-copy/board.config.json",
+    "text": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ],\n  \"defaultSection\": \"TRAYS\",\n  \"hue\": 30,\n  \"layout\": {\n    \"align\": \"start\",\n    \"view\": \"list\"\n  }\n}\n"
+  },
+  {
+    "run": ["board", "show", "yard-copy"],
+    "answer": "--- stdout\nYard copy (yard-copy)\n7 notes, 1 in no section\n<tmp>/ws/yard-copy\n\nSECTION     NOTES  ID       ROLE     LAYOUT  NEXT\nBeds        2      BEDS           -       Seed trays\n  Spring    2      SPRING           -       sgone00 (missing)\nSeed trays  1      TRAYS  default  -       -\n\nTags: plan (1)\nDefault section: Seed trays\nArchive section: -\nAutomatic tags: -\nRepositories: -\nColour: hue 30\nLayout: align start, view list\nRules: nrules01 (<tmp>/ws/yard-copy/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rename", "Yard copy"],
+    "answer": "--- stdout\ngarden is now called Yard copy\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "dup"],
+    "answer": "--- stdout\nyard-copy-copy\n<tmp>/ws/yard-copy-copy\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "rm", "yard-copy-2"],
+    "answer": "--- stdout\nMoved yard-copy-2 to the trash: <tmp>/ws/.trash/yard-copy-2-<ms>\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"garden/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/bulbs-copy\",\n    \"name\": \"Bulbs copy\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/herbs\",\n    \"name\": \"Herbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/seeds/tools-shed\",\n    \"name\": \"Tools Shed\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/seeds/tools-shed/twine\",\n    \"name\": \"Twine\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy\",\n    \"name\": \"Yard copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"yard-copy/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/herbs\",\n    \"name\": \"Herbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds/tools-shed\",\n    \"name\": \"Tools Shed\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds/tools-shed/twine\",\n    \"name\": \"Twine\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy\",\n    \"name\": \"Yard copy copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"yard-copy-copy/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/bulbs-copy\",\n    \"name\": \"Bulbs copy\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/herbs\",\n    \"name\": \"Herbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds/tools-shed\",\n    \"name\": \"Tools Shed\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds/tools-shed/twine\",\n    \"name\": \"Twine\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list"],
+    "answer": "--- stdout\nID                                     NAME            NOTES  HUE  REPOS\ngarden                                 Yard copy       7      30   -\ngarden/bulbs                           Bulbs           0      -    -\ngarden/bulbs-copy                      Bulbs copy      0      -    -\ngarden/herbs                           Herbs           0      -    -\ngarden/seeds                           Seeds           1      -    -\ngarden/seeds/tools-shed                Tools Shed      1      -    -\ngarden/seeds/tools-shed/twine          Twine           0      -    -\nyard-copy                              Yard copy       7      30   -\nyard-copy/bulbs                        Bulbs           0      -    -\nyard-copy/herbs                        Herbs           0      -    -\nyard-copy/seeds                        Seeds           1      -    -\nyard-copy/seeds/tools-shed             Tools Shed      1      -    -\nyard-copy/seeds/tools-shed/twine       Twine           0      -    -\nyard-copy-copy                         Yard copy copy  7      30   -\nyard-copy-copy/bulbs                   Bulbs           0      -    -\nyard-copy-copy/bulbs-copy              Bulbs copy      0      -    -\nyard-copy-copy/herbs                   Herbs           0      -    -\nyard-copy-copy/seeds                   Seeds           1      -    -\nyard-copy-copy/seeds/tools-shed        Tools Shed      1      -    -\nyard-copy-copy/seeds/tools-shed/twine  Twine           0      -    -\n--- stderr\n\n--- exit 0\n"
   },
   {
     "run": ["board", "rm", "garden/seeds", "--json"],
@@ -133,11 +184,11 @@
   },
   {
     "run": ["board", "rm", "garden/seeds"],
-    "answer": "--- stdout\n\n--- stderr\nThere is no board garden/seeds; boards: garden, garden/bulbs, garden/herbs.\n--- exit 1\n"
+    "answer": "--- stdout\n\n--- stderr\nThere is no board garden/seeds; boards: garden, garden/bulbs, garden/bulbs-copy, garden/herbs, yard-copy, yard-copy/bulbs, yard-copy/herbs, yard-copy/seeds, yard-copy/seeds/tools-shed, yard-copy/seeds/tools-shed/twine, yard-copy-copy, yard-copy-copy/bulbs, yard-copy-copy/bulbs-copy, yard-copy-copy/herbs, yard-copy-copy/seeds, yard-copy-copy/seeds/tools-shed, yard-copy-copy/seeds/tools-shed/twine.\n--- exit 1\n"
   },
   {
     "run": ["board", "rm", "nowhere"],
-    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/bulbs, garden/herbs.\n--- exit 1\n"
+    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/bulbs, garden/bulbs-copy, garden/herbs, yard-copy, yard-copy/bulbs, yard-copy/herbs, yard-copy/seeds, yard-copy/seeds/tools-shed, yard-copy/seeds/tools-shed/twine, yard-copy-copy, yard-copy-copy/bulbs, yard-copy-copy/bulbs-copy, yard-copy-copy/herbs, yard-copy-copy/seeds, yard-copy-copy/seeds/tools-shed, yard-copy-copy/seeds/tools-shed/twine.\n--- exit 1\n"
   },
   {
     "run": ["board", "rm"],
@@ -149,7 +200,7 @@
   },
   {
     "run": ["board", "list", "--json"],
-    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard\",\n    \"notes\": 8,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"garden/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Yard copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"garden/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"garden/bulbs-copy\",\n    \"name\": \"Bulbs copy\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy\",\n    \"name\": \"Yard copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"yard-copy/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/herbs\",\n    \"name\": \"Herbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds/tools-shed\",\n    \"name\": \"Tools Shed\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy/seeds/tools-shed/twine\",\n    \"name\": \"Twine\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy\",\n    \"name\": \"Yard copy copy\",\n    \"notes\": 7,\n    \"repos\": [],\n    \"hue\": 30.0\n  },\n  {\n    \"id\": \"yard-copy-copy/bulbs\",\n    \"name\": \"Bulbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/bulbs-copy\",\n    \"name\": \"Bulbs copy\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/herbs\",\n    \"name\": \"Herbs\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds\",\n    \"name\": \"Seeds\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds/tools-shed\",\n    \"name\": \"Tools Shed\",\n    \"notes\": 1,\n    \"repos\": [],\n    \"hue\": null\n  },\n  {\n    \"id\": \"yard-copy-copy/seeds/tools-shed/twine\",\n    \"name\": \"Twine\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
   },
   {
     "run": ["note", "show", "NESTCARD"],
