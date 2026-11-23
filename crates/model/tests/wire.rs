@@ -2,7 +2,8 @@ use serde_json::json;
 use wb_model::{
     BoardEvent, BoardId, BoardInfo, BoardSnapshot, BodyChange, Canvas, Change, DraftSection, Note,
     NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Refused, SavedView, SectionId,
-    SectionNode, SectionRef, StaleBase, StoredCard, Tag, TagHue, diff, edit_note, parse, render,
+    SectionNode, SectionRef, StaleBase, StoredCard, StoredIn, Tag, TagHue, diff, edit_note, parse,
+    render,
 };
 
 fn note_id(text: &str) -> NoteId {
@@ -312,6 +313,7 @@ fn a_changed_canvas_is_one_event_carrying_the_canvas_as_it_is_now() {
         note: note_id("n1"),
         x: 40.0,
         y: 60.0,
+        section: StoredIn::Loose,
     });
     assert_eq!(
         diff(&before, &after),

@@ -13,8 +13,8 @@ use common::{
 use serde_json::{Value, json};
 use wb_core::Board;
 use wb_model::{
-    BOARD_FILE, BoardFile, CardPosition, Change, Error, Frame, NoteId, Op, Outcome, Place, Point,
-    SectionId, SectionPosition, SectionRef,
+    BOARD_FILE, BoardFile, CardPlace, CardPosition, Change, Error, Frame, NoteId, Op, Outcome,
+    Place, SectionId, SectionPosition, SectionRef, StoredIn,
 };
 
 const OTHER_PROCESS: &str = "a_canvas_writer_plays_its_role";
@@ -37,11 +37,15 @@ const UNKNOWN_KEYS: &str = r#"{
 }
 "#;
 
-fn at(x: f64, y: f64) -> Point {
-    Point { x, y }
+fn at(x: f64, y: f64) -> CardPlace {
+    CardPlace {
+        x,
+        y,
+        section: StoredIn::Unrecorded,
+    }
 }
 
-fn place(note: &NoteId, from: Option<Point>, to: Point) -> Op {
+fn place(note: &NoteId, from: Option<CardPlace>, to: CardPlace) -> Op {
     Op::PlaceCards {
         cards: vec![CardPosition {
             note: note.clone(),
@@ -61,10 +65,10 @@ fn with_unknown_keys(board: &Board) {
     fs::write(board.folder().join(BOARD_FILE), UNKNOWN_KEYS).expect("board.json");
 }
 
-fn stored(board: &Board, note: &NoteId) -> Option<Point> {
+fn stored(board: &Board, note: &NoteId) -> Option<CardPlace> {
     BoardFile::parse(&fs::read_to_string(board.folder().join(BOARD_FILE)).expect("board.json"))
         .expect("board file")
-        .stored_position(note)
+        .stored_place(note)
 }
 
 #[test]
@@ -152,7 +156,8 @@ fn placements_made_at_the_same_time_lose_nothing() {
                 let mut from = None;
                 for round in 0..ROUNDS {
                     let to = at(f64::from(number) * 1000.0, f64::from(round));
-                    let answer = apply_until_it_is_not_busy(&board, &place(&note, from, to));
+                    let answer =
+                        apply_until_it_is_not_busy(&board, &place(&note, from.clone(), to.clone()));
                     assert!(
                         matches!(answer.answer, Ok(Outcome::Placed { .. })),
                         "{:?}",
@@ -227,7 +232,7 @@ fn a_placement_racing_a_move_of_the_same_note_loses_neither() {
     let mut from = None;
     for round in 0..ROUNDS {
         let to = at(f64::from(round), f64::from(round) * 2.0);
-        let answer = apply_until_it_is_not_busy(&board, &place(&tomato, from, to));
+        let answer = apply_until_it_is_not_busy(&board, &place(&tomato, from.clone(), to.clone()));
         assert!(matches!(answer.answer, Ok(Outcome::Placed { .. })));
         from = Some(to);
     }
@@ -266,11 +271,11 @@ fn a_canvas_writer_plays_its_role() {
     let note = NoteId::parse(&setting(NOTE)).expect("note id");
     let board = open_board(&workspace, GARDEN);
     let mut from = stored(&board, &note);
-    let mut step = from.map_or(0.0, |point| point.x);
+    let mut step = from.as_ref().map_or(0.0, |point| point.x);
     loop {
         step += 1.0;
         let to = at(step, step);
-        let answer = apply_until_it_is_not_busy(&board, &place(&note, from, to));
+        let answer = apply_until_it_is_not_busy(&board, &place(&note, from.clone(), to.clone()));
         assert!(matches!(answer.answer, Ok(Outcome::Placed { .. })));
         from = Some(to);
         if !ready_marker(&workspace).exists() {
@@ -398,7 +403,7 @@ fn a_placement_writes_a_section_box_the_config_lists_and_refuses_one_it_does_not
     let written = board_file(&board);
     assert_eq!(
         written["sections"][beds.as_str()],
-        json!({ "x": 40.0, "y": 44.0, "w": 572.0, "h": 219.5 })
+        json!({ "name": "Beds", "hue": 210.0, "x": 40.0, "y": 44.0, "w": 572.0, "h": 219.5 })
     );
     assert_eq!(written["shelf"], json!([1, 2]));
     assert_eq!(written["cards"]["nkept01"]["pinned"], json!(true));
@@ -433,6 +438,128 @@ fn a_placement_of_a_note_the_board_does_not_have_is_refused_and_writes_nothing()
     let answer = board.apply(place(&ghost, None, at(10.0, 10.0)));
     assert!(
         matches!(&answer, Err(Error::NoteNotFound { note }) if *note == ghost),
+        "{answer:?}"
+    );
+    assert_eq!(
+        fs::read(board.folder().join(BOARD_FILE)).expect("read"),
+        before
+    );
+}
+
+#[test]
+fn a_placement_names_each_card_s_section_and_gives_a_new_box_what_the_config_says() {
+    let scratch = Scratch::new("canvas-meaning");
+    let board = scratch.garden();
+    let beds = section_id(board.apply(Op::AddSection {
+        name: "Beds".to_owned(),
+        parent: None,
+        note: "What grows where".to_owned(),
+        hue: Some(120.0),
+    }));
+    let raised = section_id(board.apply(Op::AddSection {
+        name: "Raised beds".to_owned(),
+        parent: Some(SectionRef::Id { id: beds.clone() }),
+        note: String::new(),
+        hue: None,
+    }));
+    let tomato = add_note(&board, "Tomato plan", "").id;
+    let seeds = add_note(&board, "Seed swap list", "").id;
+    let frame = Frame {
+        x: 60.0,
+        y: 64.0,
+        w: 276.0,
+        h: 120.0,
+    };
+    let answer = board.apply(Op::PlaceCards {
+        cards: vec![
+            CardPosition {
+                note: tomato.clone(),
+                from: None,
+                to: Some(CardPlace {
+                    x: 80.0,
+                    y: 84.0,
+                    section: StoredIn::Section { id: raised.clone() },
+                }),
+            },
+            CardPosition {
+                note: seeds.clone(),
+                from: None,
+                to: Some(CardPlace {
+                    x: 700.0,
+                    y: 44.0,
+                    section: StoredIn::Loose,
+                }),
+            },
+        ],
+        sections: vec![
+            SectionPosition {
+                section: beds.clone(),
+                from: None,
+                to: Some(Frame {
+                    x: 40.0,
+                    y: 44.0,
+                    w: 316.0,
+                    h: 180.0,
+                }),
+            },
+            SectionPosition {
+                section: raised.clone(),
+                from: None,
+                to: Some(frame),
+            },
+        ],
+    });
+    assert!(matches!(answer, Ok(Outcome::Placed { .. })), "{answer:?}");
+    let written = board_file(&board);
+    assert_eq!(
+        written["sections"][beds.as_str()],
+        json!({ "name": "Beds", "note": "What grows where", "hue": 120.0, "x": 40.0, "y": 44.0, "w": 316.0, "h": 180.0 })
+    );
+    assert_eq!(
+        written["sections"][raised.as_str()],
+        json!({ "name": "Raised beds", "parent": beds.as_str(), "hue": 210.0, "x": 60.0, "y": 64.0, "w": 276.0, "h": 120.0 })
+    );
+    assert_eq!(
+        written["cards"][tomato.as_str()],
+        json!({ "x": 80.0, "y": 84.0, "section": raised.as_str(), "noteSection": "Beds / Raised beds" })
+    );
+    assert_eq!(
+        written["cards"][seeds.as_str()],
+        json!({ "x": 700.0, "y": 44.0, "noteSection": "" })
+    );
+    let canvas = board.snapshot().expect("snapshot").canvas;
+    let sections: Vec<StoredIn> = [&tomato, &seeds]
+        .iter()
+        .filter_map(|note| canvas.cards.iter().find(|card| &card.note == *note))
+        .map(|card| card.section.clone())
+        .collect();
+    assert_eq!(
+        sections,
+        [StoredIn::Section { id: raised }, StoredIn::Loose]
+    );
+}
+
+#[test]
+fn a_card_placed_for_a_section_the_config_does_not_list_is_refused_and_writes_nothing() {
+    let scratch = Scratch::new("canvas-ghost-section");
+    let board = scratch.garden();
+    let tomato = add_note(&board, "Tomato plan", "").id;
+    let before = fs::read(board.folder().join(BOARD_FILE)).expect("read");
+    let ghost = SectionId::parse("sghost1").expect("id");
+    let answer = board.apply(Op::PlaceCards {
+        cards: vec![CardPosition {
+            note: tomato,
+            from: None,
+            to: Some(CardPlace {
+                x: 1.0,
+                y: 2.0,
+                section: StoredIn::Section { id: ghost.clone() },
+            }),
+        }],
+        sections: Vec::new(),
+    });
+    assert!(
+        matches!(&answer, Err(Error::SectionNotFound { section: SectionRef::Id { id } }) if *id == ghost),
         "{answer:?}"
     );
     assert_eq!(

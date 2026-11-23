@@ -1,10 +1,12 @@
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { Canvas } from "../bindings/Canvas";
+import type { CardPlace } from "../bindings/CardPlace";
 import type { CardPosition } from "../bindings/CardPosition";
 import type { Frame } from "../bindings/Frame";
 import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import type { SectionPosition } from "../bindings/SectionPosition";
+import type { StoredIn } from "../bindings/StoredIn";
 import { type Heights, layout } from "./layout";
 import type { Point } from "./view";
 
@@ -20,7 +22,15 @@ export type Placement = {
   readonly moves: ReadonlyMap<NoteId, SectionId | null>;
 };
 
-const samePoint = (a: Point, b: Point): boolean => a.x === b.x && a.y === b.y;
+export function storedIn(section: SectionId | null): StoredIn {
+  return section === null ? { type: "loose" } : { type: "section", id: section };
+}
+
+const sameIn = (a: StoredIn, b: StoredIn): boolean =>
+  a.type === b.type && (a.type !== "section" || (b.type === "section" && a.id === b.id));
+
+const samePlace = (a: CardPlace, b: CardPlace): boolean =>
+  a.x === b.x && a.y === b.y && sameIn(a.section, b.section);
 
 const sameFrame = (a: Frame, b: Frame): boolean =>
   a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
@@ -28,7 +38,12 @@ const sameFrame = (a: Frame, b: Frame): boolean =>
 function drawnCanvas(snapshot: BoardSnapshot, heights: Heights): Canvas {
   const drawn = layout(snapshot, heights);
   return {
-    cards: drawn.cards.map((card) => ({ note: card.note, x: card.rect.x, y: card.rect.y })),
+    cards: drawn.cards.map((card) => ({
+      note: card.note,
+      x: card.rect.x,
+      y: card.rect.y,
+      section: storedIn(card.section),
+    })),
     sections: drawn.frames.map((frame) => ({
       section: frame.section.id,
       x: frame.rect.x,
@@ -60,7 +75,11 @@ export function placementOf(
         moves.has(note.id) ? { ...note, section: moves.get(note.id) ?? null } : note,
       ),
       canvas: {
-        cards: now.cards.map((card) => ({ ...card, ...to.get(card.note) })),
+        cards: now.cards.map((card) => ({
+          ...card,
+          ...to.get(card.note),
+          ...(moves.has(card.note) ? { section: storedIn(moves.get(card.note) ?? null) } : {}),
+        })),
         sections: now.sections,
       },
     },
@@ -71,9 +90,11 @@ export function placementOf(
   const cards: CardPosition[] = [];
   for (const card of after.cards) {
     const stored = storedCards.get(card.note);
-    const from = stored === undefined ? null : { x: stored.x, y: stored.y };
-    if (from === null || !samePoint(from, card)) {
-      cards.push({ note: card.note, from, to: { x: card.x, y: card.y } });
+    const from =
+      stored === undefined ? null : { x: stored.x, y: stored.y, section: stored.section };
+    const to = { x: card.x, y: card.y, section: card.section };
+    if (from === null || !samePlace(from, to)) {
+      cards.push({ note: card.note, from, to });
     }
   }
   const sections: SectionPosition[] = [];
@@ -106,7 +127,7 @@ function shownWith(snapshot: BoardSnapshot, placing: Placement): BoardSnapshot {
     if (card.to === null) {
       cards.delete(card.note);
     } else {
-      cards.set(card.note, { note: card.note, x: card.to.x, y: card.to.y });
+      cards.set(card.note, { note: card.note, ...card.to });
     }
   }
   const sections = new Map(snapshot.canvas.sections.map((frame) => [frame.section, frame]));

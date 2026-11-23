@@ -41,12 +41,12 @@ impl fmt::Display for SectionRef {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Section {
-    id: SectionId,
-    name: String,
-    note: String,
-    parent: Option<SectionId>,
-    hue: Option<f64>,
+pub(crate) struct Section {
+    pub(crate) id: SectionId,
+    pub(crate) name: String,
+    pub(crate) note: String,
+    pub(crate) parent: Option<SectionId>,
+    pub(crate) hue: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -145,8 +145,12 @@ impl SectionTree {
             .collect()
     }
 
-    fn get(&self, id: &SectionId) -> Option<&Section> {
+    pub(crate) fn section(&self, id: &SectionId) -> Option<&Section> {
         self.sections.iter().find(|section| &section.id == id)
+    }
+
+    fn get(&self, id: &SectionId) -> Option<&Section> {
+        self.section(id)
     }
 
     fn children<'tree, 'parent>(

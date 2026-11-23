@@ -96,7 +96,12 @@ function stored(
   return {
     ...snapshot,
     canvas: {
-      cards: Object.entries(cards).map(([id, [x, y]]) => ({ note: noteId(id), x, y })),
+      cards: Object.entries(cards).map(([id, [x, y]]) => ({
+        note: noteId(id),
+        x,
+        y,
+        section: { type: "unrecorded" },
+      })),
       sections: Object.entries(sections).map(([id, [x, y, w, h]]) => ({
         section: sectionId(id),
         x,

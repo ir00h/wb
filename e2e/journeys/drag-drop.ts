@@ -259,7 +259,12 @@ export const dragDrop: Journey = {
       withoutCanvas(fileBefore),
       "board.json differs only in its cards and sections",
     );
-    assert.deepEqual(Object.keys(cardsOf(fileAfter)[plants] as Json), ["x", "y"]);
+    assert.deepEqual(Object.keys(cardsOf(fileAfter)[plants] as Json), [
+      "x",
+      "y",
+      "section",
+      "noteSection",
+    ]);
     const changed = changedFiles(hashesBefore, await treeHashes(join(workspace, BOARD)));
     assert.deepEqual(
       changed.filter((name) => name !== "board.json" && !name.startsWith(".history")),

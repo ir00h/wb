@@ -1,5 +1,5 @@
 use alloc::borrow::ToOwned;
-use alloc::string::String;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,7 @@ use crate::board_file::BoardFile;
 use crate::edit::{Refused, StaleBase};
 use crate::error::Invalid;
 use crate::id::{NoteId, SectionId};
+use crate::sections::SectionTree;
 
 const CARDS_KEY: &str = "cards";
 const SECTIONS_KEY: &str = "sections";
@@ -19,6 +20,14 @@ const Y_KEY: &str = "y";
 const WIDTH_KEY: &str = "w";
 const HEIGHT_KEY: &str = "h";
 const ZOOM_KEY: &str = "zoom";
+const SECTION_KEY: &str = "section";
+const NOTE_SECTION_KEY: &str = "noteSection";
+const NAME_KEY: &str = "name";
+const NOTE_KEY: &str = "note";
+const PARENT_KEY: &str = "parent";
+const HUE_KEY: &str = "hue";
+const LOOSE_NOTE_SECTION: &str = "";
+pub const UNCOLOURED_HUE: f64 = 210.0;
 pub const SAME_POSITION_WITHIN: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -45,13 +54,50 @@ fn within(a: f64, b: f64) -> bool {
     a - b <= SAME_POSITION_WITHIN && b - a <= SAME_POSITION_WITHIN
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum StoredIn {
+    Unrecorded,
+    Loose,
+    Section { id: SectionId },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct CardPlace {
+    pub x: f64,
+    pub y: f64,
+    pub section: StoredIn,
+}
+
+impl CardPlace {
+    #[must_use]
+    pub fn point(&self) -> Point {
+        Point {
+            x: self.x,
+            y: self.y,
+        }
+    }
+
+    #[must_use]
+    pub fn same_as(&self, other: &CardPlace) -> bool {
+        self.section == other.section && self.point().same_as(&other.point())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct CardPosition {
     pub note: NoteId,
-    pub from: Option<Point>,
-    pub to: Option<Point>,
+    pub from: Option<CardPlace>,
+    pub to: Option<CardPlace>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -124,6 +170,7 @@ pub struct StoredCard {
     pub note: NoteId,
     pub x: f64,
     pub y: f64,
+    pub section: StoredIn,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,6 +195,25 @@ fn position_in(entry: &Map<String, Value>) -> Option<Point> {
     Some(Point {
         x: number(entry, X_KEY)?,
         y: number(entry, Y_KEY)?,
+    })
+}
+
+fn stored_in(entry: &Map<String, Value>) -> StoredIn {
+    match entry.get(SECTION_KEY) {
+        Some(Value::String(id)) => {
+            SectionId::parse(id).map_or(StoredIn::Unrecorded, |id| StoredIn::Section { id })
+        }
+        None if entry.contains_key(NOTE_SECTION_KEY) => StoredIn::Loose,
+        _ => StoredIn::Unrecorded,
+    }
+}
+
+fn card_place_in(entry: &Map<String, Value>) -> Option<CardPlace> {
+    let at = position_in(entry)?;
+    Some(CardPlace {
+        x: at.x,
+        y: at.y,
+        section: stored_in(entry),
     })
 }
 
@@ -181,11 +247,12 @@ impl BoardFile {
     pub fn canvas(&self) -> Canvas {
         let cards = entries(self, CARDS_KEY)
             .filter_map(|(id, entry)| {
-                let at = position_in(entry)?;
+                let at = card_place_in(entry)?;
                 Some(StoredCard {
                     note: NoteId::parse(id).ok()?,
                     x: at.x,
                     y: at.y,
+                    section: at.section,
                 })
             })
             .collect();
@@ -220,12 +287,12 @@ impl BoardFile {
     }
 
     #[must_use]
-    pub fn stored_position(&self, note: &NoteId) -> Option<Point> {
+    pub fn stored_place(&self, note: &NoteId) -> Option<CardPlace> {
         self.extra
             .get(CARDS_KEY)?
             .get(note.as_str())?
             .as_object()
-            .and_then(position_in)
+            .and_then(card_place_in)
     }
 
     #[must_use]
@@ -241,9 +308,10 @@ impl BoardFile {
         &mut self,
         cards: &[CardPosition],
         sections: &[SectionPosition],
+        tree: &SectionTree,
     ) -> Result<(), Refused> {
         for (index, card) in cards.iter().enumerate() {
-            if card.to.is_some_and(|to| !to.is_finite()) {
+            if card.to.as_ref().is_some_and(|to| !to.point().is_finite()) {
                 return Err(Refused::Invalid(Invalid::Position {
                     note: card.note.clone(),
                 }));
@@ -270,7 +338,7 @@ impl BoardFile {
             }
         }
         let cards_stale = cards.iter().any(|card| {
-            !same_base(self.stored_position(&card.note), card.from, |a, b| {
+            !same_base(self.stored_place(&card.note), card.from.clone(), |a, b| {
                 a.same_as(b)
             })
         });
@@ -285,13 +353,13 @@ impl BoardFile {
         if !cards.is_empty() {
             let all = self.object_at(CARDS_KEY)?;
             for card in cards {
-                write_position(all, card);
+                write_position(all, card, tree);
             }
         }
         if !sections.is_empty() {
             let all = self.object_at(SECTIONS_KEY)?;
             for section in sections {
-                write_frame(all, section);
+                write_frame(all, section, tree);
             }
         }
         Ok(())
@@ -360,29 +428,90 @@ fn remove_keys(all: &mut Map<String, Value>, id: &str, keys: &[&str]) {
     }
 }
 
-fn write_frame(all: &mut Map<String, Value>, section: &SectionPosition) {
-    let id = section.section.as_str();
-    let Some(to) = section.to else {
-        remove_keys(all, id, &[X_KEY, Y_KEY, WIDTH_KEY, HEIGHT_KEY]);
-        return;
-    };
-    if let Some(entry) = entry_at(all, id) {
-        entry.insert(X_KEY.to_owned(), written(to.x));
-        entry.insert(Y_KEY.to_owned(), written(to.y));
-        entry.insert(WIDTH_KEY.to_owned(), written(to.w));
-        entry.insert(HEIGHT_KEY.to_owned(), written(to.h));
+fn set_or_remove(entry: &mut Map<String, Value>, key: &str, value: Option<Value>) {
+    match value {
+        Some(value) => {
+            entry.insert(key.to_owned(), value);
+        }
+        None => {
+            entry.shift_remove(key);
+        }
     }
 }
 
-fn write_position(all: &mut Map<String, Value>, card: &CardPosition) {
-    let id = card.note.as_str();
-    let Some(to) = card.to else {
-        remove_keys(all, id, &[X_KEY, Y_KEY]);
+fn write_frame(all: &mut Map<String, Value>, section: &SectionPosition, tree: &SectionTree) {
+    let id = section.section.as_str();
+    let Some(to) = section.to else {
+        remove_keys(
+            all,
+            id,
+            &[
+                X_KEY, Y_KEY, WIDTH_KEY, HEIGHT_KEY, NAME_KEY, NOTE_KEY, PARENT_KEY, HUE_KEY,
+            ],
+        );
         return;
     };
-    if let Some(entry) = entry_at(all, id) {
-        entry.insert(X_KEY.to_owned(), written(to.x));
-        entry.insert(Y_KEY.to_owned(), written(to.y));
-        entry.shift_remove(DELETED_KEY);
+    let Some(entry) = entry_at(all, id) else {
+        return;
+    };
+    if let Some(listed) = tree.section(&section.section) {
+        entry.insert(NAME_KEY.to_owned(), Value::String(listed.name.clone()));
+        let note = (!listed.note.is_empty()).then(|| Value::String(listed.note.clone()));
+        set_or_remove(entry, NOTE_KEY, note);
+        let parent = listed
+            .parent
+            .as_ref()
+            .map(|parent| Value::String(parent.as_str().to_owned()));
+        set_or_remove(entry, PARENT_KEY, parent);
+        match listed.hue {
+            Some(hue) => {
+                entry.insert(HUE_KEY.to_owned(), written(hue));
+            }
+            None if entry.get(HUE_KEY).is_some_and(Value::is_number) => {}
+            None => {
+                entry.insert(HUE_KEY.to_owned(), written(UNCOLOURED_HUE));
+            }
+        }
+    }
+    entry.insert(X_KEY.to_owned(), written(to.x));
+    entry.insert(Y_KEY.to_owned(), written(to.y));
+    entry.insert(WIDTH_KEY.to_owned(), written(to.w));
+    entry.insert(HEIGHT_KEY.to_owned(), written(to.h));
+}
+
+fn write_position(all: &mut Map<String, Value>, card: &CardPosition, tree: &SectionTree) {
+    let id = card.note.as_str();
+    let Some(to) = &card.to else {
+        remove_keys(all, id, &[X_KEY, Y_KEY, SECTION_KEY, NOTE_SECTION_KEY]);
+        return;
+    };
+    let Some(entry) = entry_at(all, id) else {
+        return;
+    };
+    entry.insert(X_KEY.to_owned(), written(to.x));
+    entry.insert(Y_KEY.to_owned(), written(to.y));
+    entry.shift_remove(DELETED_KEY);
+    match &to.section {
+        StoredIn::Unrecorded => {
+            entry.shift_remove(SECTION_KEY);
+            entry.shift_remove(NOTE_SECTION_KEY);
+        }
+        StoredIn::Loose => {
+            entry.shift_remove(SECTION_KEY);
+            entry.insert(
+                NOTE_SECTION_KEY.to_owned(),
+                Value::String(LOOSE_NOTE_SECTION.to_owned()),
+            );
+        }
+        StoredIn::Section { id } => {
+            entry.insert(
+                SECTION_KEY.to_owned(),
+                Value::String(id.as_str().to_owned()),
+            );
+            let path = tree
+                .path_of(id)
+                .map_or_else(String::new, |path| path.to_string());
+            entry.insert(NOTE_SECTION_KEY.to_owned(), Value::String(path));
+        }
     }
 }

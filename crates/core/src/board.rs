@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use wb_model::{
-    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, CardPosition,
-    Change, DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId, Op, Outcome,
-    Parsed, Placement, Refused, SectionId, SectionNode, SectionPosition, SectionRef, SectionTree,
-    Tag, Version, clean_body, clean_title, edit_note, file_name, move_note, parse, render,
-    render_content, set_keys, text, with_content,
+    Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, CardPlace,
+    CardPosition, Change, DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId,
+    Op, Outcome, Parsed, Placement, Refused, SectionId, SectionNode, SectionPosition, SectionRef,
+    SectionTree, StoredIn, Tag, Version, clean_body, clean_title, edit_note, file_name, move_note,
+    parse, render, render_content, set_keys, text, with_content,
 };
 
 use crate::attachments;
@@ -228,17 +228,26 @@ impl Board {
             self.find(&card.note)?;
         }
         let tree = self.sections()?;
+        let named = cards.iter().filter_map(|card| match &card.to {
+            Some(CardPlace {
+                section: StoredIn::Section { id },
+                ..
+            }) => Some(id),
+            _ => None,
+        });
         if let Some(unknown) = sections
             .iter()
-            .find(|section| !tree.contains(&section.section))
+            .map(|section| &section.section)
+            .chain(named)
+            .find(|section| !tree.contains(section))
         {
             return Err(Error::SectionNotFound {
                 section: SectionRef::Id {
-                    id: unknown.section.clone(),
+                    id: unknown.clone(),
                 },
             });
         }
-        self.change_canvas(|file| file.place(cards, sections))
+        self.change_canvas(|file| file.place(cards, sections, &tree))
     }
 
     fn change_canvas(

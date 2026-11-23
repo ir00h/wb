@@ -57,7 +57,7 @@ const GARDEN: BoardSnapshot = {
     ],
   ),
   canvas: {
-    cards: [{ note: plants, x: 60, y: 64 }],
+    cards: [{ note: plants, x: 60, y: 64, section: { type: "section", id: beds } }],
     sections: [
       { section: beds, x: 40, y: 44, w: 400, h: 400 },
       { section: harvest, x: 600, y: 44, w: 1000, h: 400 },
@@ -145,7 +145,7 @@ function applied(op: Op): Answer {
       );
       for (const entry of op.cards) {
         if (entry.to !== null) {
-          cards.push({ note: entry.note, x: entry.to.x, y: entry.to.y });
+          cards.push({ note: entry.note, ...entry.to });
         }
       }
       const sections = canvasNow().sections.filter(
@@ -283,7 +283,11 @@ describe("a drop", () => {
     expect(placed).toHaveLength(3);
     expect(placed).toEqual(
       expect.arrayContaining([
-        { note: plants, from: { x: 60, y: 64 }, to: { x: 620, y: 64 } },
+        {
+          note: plants,
+          from: { x: 60, y: 64, section: { type: "section", id: beds } },
+          to: { x: 620, y: 64, section: { type: "section", id: harvest } },
+        },
         expect.objectContaining({ note: tomato, from: null }),
         expect.objectContaining({ note: peas, from: null }),
       ]),
@@ -318,7 +322,10 @@ describe("a drop", () => {
   });
 
   it("keeps the moves and shows the canvas as it is when the placement conflicts", async () => {
-    const theirs: Canvas = { ...GARDEN.canvas, cards: [{ note: plants, x: 3000, y: 3000 }] };
+    const theirs: Canvas = {
+      ...GARDEN.canvas,
+      cards: [{ note: plants, x: 3000, y: 3000, section: { type: "loose" } }],
+    };
     shell.answer = (op) =>
       (op as Op).type === "placeCards"
         ? { kind: "replied", reply: { type: "placeConflict", current: theirs } }
@@ -364,7 +371,10 @@ describe("a drop", () => {
     const loose: BoardSnapshot = {
       ...GARDEN,
       notes: GARDEN.notes.map((card) => (card.id === plants ? { ...card, section: null } : card)),
-      canvas: { ...GARDEN.canvas, cards: [{ note: plants, x: 1200, y: 64 }] },
+      canvas: {
+        ...GARDEN.canvas,
+        cards: [{ note: plants, x: 1200, y: 64, section: { type: "loose" } }],
+      },
     };
     useWindow.setState({ board: { kind: "open", snapshot: loose, problem: null } });
     dragBy(plants, -500, 0);
@@ -417,8 +427,8 @@ describe("nudges", () => {
     const placed = sent[0]?.type === "placeCards" ? sent[0].cards : [];
     expect(placed.find((card) => card.note === plants)).toEqual({
       note: plants,
-      from: { x: 60, y: 64 },
-      to: { x: 60, y: 74 },
+      from: { x: 60, y: 64, section: { type: "section", id: beds } },
+      to: { x: 60, y: 74, section: { type: "section", id: beds } },
     });
     expect(useWindow.getState().placing).toEqual([]);
   });
@@ -435,12 +445,17 @@ describe("nudges", () => {
     expect(sent.map((op) => op.type)).toEqual(["placeCards", "placeCards"]);
     const first = sent[0]?.type === "placeCards" ? sent[0].cards : [];
     const second = sent[1]?.type === "placeCards" ? sent[1].cards : [];
-    expect(first.find((card) => card.note === plants)?.to).toEqual({ x: 60, y: 67 });
+    expect(first.find((card) => card.note === plants)?.to).toEqual({
+      x: 60,
+      y: 67,
+      section: { type: "section", id: beds },
+    });
     expect(second.find((card) => card.note === plants)).toBeUndefined();
     expect(canvasNow().cards.find((card) => card.note === plants)).toEqual({
       note: plants,
       x: 60,
       y: 67,
+      section: { type: "section", id: beds },
     });
     await rested();
     expect(shell.sent).toHaveLength(2);

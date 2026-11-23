@@ -250,8 +250,8 @@ pub fn inverse(op: &Op, before: Option<&NoteState>, after: Option<&NoteState>) -
                 .iter()
                 .map(|card| CardPosition {
                     note: card.note.clone(),
-                    from: card.to,
-                    to: card.from,
+                    from: card.to.clone(),
+                    to: card.from.clone(),
                 })
                 .collect(),
             sections: sections
