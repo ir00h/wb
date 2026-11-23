@@ -77,6 +77,7 @@ function context(): Context {
   const { sessions, placing } = useWindow.getState();
   const placed = arrange(shownBoard(state.snapshot, sessions, placing), HEIGHTS);
   return {
+    boardShown: true,
     viewport: { width: 1400, height: 900 },
     bounds: null,
     cards: placed.cards,

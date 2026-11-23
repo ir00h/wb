@@ -562,14 +562,26 @@ function runInteractionEffect(effect: InteractionEffect): void {
   }
 }
 
-const OFF_CANVAS: Context = {
+const NO_BOARD: Context = {
+  boardShown: false,
   viewport: { width: 0, height: 0 },
   bounds: null,
   cards: [],
   frames: [],
 };
 
-export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean {
+let shownCanvas: (() => Context) | null = null;
+
+export function showCanvas(read: () => Context): () => void {
+  shownCanvas = read;
+  return () => {
+    if (shownCanvas === read) {
+      shownCanvas = null;
+    }
+  };
+}
+
+export function input(event: InputEvent, context: Context = shownCanvas?.() ?? NO_BOARD): boolean {
   const before = useWindow.getState().input;
   const next = step(before, event, context);
   if (next.state !== before) {

@@ -83,6 +83,7 @@ describe("answering a request to close", () => {
 describe("a press during a glide", () => {
   it("ends the glide before the press goes on", () => {
     const context = {
+      boardShown: true,
       viewport: { width: 800, height: 600 },
       bounds: { x: 0, y: 0, width: 4000, height: 3000 },
       cards: [],

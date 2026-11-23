@@ -62,6 +62,28 @@ export const windowOpens: Journey = {
       "the window did not say that the workspace has no board yet",
     );
 
+    const listShown = (open: boolean) =>
+      app.waitFor(
+        (wanted) => (document.querySelector("[data-shortcut-list]") !== null) === wanted,
+        { timeout: 3_000 },
+        open,
+      );
+    await app.press("Slash", { modifiers: ["Shift"] });
+    await listShown(true);
+    await app.press("Slash", { modifiers: ["Shift"] });
+    await listShown(false);
+    const button = await app.evaluate(() => {
+      const box = document
+        .querySelector('.title-bar [data-command="shortcuts"]')
+        ?.getBoundingClientRect();
+      return box === undefined ? null : { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    assert.ok(button !== null, "the title bar has no button for the list of keys");
+    await app.click(button);
+    await listShown(true);
+    await app.press("Escape");
+    await listShown(false);
+
     const heading = await app.evaluate(() => {
       const heading = document.querySelector("h1");
       if (heading === null) {

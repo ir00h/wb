@@ -118,6 +118,7 @@ const plantList = noteId("n1");
 const seeds = noteId("n2");
 
 const CONTEXT: Context = {
+  boardShown: true,
   viewport: { width: 800, height: 600 },
   bounds: { x: 0, y: 0, width: 1000, height: 500 },
   cards: [
@@ -170,6 +171,13 @@ const STATES: Readonly<Record<string, Input>> = {
   list: { ...zoomedWithOneSelected, list: true },
   spaceHeld: { ...zoomedWithOneSelected, space: true },
 };
+
+const byCharacterChord = (character: "?"): Chord => ({
+  by: "character",
+  character,
+  held: "nothing",
+  shift: "either",
+});
 
 const modifierCount = (event: KeyEvent): number =>
   [event.mods.meta, event.mods.ctrl, event.mods.alt, event.mods.shift].filter(Boolean).length;
@@ -273,7 +281,7 @@ describe("the command table", () => {
     const unlisted: string[] = [];
     for (const [name, input] of Object.entries(STATES)) {
       for (const focus of FOCUSES) {
-        const situation = situationOf(input, focus);
+        const situation = situationOf(input, focus, CONTEXT);
         for (const layout of LAYOUTS) {
           for (const event of everyKeyEvent(layout)) {
             const answered = step(
@@ -437,7 +445,7 @@ describe("the list of shortcuts", () => {
       for (const chord of row?.keys ?? []) {
         const pressed = pressOf(chord);
         for (const [name, input] of Object.entries(STATES)) {
-          const situation = situationOf(input, "canvas");
+          const situation = situationOf(input, "canvas", CONTEXT);
           if (!row?.situations.includes(situation)) {
             continue;
           }
@@ -519,6 +527,43 @@ describe("commands run from a button", () => {
     expect(escaped.list).toBe(false);
     expect(escaped.selection).toEqual(selectionOf([plantList]));
     expect(step(opened, { type: "command", command: "shortcuts" }, CONTEXT).state.list).toBe(false);
+  });
+
+  it("open and close only the list of keys while no board is shown", () => {
+    const noBoard: Context = { ...CONTEXT, boardShown: false, bounds: null, cards: [] };
+    const answered: string[] = [];
+    for (const layout of LAYOUTS) {
+      for (const event of everyKeyEvent(layout)) {
+        for (const focus of ["canvas", "control"] as const) {
+          const ran = step(START, { type: "keyDown", ...event, focus, repeat: false }, noBoard);
+          if (ran.state !== START || ran.effects.length > 0) {
+            answered.push(`${named(event)}: ${commandFor(event, "noBoard")?.id ?? "no row"}`);
+          }
+        }
+      }
+    }
+    expect(new Set(answered.map((line) => line.split(": ")[1]))).toEqual(new Set(["shortcuts"]));
+    const question = pressOf(byCharacterChord("?"));
+    const opened = step(
+      START,
+      { type: "keyDown", ...question, focus: "canvas", repeat: false },
+      noBoard,
+    ).state;
+    expect(opened.list).toBe(true);
+    const escapeKey = keyEvent(US, "Escape", {
+      meta: false,
+      ctrl: false,
+      alt: false,
+      shift: false,
+    });
+    expect(
+      step(opened, { type: "keyDown", ...escapeKey, focus: "canvas", repeat: false }, noBoard).state
+        .list,
+    ).toBe(false);
+    expect(
+      step(opened, { type: "keyDown", ...question, focus: "canvas", repeat: false }, noBoard).state
+        .list,
+    ).toBe(false);
   });
 
   it("leave the canvas alone while the list is open", () => {

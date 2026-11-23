@@ -28,6 +28,7 @@ const NONE: Mods = { meta: false, ctrl: false, alt: false, shift: false };
 const CMD: Mods = { ...NONE, meta: true };
 const SHIFT: Mods = { ...NONE, shift: true };
 const CONTEXT: Context = {
+  boardShown: true,
   viewport: { width: 800, height: 600 },
   bounds: { x: 40, y: 44, width: 1360, height: 960 },
   cards: [],

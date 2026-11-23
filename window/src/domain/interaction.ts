@@ -142,6 +142,7 @@ export type InputEvent =
   | { readonly type: "editorKept"; readonly note: NoteId };
 
 export type Context = {
+  readonly boardShown: boolean;
   readonly viewport: Size;
   readonly bounds: Rect | null;
   readonly cards: readonly CardPlacement[];
@@ -187,11 +188,14 @@ const SITUATION_OF: Readonly<Record<Kind, Situation>> = {
   draggingCards: "dragging",
 };
 
-export function situationOf(input: Input, focus: Focus): Situation {
+export function situationOf(input: Input, focus: Focus, context: Context): Situation {
   if (focus === "text") {
     return "typing";
   }
-  return input.list ? "list" : SITUATION_OF[input.interaction.kind];
+  if (input.list) {
+    return "list";
+  }
+  return context.boardShown ? SITUATION_OF[input.interaction.kind] : "noBoard";
 }
 
 type Press = { readonly button: Button; readonly space: boolean; readonly target: Target };
@@ -696,7 +700,7 @@ function keyDown(
   event: Extract<InputEvent, { type: "keyDown" }>,
   context: Context,
 ): Step {
-  const situation = situationOf(input, event.focus);
+  const situation = situationOf(input, event.focus, context);
   const command = commandFor(event, situation)?.id ?? null;
   if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
     return unchanged(input);
@@ -705,7 +709,7 @@ function keyDown(
 }
 
 function command(input: Input, id: CommandId, context: Context): Step {
-  const situation = situationOf(input, "control");
+  const situation = situationOf(input, "control", context);
   return appliesIn(id, situation) ? run(input, id, context, situation, false) : unchanged(input);
 }
 

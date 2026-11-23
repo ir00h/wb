@@ -10,6 +10,7 @@ import { KeyboardIcon } from "./icons";
 import { ShortcutList } from "./ShortcutList";
 import { Toast } from "./Toast";
 import { Tooltip } from "./Tooltip";
+import { useWindowKeys } from "./windowKeys";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/chrome.css";
@@ -95,6 +96,7 @@ export function App() {
   useEffect(() => {
     void start();
   }, []);
+  useWindowKeys();
   return (
     <div className="app" style={CHROME}>
       <TitleBar />

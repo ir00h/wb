@@ -10,12 +10,13 @@ import {
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
 import type { CommandId } from "../domain/commands";
-import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
+import type { Button, Context, Target } from "../domain/interaction";
 import { between, glideShare, type Point, type View } from "../domain/view";
-import { input, useWindow } from "../state/store";
+import { input, showCanvas, useWindow } from "../state/store";
 import { Arrangement, useArrangement } from "./arrangement/Arrangement";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
 import { ViewTools } from "./ViewTools";
+import { modsOf } from "./windowKeys";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
@@ -39,15 +40,6 @@ function buttonsOf(bits: number): readonly Button[] {
   return BUTTON_BITS.filter(([, bit]) => (bits & bit) !== 0).map(([button]) => button);
 }
 
-function modsOf(event: {
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): Mods {
-  return { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
-}
-
 function targetOf(element: EventTarget | null): Target {
   if (!(element instanceof Element)) {
     return "empty";
@@ -68,16 +60,6 @@ function targetOf(element: EventTarget | null): Target {
     return "card";
   }
   return element.closest("[data-section]") !== null ? "sectionTitle" : "empty";
-}
-
-function focusOf(element: EventTarget | null): Focus {
-  if (!(element instanceof HTMLElement)) {
-    return "canvas";
-  }
-  if (element.isContentEditable || element.closest("input, textarea, select") !== null) {
-    return "text";
-  }
-  return element.closest('button, a, [role="menu"]') !== null ? "control" : "canvas";
 }
 
 function onDevicePixels(offset: number): number {
@@ -184,7 +166,7 @@ function useViewPainter({ world, scaled, dots, rings }: Layers): void {
   }, [world, scaled, dots, rings]);
 }
 
-function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Context): void {
+function useCanvasInput(canvas: RefObject<HTMLElement | null>, context: () => Context): void {
   useLayoutEffect(() => {
     const node = canvas.current;
     if (node === null) {
@@ -193,28 +175,6 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
     const pointAt = (clientX: number, clientY: number): Point => {
       const box = node.getBoundingClientRect();
       return { x: clientX - box.left, y: clientY - box.top };
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      const handled = input(
-        {
-          type: "keyDown",
-          key: event.key,
-          code: event.code,
-          mods: modsOf(event),
-          focus: focusOf(event.target),
-          repeat: event.repeat,
-        },
-        context(),
-      );
-      if (handled) {
-        event.preventDefault();
-      }
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      input({ type: "keyUp", code: event.code });
-    };
-    const onBlur = () => {
-      input({ type: "blur" });
     };
     const onWheel = (event: WheelEvent) => {
       const target = targetOf(event.target);
@@ -231,15 +191,11 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
         target,
       });
     };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
     node.addEventListener("wheel", onWheel, { passive: false });
+    const hidden = showCanvas(context);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
       node.removeEventListener("wheel", onWheel);
+      hidden();
     };
   }, [canvas, context]);
 }
@@ -284,6 +240,7 @@ export function Canvas({ snapshot, problem }: Props) {
   placedNow.current = { bounds, cards: placed.cards, frames: placed.frames };
   const context = useMemo(
     () => (): Context => ({
+      boardShown: true,
       viewport: {
         width: canvas.current?.clientWidth ?? 0,
         height: canvas.current?.clientHeight ?? 0,
@@ -303,7 +260,7 @@ export function Canvas({ snapshot, problem }: Props) {
     [context],
   );
   useViewPainter(layers);
-  useWindowInput(canvas, context);
+  useCanvasInput(canvas, context);
 
   const pointAt = (event: PointerEvent): Point => {
     const box = event.currentTarget.getBoundingClientRect();

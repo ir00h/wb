@@ -8,7 +8,8 @@ export type Situation =
   | "box"
   | "dragging"
   | "list"
-  | "typing";
+  | "typing"
+  | "noBoard";
 
 export const SITUATIONS: readonly Situation[] = [
   "canvas",
@@ -19,6 +20,7 @@ export const SITUATIONS: readonly Situation[] = [
   "dragging",
   "list",
   "typing",
+  "noBoard",
 ];
 
 const POSITION_NAMES = {
@@ -198,7 +200,7 @@ export const COMMANDS: readonly CommandRow[] = [
     label: "This list of keys",
     keys: [byCharacter("?", "nothing")],
     alsoKeys: [],
-    situations: [...AT_REST, "list"],
+    situations: [...AT_REST, "list", "noBoard"],
     listed: true,
   },
   {
