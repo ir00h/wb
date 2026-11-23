@@ -112,9 +112,13 @@ pub fn scan(folder: &Path) -> Result<Scan, Error> {
     Ok(scan)
 }
 
-pub fn ids_named_in_the_trash(board: &Path) -> Result<BTreeSet<String>, Error> {
+fn trashed_file_names(board: &Path) -> Vec<String> {
+    note_file_names(&board.join(TRASH_FOLDER)).unwrap_or_default()
+}
+
+pub fn ids_named_in_the_trash(board: &Path) -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
-    for name in note_file_names(&board.join(TRASH_FOLDER))? {
+    for name in trashed_file_names(board) {
         let Some(stem) = name.strip_suffix(NOTE_EXTENSION) else {
             continue;
         };
@@ -123,7 +127,7 @@ pub fn ids_named_in_the_trash(board: &Path) -> Result<BTreeSet<String>, Error> {
                 .map(|(at, _)| stem[at + 1..].to_owned()),
         );
     }
-    Ok(ids)
+    ids
 }
 
 pub fn look_again(folder: &Path, scan: &mut Scan) -> Result<(), Error> {
@@ -184,7 +188,7 @@ pub fn find(folder: &Path, id: &NoteId) -> Result<Option<Found>, Error> {
 pub fn trash(board: &Path) -> Result<Vec<Found>, Error> {
     let folder = board.join(TRASH_FOLDER);
     let mut newest: Vec<(SystemTime, Found)> = Vec::new();
-    for name in note_file_names(&folder)? {
+    for name in trashed_file_names(board) {
         let Read::Note(file) = read(&folder, name)? else {
             continue;
         };

@@ -153,7 +153,7 @@ impl Board {
 
     pub fn notes(&self) -> Result<Vec<NoteFile>, Error> {
         let mut scan = folder::scan(&self.folder)?;
-        let trashed = folder::ids_named_in_the_trash(&self.folder)?;
+        let trashed = folder::ids_named_in_the_trash(&self.folder);
         let unseen: Vec<LockKey> = self
             .locks
             .notes_ever_locked()

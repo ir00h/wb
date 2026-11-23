@@ -237,3 +237,33 @@ fn a_restore_refuses_a_note_on_the_board_and_one_the_trash_lacks() {
     );
     assert_eq!(garden.files(), before);
 }
+
+#[test]
+fn a_trash_that_is_a_file_or_cannot_be_read_holds_no_notes() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let garden = Garden::new("broken-trash");
+    let note = garden.add_note("Plant list", "Tomatoes.");
+    let trash = garden.folder().join(TRASH_FOLDER);
+    let listed = |board: &Board| -> Vec<NoteId> {
+        board
+            .notes()
+            .expect("the board lists")
+            .into_iter()
+            .map(|file| file.note.id)
+            .collect()
+    };
+
+    fs::write(&trash, "not a folder").expect("a file where the trash goes");
+    assert_eq!(listed(&garden.board), vec![note.id.clone()]);
+    assert_eq!(garden.board.trashed().map(|files| files.len()), Ok(0));
+    fs::remove_file(&trash).expect("the file goes");
+
+    fs::create_dir(&trash).expect("trash folder");
+    fs::set_permissions(&trash, fs::Permissions::from_mode(0o000)).expect("unreadable");
+    let notes = listed(&garden.board);
+    let trashed = garden.board.trashed().map(|files| files.len());
+    fs::set_permissions(&trash, fs::Permissions::from_mode(0o755)).expect("readable again");
+    assert_eq!(notes, vec![note.id]);
+    assert_eq!(trashed, Ok(0));
+}
