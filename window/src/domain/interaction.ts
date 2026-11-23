@@ -138,6 +138,7 @@ export type InputEvent =
   | { readonly type: "blur" }
   | { readonly type: "deselected" }
   | { readonly type: "boardReplaced"; readonly view: View }
+  | { readonly type: "glideStopped"; readonly view: View }
   | { readonly type: "editorBlurred"; readonly note: NoteId }
   | { readonly type: "noteRemoved"; readonly note: NoteId }
   | { readonly type: "editorKept"; readonly note: NoteId };
@@ -513,7 +514,10 @@ function follow(input: Input, drag: DraggingCards, at: Point, context: Context):
     landing.length === drag.landing.length &&
     landing.every((section, index) => drag.landing[index] === section);
   return {
-    state: { ...input, interaction: { ...drag, offset, landing: same ? drag.landing : landing } },
+    state: {
+      ...input,
+      interaction: { ...drag, offset, landing: same ? drag.landing : landing },
+    },
     effects: [],
   };
 }
@@ -787,6 +791,8 @@ export function step(input: Input, event: InputEvent, context: Context): Step {
         effects: left.effects,
       };
     }
+    case "glideStopped":
+      return withView(input, event.view);
     case "editorBlurred":
       return state.kind === "editing" && state.note === event.note
         ? leave(input)

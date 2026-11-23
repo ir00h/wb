@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { centreOf, launchGarden, readBoard } from "../board-page.ts";
+import { type Box, centreOf, launchGarden, readBoard } from "../board-page.ts";
 import type { Journey, OperationCount, Point, PointerOptions, RunningApp } from "../driver.ts";
 import { BOARD, changedFiles, treeHashes } from "../garden.ts";
+
+const CARD_WIDTH = 236;
+
 import { offRule, restsAt, ringFrames, watchRing } from "./selection.ts";
 
 const DRAG_STEPS = 6;
@@ -136,6 +139,70 @@ async function ringFollowsTheDrag(app: RunningApp, zoom: number): Promise<string
     : `at ${zoom}: ${off.length} of ${frames.length} frames show the ring off its card, first [ms, zoom, ring px, edge px, px apart]: ${JSON.stringify(off.slice(0, 4))}`;
 }
 
+const UNDER_THE_POINTER = 1;
+
+type Grip = { readonly note: string; readonly world: Point };
+
+async function cardBox(app: RunningApp, note: string): Promise<Box> {
+  await nextFrame(app);
+  const box = await app.evaluate((id) => {
+    const rect = document.querySelector(`[data-card="${id}"]`)?.getBoundingClientRect();
+    return rect === undefined
+      ? null
+      : { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  }, note);
+  assert.ok(box !== null, `the card ${note} is shown`);
+  return box;
+}
+
+async function gripOf(app: RunningApp, note: string): Promise<{ grip: Grip; at: Point }> {
+  const box = await cardBox(app, note);
+  const zoom = box.width / CARD_WIDTH;
+  const down = await app.evaluate(
+    ({ id, rect }) => {
+      for (let y = rect.y + 4; y < rect.y + rect.height; y += 4) {
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, y);
+        if (hit?.closest("[data-card]")?.getAttribute("data-card") === id) {
+          return y - rect.y;
+        }
+      }
+      return null;
+    },
+    { id: note, rect: box },
+  );
+  assert.ok(down !== null, `the card ${note} can be pressed`);
+  const at = { x: box.x + box.width / 2, y: box.y + down };
+  return { grip: { note, world: { x: box.width / 2 / zoom, y: down / zoom } }, at };
+}
+
+async function offPointer(app: RunningApp, grip: Grip, pointer: Point): Promise<number> {
+  const box = await cardBox(app, grip.note);
+  const zoom = box.width / CARD_WIDTH;
+  return Math.hypot(
+    box.x + grip.world.x * zoom - pointer.x,
+    box.y + grip.world.y * zoom - pointer.y,
+  );
+}
+
+async function grabbedDuringAGlide(app: RunningApp, note: string): Promise<string[]> {
+  await app.wheel({ x: 500, y: 400 }, { dx: -120, dy: -80 });
+  const { grip, at } = await gripOf(app, note);
+  await app.press("Digit1", { modifiers: ["Shift"] });
+  await app.pointer(at, "down");
+  const misses: string[] = [];
+  for (let step = 1; step <= 12; step += 1) {
+    const pointer = { x: at.x + step * 10, y: at.y + step * 10 };
+    await app.pointer(pointer, "drag");
+    const off = await offPointer(app, grip, pointer);
+    if (off > UNDER_THE_POINTER) {
+      misses.push(`step ${step}: ${off.toFixed(1)} px`);
+    }
+  }
+  await app.press("Escape");
+  await app.pointer(at, "up");
+  return misses;
+}
+
 export const dragDrop: Journey = {
   name: "a card dropped into a section belongs to it, in its file as well",
   async run(driver) {
@@ -220,6 +287,12 @@ export const dragDrop: Journey = {
       "nothing on disk changed",
     );
     assert.deepEqual(await app.operations(), operationsBeforeEscape, "no operation was sent");
+
+    assert.deepEqual(
+      await grabbedDuringAGlide(app, swap),
+      [],
+      "a card pressed while the view glides is dragged under the pointer",
+    );
 
     const misses: string[] = [];
     for (const [zoom, key, presses] of ZOOMS) {

@@ -772,6 +772,27 @@ describe("dragging cards", () => {
     expect(offset.y * zoom).toBeCloseTo(41, 9);
   });
 
+  it("starts a drag from the view a stopped glide shows, so the card stays under the pointer", () => {
+    const shown = { x: -90, y: -272.5, zoom: 1 };
+    const target = { ...START, view: { x: 0, y: 0, zoom: 0.5 } };
+    const press = grab(a, shown);
+    const { input } = walk(target, [
+      { type: "glideStopped", view: shown },
+      press,
+      by(press, 10, 10),
+    ]);
+    const drag = dragging(input);
+    const grabbed = {
+      x: (drag.grab.x + drag.offset.x) * input.view.zoom + input.view.x,
+      y: (drag.grab.y + drag.offset.y) * input.view.zoom + input.view.y,
+    };
+    expect(press.type === "pressed" ? [press.at.x + 10, press.at.y + 10] : []).toEqual([
+      grabbed.x,
+      grabbed.y,
+    ]);
+    expect(drag.grab).toEqual({ x: 120, y: 70 });
+  });
+
   it("lights the section a card would land in, and none while it stays in its own", () => {
     const press = grab(a);
     expect(dragging(walk(START, [press, by(press, 100, 0)]).input).landing).toEqual([]);

@@ -172,7 +172,7 @@ function useViewPainter({ world, scaled, dots, rings }: Layers): void {
       } else if (before.gliding && !state.gliding && glide !== null) {
         cancelAnimationFrame(frame);
         glide = null;
-        draw(state.input.view);
+        input({ type: "glideStopped", view: shown });
       }
     });
     return () => {
