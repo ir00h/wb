@@ -208,6 +208,24 @@ impl SectionTree {
     }
 
     #[must_use]
+    pub fn path_a_former_list_holds(&self, after: &SectionTree) -> Option<SectionPath> {
+        after.sections.iter().find_map(|section| {
+            let now = after.path_of(&section.id)?;
+            let placed_anew =
+                self.path_of(&section.id).map(|path| path.to_string()) != Some(now.to_string());
+            (placed_anew && self.holds_as_former(&now)).then_some(now)
+        })
+    }
+
+    fn holds_as_former(&self, path: &SectionPath) -> bool {
+        self.sections
+            .iter()
+            .flat_map(|section| &section.former)
+            .chain(&self.dropped)
+            .any(|former| starts_with(path.names(), former.names()))
+    }
+
+    #[must_use]
     pub fn has_former_paths(&self) -> bool {
         self.former_paths() > 0
     }

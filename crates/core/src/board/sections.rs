@@ -1,11 +1,11 @@
 use std::fs::File;
 
 use wb_model::{
-    Error, Follow, MovedNote, NoteBack, Outcome, Refused, SectionChange, SectionPath, SectionTree,
-    StaleBase, change_sections, render,
+    BoardConfig, Error, Follow, MovedNote, NoteBack, Outcome, Refused, Removal, SectionChange,
+    SectionPath, SectionTree, StaleBase, change_sections, render,
 };
 
-use super::Board;
+use super::{Board, Placing};
 use crate::config;
 use crate::failure::{io_failure, kept_changing};
 use crate::folder::{self, Found};
@@ -13,27 +13,46 @@ use crate::lock::LockKey;
 use crate::replace::Flush;
 use crate::volume::platform;
 
+enum Decided {
+    Applied(Box<(BoardConfig, BoardConfig, Removal)>),
+    HeldByAFormerList(SectionPath),
+    Stale,
+}
+
 impl Board {
-    pub(super) fn change_sections(&self, change: &SectionChange) -> Result<Outcome, Error> {
+    pub(super) fn change_sections(&self, change: &SectionChange) -> Result<Placing, Error> {
         let held = self.lock(&LockKey::Config, "the board's sections")?;
         let listed = folder::scan(&self.folder)?.notes;
         let applied = config::change(&held, |config| {
             let mut changed = config.clone();
             match change_sections(&mut changed, change) {
                 Ok(removal) => {
+                    if let Some(path) = SectionTree::from_config(config)
+                        .path_a_former_list_holds(&SectionTree::from_config(&changed))
+                    {
+                        return Ok(Decided::HeldByAFormerList(path));
+                    }
                     let before = std::mem::replace(config, changed);
-                    Ok(Some((before, config.clone(), removal)))
+                    Ok(Decided::Applied(Box::new((
+                        before,
+                        config.clone(),
+                        removal,
+                    ))))
                 }
-                Err(Refused::Stale(_)) => Ok(None),
+                Err(Refused::Stale(_)) => Ok(Decided::Stale),
                 Err(Refused::Invalid(problem)) => Err(Error::Invalid { problem }),
                 Err(Refused::NoSection(section)) => Err(Error::SectionNotFound { section }),
             }
         })?;
         drop(held);
-        let Some((before, after, removal)) = applied else {
-            return Ok(Outcome::SectionConflict {
-                sections: self.sections()?.nodes(),
-            });
+        let (before, after, removal) = match applied {
+            Decided::Applied(applied) => *applied,
+            Decided::HeldByAFormerList(path) => return Ok(Placing::HeldByAFormerList(path)),
+            Decided::Stale => {
+                return Ok(Placing::Done(Outcome::SectionConflict {
+                    sections: self.sections()?.nodes(),
+                }));
+            }
         };
         let moved = decided(
             &listed,
@@ -49,11 +68,11 @@ impl Board {
             Ok(()) | Err(Error::Busy { .. }) => {}
             Err(error) => return Err(error),
         }
-        Ok(Outcome::SectionsChanged {
+        Ok(Placing::Done(Outcome::SectionsChanged {
             sections: self.sections()?.nodes(),
             removed: removal.removed,
             moved,
-        })
+        }))
     }
 
     fn bring_back(&self, back: &NoteBack) -> Result<(), Error> {

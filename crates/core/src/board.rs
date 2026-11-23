@@ -6,9 +6,9 @@ use std::time::Duration;
 use wb_model::{
     Author, BOARD_FILE, BoardConfig, BoardFile, BoardId, BoardInfo, BoardSnapshot, CardPlace,
     CardPosition, Change, DraftSection, Error, History, Invalid, Note, NoteCard, NoteDraft, NoteId,
-    Op, Outcome, Parsed, Placement, Refused, SectionId, SectionNode, SectionPosition, SectionRef,
-    SectionTree, StoredIn, Tag, Version, clean_body, clean_title, edit_note, file_name, move_note,
-    parse, render, render_content, set_keys, text, with_content,
+    Op, Outcome, Parsed, Placement, Refused, SectionId, SectionNode, SectionPath, SectionPosition,
+    SectionRef, SectionTree, StoredIn, Tag, Version, clean_body, clean_title, edit_note, file_name,
+    move_note, parse, render, render_content, set_keys, text, with_content,
 };
 
 use crate::attachments;
@@ -37,6 +37,11 @@ pub struct NoteFile {
     pub name: String,
     pub path: PathBuf,
     pub note: Note,
+}
+
+enum Placing {
+    Done(Outcome),
+    HeldByAFormerList(SectionPath),
 }
 
 #[derive(Debug, Clone)]
@@ -204,14 +209,16 @@ impl Board {
     }
 
     pub fn apply(&self, op: Op) -> Result<Outcome, Error> {
-        let _a_sweep_that_cannot_finish_now_is_left_for_the_next_command = self.sweep(None);
+        let swept = self.sweep(None);
         match op {
             Op::AddSection {
                 name,
                 parent,
                 note,
                 hue,
-            } => self.add_section(&name, parent.as_ref(), &note, hue),
+            } => self.once_no_former_list_holds_it(swept, || {
+                self.add_section(&name, parent.as_ref(), &note, hue)
+            }),
             Op::AddNote { draft } => self.add_note(&draft),
             Op::EditNote { note, edit } => {
                 self.change_note(&note, |found, _| edit_note(found, &edit))
@@ -227,7 +234,9 @@ impl Board {
             Op::SetHead { note, head } => self.set_head(&note, &head),
             Op::PlaceCards { cards, sections } => self.place(&cards, &sections),
             Op::SaveView { view } => self.change_canvas(|file| file.save_view(&view)),
-            Op::ChangeSection { change } => self.change_sections(&change),
+            Op::ChangeSection { change } => {
+                self.once_no_former_list_holds_it(swept, || self.change_sections(&change))
+            }
         }
     }
 
@@ -279,6 +288,30 @@ impl Board {
         })
     }
 
+    fn once_no_former_list_holds_it(
+        &self,
+        swept: Result<(), Error>,
+        change: impl Fn() -> Result<Placing, Error>,
+    ) -> Result<Outcome, Error> {
+        let mut swept = swept;
+        for _ in 0..config::ATTEMPTS {
+            let held = match change()? {
+                Placing::Done(outcome) => return Ok(outcome),
+                Placing::HeldByAFormerList(path) => path,
+            };
+            if let Err(Error::Busy { waited_ms, .. }) = swept {
+                return Err(Error::Busy {
+                    what: format!(
+                        "the section path \"{held}\", which a change not finished yet still names,"
+                    ),
+                    waited_ms,
+                });
+            }
+            swept = self.sweep(None);
+        }
+        Err(kept_changing(&self.folder))
+    }
+
     fn sections(&self) -> Result<SectionTree, Error> {
         Ok(SectionTree::from_config(&self.config()?))
     }
@@ -305,12 +338,12 @@ impl Board {
         parent: Option<&SectionRef>,
         note: &str,
         hue: Option<f64>,
-    ) -> Result<Outcome, Error> {
+    ) -> Result<Placing, Error> {
         let held = self.lock(&LockKey::Config, "the board's sections")?;
         let listed_in_the_board_file: BTreeSet<String> = read_board_file(&self.folder)
             .map(|file| file.section_ids().map(str::to_owned).collect())
             .unwrap_or_default();
-        let section = config::change(&held, |config| {
+        config::change(&held, |config| {
             let parent = match parent {
                 Some(reference) => {
                     Some(section_named(&SectionTree::from_config(config), reference)?)
@@ -324,23 +357,31 @@ impl Board {
                         .iter()
                         .any(|entry| entry.id == id.as_str())
             });
-            config
+            let mut added = config.clone();
+            added
                 .add_section(&id, name, parent.as_ref(), note, hue)
                 .map_err(|problem| Error::Invalid { problem })?;
+            if let Some(path) = SectionTree::from_config(config)
+                .path_a_former_list_holds(&SectionTree::from_config(&added))
+            {
+                return Ok(Placing::HeldByAFormerList(path));
+            }
+            *config = added;
             let (name, note) = config
                 .section_entries()
                 .last()
                 .map(|entry| (entry.name.clone(), entry.note.clone()))
                 .unwrap_or_default();
-            Ok(SectionNode {
-                id,
-                name,
-                note,
-                hue,
-                children: Vec::new(),
-            })
-        })?;
-        Ok(Outcome::SectionAdded { section })
+            Ok(Placing::Done(Outcome::SectionAdded {
+                section: SectionNode {
+                    id,
+                    name,
+                    note,
+                    hue,
+                    children: Vec::new(),
+                },
+            }))
+        })
     }
 
     fn add_note(&self, draft: &NoteDraft) -> Result<Outcome, Error> {

@@ -389,6 +389,59 @@ fn a_writing_command_during_a_section_change_leaves_its_sweep_to_it() {
 }
 
 #[test]
+fn a_path_an_unfinished_change_still_names_is_given_to_no_section_until_its_sweep_is_done() {
+    let garden = Garden::new("held-path");
+    let shed = garden.id_of("Shed");
+    let change = SectionChange::Rename {
+        section: garden.id_of("Beds"),
+        name: Change {
+            base: None,
+            to: "Plots".to_owned(),
+        },
+    };
+    let other = garden.impatient.clone();
+    let answers = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let kept = Rc::clone(&answers);
+    at_the_next(Moment::AfterANoteFollowed, move |_| {
+        let add = Op::AddSection {
+            name: "Beds".to_owned(),
+            parent: None,
+            note: String::new(),
+            hue: None,
+        };
+        let rename = Op::ChangeSection {
+            change: SectionChange::Rename {
+                section: shed,
+                name: Change {
+                    base: None,
+                    to: "beds".to_owned(),
+                },
+            },
+        };
+        for op in [add, rename] {
+            kept.borrow_mut().push(other.apply(op));
+        }
+    });
+    garden
+        .board
+        .apply(Op::ChangeSection { change })
+        .expect("the rename");
+    unarm(Moment::AfterANoteFollowed);
+    let answers = answers.borrow();
+    assert_eq!(answers.len(), 2);
+    for answer in answers.iter() {
+        assert!(
+            matches!(answer, Err(wb_model::Error::Busy { what, .. }) if what.contains("\"Beds\"") || what.contains("\"beds\"")),
+            "{answer:?}"
+        );
+    }
+    assert!(!garden.has("Beds"));
+    assert!(garden.has("Shed"));
+    assert_eq!(lines_under(garden.board.folder(), "Plots"), 9);
+    assert_eq!(lines_under(garden.board.folder(), "Shed"), 2);
+}
+
+#[test]
 fn every_note_a_sweep_rewrote_is_on_its_way_to_the_disk_before_the_former_paths_go() {
     let garden = Garden::new("flushed");
     let change = SectionChange::Rename {
