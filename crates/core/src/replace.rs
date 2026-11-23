@@ -288,6 +288,7 @@ pub mod hook {
         BeforeTheRename,
         AfterTheListing,
         AfterTheScanListing,
+        AfterANoteFollowed,
         BeforeTheRecord,
         TheLogRead,
     }

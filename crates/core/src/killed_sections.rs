@@ -4,6 +4,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::time::Duration;
 
 use wb_model::{
     Change, DraftSection, NoteDraft, Op, Outcome, Placed, SectionChange, SectionId, SectionPath,
@@ -17,6 +18,7 @@ use crate::{Board, Workspace};
 struct Garden {
     root: PathBuf,
     board: Board,
+    impatient: Board,
 }
 
 impl Garden {
@@ -28,7 +30,16 @@ impl Garden {
         let workspace = Workspace::open(&root).expect("workspace");
         let garden = workspace.add_board("Garden", None).expect("board");
         let board = workspace.board(&garden.id).expect("board");
-        let garden = Garden { root, board };
+        let impatient = Workspace::open(&root)
+            .expect("workspace")
+            .with_lock_deadline(Duration::from_millis(50))
+            .board(&garden.id)
+            .expect("board");
+        let garden = Garden {
+            root,
+            board,
+            impatient,
+        };
         let beds = garden.section("Beds", None);
         garden.section("Raised", Some(&beds));
         garden.section("Shed", None);
@@ -329,4 +340,50 @@ fn a_removal_answers_every_note_it_moved_though_another_writer_rewrote_them() {
         .apply(Op::ChangeSection { change: inverse })
         .expect("the inverse");
     assert_eq!(files(&garden), before);
+}
+
+fn lines_under(folder: &std::path::Path, section: &str) -> usize {
+    fs::read_dir(folder)
+        .expect("the board")
+        .flatten()
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter(|text| {
+            text.lines()
+                .any(|line| line.starts_with(&format!("section: {section}")))
+        })
+        .count()
+}
+
+#[test]
+fn a_writing_command_during_a_section_change_leaves_its_sweep_to_it() {
+    let garden = Garden::new("one-sweep");
+    let change = SectionChange::Rename {
+        section: garden.id_of("Beds"),
+        name: Change {
+            base: None,
+            to: "Plots".to_owned(),
+        },
+    };
+    let (folder, other) = (
+        garden.board.folder().to_path_buf(),
+        garden.impatient.clone(),
+    );
+    let seen = Rc::new(Cell::new(None));
+    let kept = Rc::clone(&seen);
+    at_the_next(Moment::AfterANoteFollowed, move |_| {
+        let draft = NoteDraft {
+            title: "Meanwhile".to_owned(),
+            section: DraftSection::NoSection,
+            ..NoteDraft::default()
+        };
+        other.apply(Op::AddNote { draft }).expect("the add");
+        kept.set(Some(lines_under(&folder, "Beds")));
+    });
+    garden
+        .board
+        .apply(Op::ChangeSection { change })
+        .expect("the rename");
+    unarm(Moment::AfterANoteFollowed);
+    assert_eq!(seen.get(), Some(8), "the add swept notes beside the rename");
+    assert_eq!(lines_under(garden.board.folder(), "Plots"), 9);
 }

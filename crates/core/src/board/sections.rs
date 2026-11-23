@@ -44,7 +44,10 @@ impl Board {
                 self.bring_back(back)?;
             }
         }
-        self.sweep(Some(listed))?;
+        match self.sweep(Some(listed)) {
+            Ok(()) | Err(Error::Busy { .. }) => {}
+            Err(error) => return Err(error),
+        }
         Ok(Outcome::SectionsChanged {
             sections: self.sections()?.nodes(),
             removed: removal.removed,
@@ -73,6 +76,10 @@ impl Board {
     }
 
     pub(super) fn sweep(&self, listed: Option<Vec<Found>>) -> Result<(), Error> {
+        if !self.sections()?.has_former_paths() {
+            return Ok(());
+        }
+        let _one_sweep_at_a_time = self.lock(&LockKey::Sweep, "the board's sections")?;
         let mut listed = listed;
         for _ in 0..config::ATTEMPTS {
             let sections = self.sections()?;
@@ -85,7 +92,15 @@ impl Board {
             };
             let mut rewrote = false;
             for found in notes {
-                rewrote |= self.follow(found, &sections)?;
+                let followed = self.follow(found, &sections)?;
+                #[cfg(test)]
+                if followed {
+                    crate::replace::hook::run(
+                        crate::replace::hook::Moment::AfterANoteFollowed,
+                        &self.folder,
+                    );
+                }
+                rewrote |= followed;
             }
             if rewrote {
                 self.flush()?;
