@@ -906,3 +906,58 @@ describe("the view a board opens at", () => {
     expect(run([key("Equal", CMD), { type: "boardReplaced", view: saved }]).view).toEqual(shown);
   });
 });
+
+describe("nudging the selected cards", () => {
+  const [a, b, c] = ["a", "b", "c"].map(noteId) as [NoteId, NoteId, NoteId];
+  const placed = (note: NoteId, x: number, stored: Point | null): CardPlacement => ({
+    note,
+    section: null,
+    rect: { x, y: 40, width: 200, height: 100 },
+    stored,
+  });
+  const BOARD: Context = {
+    ...CONTEXT,
+    cards: [placed(a, 20, { x: 20, y: 40 }), placed(b, 300.4, null), placed(c, 600, null)],
+  };
+  const ALT = { ...NONE, alt: true };
+  const from = { ...START, selection: selectionOf([a, b]) };
+
+  it.each<[string, string, Mods, number, number]>([
+    ["⌥→ one to the right", "ArrowRight", ALT, 1, 0],
+    ["⌥← one to the left", "ArrowLeft", ALT, -1, 0],
+    ["⌥↑ one up", "ArrowUp", ALT, 0, -1],
+    ["⇧⌥↓ ten down", "ArrowDown", { ...ALT, shift: true }, 0, 10],
+  ])("%s places every selected card, and nothing else", (_name, code, mods, dx, dy) => {
+    const nudged = step(from, key(code, mods), BOARD);
+    expect(nudged.state).toBe(from);
+    expect(nudged.effects).toEqual([
+      {
+        type: "dropped",
+        cards: [
+          { note: a, from: { x: 20, y: 40 }, to: { x: 20 + dx, y: 40 + dy }, section: null },
+          { note: b, from: null, to: { x: 300 + dx, y: 40 + dy }, section: null },
+        ],
+      },
+    ]);
+  });
+
+  it.each<[string, Input, InputEvent]>([
+    ["nothing selected", START, key("ArrowRight", ALT)],
+    ["the arrow without ⌥", from, key("ArrowRight")],
+    ["⌥→ in the text", from, key("ArrowRight", ALT, "text")],
+  ])("does nothing with %s", (_name, input, event) => {
+    const nudged = step(input, event, BOARD);
+    expect(nudged.state).toBe(input);
+    expect(nudged.effects).toEqual([]);
+  });
+
+  it("does nothing during a drag", () => {
+    const grab = press(120, 90, "primary", "card", NONE, a);
+    const dragging = [grab, move(140, 90)].reduce(
+      (input, event) => step(input, event, BOARD).state,
+      from,
+    );
+    expect(dragging.interaction.kind).toBe("draggingCards");
+    expect(step(dragging, key("ArrowRight", ALT), BOARD).effects).toEqual([]);
+  });
+});

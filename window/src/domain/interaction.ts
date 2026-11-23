@@ -236,9 +236,18 @@ export type Command =
   | "fitSelection"
   | "selectAll"
   | "holdSpace"
-  | "escape";
+  | "escape"
+  | "nudgeLeft"
+  | "nudgeRight"
+  | "nudgeUp"
+  | "nudgeDown";
 
-type Chord = { readonly code: string; readonly mod: boolean; readonly shift: boolean | "free" };
+type Chord = {
+  readonly code: string;
+  readonly mod: boolean;
+  readonly shift: boolean | "free";
+  readonly alt?: boolean;
+};
 
 type ChordRow = {
   readonly chords: readonly Chord[];
@@ -253,6 +262,11 @@ const withMod = (code: string, shift: boolean | "free" = false): Chord => ({
 });
 
 const withShift = (code: string): Chord => ({ code, mod: false, shift: true });
+
+const withAlt = (code: string): Chord => ({ code, mod: false, shift: "free", alt: true });
+
+export const NUDGE_STEP = 1;
+export const LONG_NUDGE_STEP = 10;
 
 export const CHORDS: readonly ChordRow[] = [
   {
@@ -279,13 +293,17 @@ export const CHORDS: readonly ChordRow[] = [
     command: "escape",
     states: EVERY_STATE,
   },
+  { chords: [withAlt("ArrowLeft")], command: "nudgeLeft", states: ["idle"] },
+  { chords: [withAlt("ArrowRight")], command: "nudgeRight", states: ["idle"] },
+  { chords: [withAlt("ArrowUp")], command: "nudgeUp", states: ["idle"] },
+  { chords: [withAlt("ArrowDown")], command: "nudgeDown", states: ["idle"] },
 ];
 
 function matches(chord: Chord, code: string, mods: Mods): boolean {
   return (
     chord.code === code &&
     chord.mod === (mods.meta || mods.ctrl) &&
-    !mods.alt &&
+    (chord.alt === true) === mods.alt &&
     (chord.shift === "free" || chord.shift === mods.shift)
   );
 }
@@ -639,8 +657,23 @@ function dismiss(input: Input, context: Context): Step {
   return { state: { ...left.state, selection: NOTHING_SELECTED }, effects: left.effects };
 }
 
-function run(input: Input, command: Command, context: Context): Step {
+function nudged(input: Input, context: Context, dx: number, dy: number): Step {
+  const cards = context.cards
+    .filter((card) => isSelected(input.selection, card.note))
+    .map((card) => ({
+      note: card.note,
+      from: card.stored,
+      to: { x: Math.round(card.rect.x) + dx, y: Math.round(card.rect.y) + dy },
+      section: null,
+    }));
+  return cards.length === 0
+    ? unchanged(input)
+    : { state: input, effects: [{ type: "dropped", cards }] };
+}
+
+function run(input: Input, command: Command, context: Context, mods: Mods): Step {
   const centre = centreOf(context.viewport);
+  const step = mods.shift ? LONG_NUDGE_STEP : NUDGE_STEP;
   switch (command) {
     case "zoomIn":
       return withView(input, zoomAt(input.view, centre, ZOOM_IN));
@@ -666,6 +699,14 @@ function run(input: Input, command: Command, context: Context): Step {
       return { state: { ...input, space: true }, effects: [] };
     case "escape":
       return dismiss(input, context);
+    case "nudgeLeft":
+      return nudged(input, context, -step, 0);
+    case "nudgeRight":
+      return nudged(input, context, step, 0);
+    case "nudgeUp":
+      return nudged(input, context, 0, -step);
+    case "nudgeDown":
+      return nudged(input, context, 0, step);
     default:
       return unreachable(command);
   }
@@ -687,7 +728,7 @@ function keyDown(
   if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
     return unchanged(input);
   }
-  return run(input, command, context);
+  return run(input, command, context, event.mods);
 }
 
 function withoutBase(state: Interaction, note: NoteId): Interaction {
