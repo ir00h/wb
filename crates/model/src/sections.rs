@@ -279,12 +279,6 @@ impl SectionTree {
             .or_else(|| self.by_current_names(SectionPath::parse(text)?.names()))
     }
 
-    #[must_use]
-    pub fn of_note_text(&self, text: &str) -> Option<&SectionId> {
-        self.by_id_text(text)
-            .or_else(|| self.of_note_line(&SectionPath::parse(text)?))
-    }
-
     fn by_id(&self, id: &SectionId) -> Option<&SectionId> {
         self.get(id).map(|section| &section.id)
     }

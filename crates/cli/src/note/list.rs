@@ -71,10 +71,7 @@ pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
     let wanted = match &filter.section {
         Some(text) => {
             let sections = board.sections()?;
-            let Some(path) = sections
-                .of_note_text(text)
-                .and_then(|id| sections.path_of(id))
-            else {
+            let Some(path) = sections.current(text).and_then(|id| sections.path_of(id)) else {
                 return Err(missing_section(text, &sections));
             };
             Some(path)

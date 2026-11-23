@@ -60,8 +60,8 @@ fn a_path_only_a_former_list_knows_is_a_note_line_and_never_a_section_name() {
     let beds = SectionRef::Path {
         path: SectionPath::parse("Beds").expect("path"),
     };
-    assert_eq!(tree.of_note_text("Beds"), Some(&id("s1")));
-    assert_eq!(tree.of_note_text("beds / raised"), Some(&id("s1")));
+    assert_eq!(resolved(&tree, "Beds").as_deref(), Some("s1"));
+    assert_eq!(resolved(&tree, "beds / raised").as_deref(), Some("s1"));
     assert_eq!(tree.current("Beds"), None);
     assert_eq!(tree.current("Beds / Raised"), None);
     assert_eq!(tree.current_ref(&beds), None);

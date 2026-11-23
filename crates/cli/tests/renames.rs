@@ -356,3 +356,48 @@ fn a_section_command_never_reaches_a_section_through_a_path_it_had_before() {
         }
     }
 }
+
+#[test]
+fn a_note_command_names_a_section_only_by_what_the_config_calls_it_now() {
+    const NOTES: usize = 6;
+    let lines = [
+        (
+            &["note", "add", "--title", "Seeds", "--section", "Beds"][..],
+            "There is no section \"Beds\" on this board (pass --create to add it); sections: Shed; Tools.\n",
+        ),
+        (
+            &["note", "mv", "nplant000", "--section", "Beds"][..],
+            "There is no section \"Beds\" on this board (pass --create to add it); sections: Shed; Tools.\n",
+        ),
+        (
+            &["note", "mv", "nplant000", "--section", "Beds / Raised"][..],
+            "There is no section \"Beds / Raised\" on this board (pass --create to add it); sections: Shed; Tools.\n",
+        ),
+        (
+            &["note", "list", "--section", "Beds"][..],
+            "There is no section \"Beds\" on this board; sections: Shed; Tools.\n",
+        ),
+    ];
+    for swept in 0..=NOTES {
+        let scratch = Scratch::new(&format!("note-former-path-{swept}"));
+        board_with_notes(&scratch, 4, 2);
+        scratch
+            .wb(&["--board", BOARD, "section", "add", "Tools"])
+            .ok();
+        as_an_unfinished_removal_leaves_it(&scratch.workspace(), swept);
+        let before = scratch.tree();
+        for (command, answer) in lines {
+            let mut args = vec!["--board", BOARD];
+            args.extend_from_slice(command);
+            let run = scratch.wb(&args);
+            assert_eq!(
+                (run.code, run.stderr.as_str()),
+                (1, answer),
+                "{swept} notes swept, `wb {}`: {}",
+                command.join(" "),
+                run.stdout
+            );
+            assert_eq!(scratch.tree(), before, "`wb {}`", command.join(" "));
+        }
+    }
+}
