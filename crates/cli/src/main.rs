@@ -1,6 +1,7 @@
 mod board;
 mod context;
 mod error;
+mod layout;
 mod note;
 mod notes;
 mod output;
@@ -93,7 +94,7 @@ enum Command {
     Board(BoardCommand),
     #[command(
         subcommand,
-        about = "List, add, rename, move and remove the sections of a board"
+        about = "List, add, rename, move, set and remove the sections of a board"
     )]
     Section(SectionCommand),
     #[command(

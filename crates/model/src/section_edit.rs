@@ -10,6 +10,7 @@ use crate::config::{BoardConfig, SectionEntry};
 use crate::edit::{Refused, StaleBase};
 use crate::error::Invalid;
 use crate::id::{NoteId, SectionId};
+use crate::layout::{LayoutSetting, adjusted};
 use crate::section_path::{SectionPath, same_section_name, section_name};
 use crate::sections::{SectionRef, SectionTree};
 use crate::text;
@@ -39,6 +40,47 @@ pub enum SectionChange {
     Restore {
         sections: Vec<RemovedSection>,
         notes: Vec<NoteBack>,
+    },
+    SetRole {
+        role: Role,
+        section: Change<Option<SectionId>>,
+    },
+    Set {
+        section: SectionId,
+        settings: SectionSettings,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum Role {
+    Default,
+    Archive,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SectionSettings {
+    pub layout: Option<LayoutChange>,
+    pub next: Option<Change<Option<SectionId>>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub enum LayoutChange {
+    Set {
+        #[cfg_attr(feature = "ts", ts(type = "{ base: unknown, to: unknown }"))]
+        layout: Change<Option<Value>>,
+    },
+    Adjust {
+        settings: Vec<LayoutSetting>,
     },
 }
 
@@ -77,6 +119,7 @@ pub struct Removal {
 }
 
 pub const NEXT_KEY: &str = "next";
+pub const LAYOUT_KEY: &str = "layout";
 const ID_KEY: &str = "id";
 
 fn missing(id: &SectionId) -> Refused {
@@ -341,6 +384,108 @@ fn restore(config: &mut BoardConfig, sections: &[RemovedSection]) -> Result<(), 
     Ok(())
 }
 
+#[must_use]
+pub fn role_of(config: &BoardConfig, role: Role) -> Option<SectionId> {
+    let named = match role {
+        Role::Default => config.default_section.as_deref(),
+        Role::Archive => config.archive_section.as_deref(),
+    };
+    named.and_then(|id| SectionId::parse(id).ok())
+}
+
+fn set_role(
+    config: &mut BoardConfig,
+    role: Role,
+    section: &Change<Option<SectionId>>,
+) -> Result<(), Refused> {
+    if let Some(to) = &section.to {
+        existing(&SectionTree::from_config(config), to)?;
+    }
+    if section
+        .base
+        .as_ref()
+        .is_some_and(|base| *base != role_of(config, role))
+    {
+        return Err(StaleBase::Section.into());
+    }
+    let named = section.to.as_ref().map(|to| to.as_str().to_owned());
+    match role {
+        Role::Default => config.default_section = named,
+        Role::Archive => config.archive_section = named,
+    }
+    Ok(())
+}
+
+#[must_use]
+pub fn layout_of(entry: &SectionEntry) -> Option<&Value> {
+    entry
+        .extra
+        .get(LAYOUT_KEY)
+        .filter(|layout| !layout.is_null())
+}
+
+fn set(
+    config: &mut BoardConfig,
+    id: &SectionId,
+    settings: &SectionSettings,
+) -> Result<(), Refused> {
+    let sections = SectionTree::from_config(config);
+    existing(&sections, id)?;
+    if let Some(Change { to: Some(next), .. }) = &settings.next {
+        existing(&sections, next)?;
+        if next == id {
+            return Err(Invalid::OwnNext {
+                path: path_text(&sections, id),
+            }
+            .into());
+        }
+    }
+    let entry = entry_mut(config, id)?;
+    if let Some(next) = &settings.next
+        && next
+            .base
+            .as_ref()
+            .is_some_and(|base| *base != next_of(entry))
+    {
+        return Err(StaleBase::Section.into());
+    }
+    let layout = match &settings.layout {
+        None => None,
+        Some(LayoutChange::Set { layout }) => {
+            if layout
+                .base
+                .as_ref()
+                .is_some_and(|base| base.as_ref() != layout_of(entry))
+            {
+                return Err(StaleBase::Section.into());
+            }
+            Some(layout.to.clone())
+        }
+        Some(LayoutChange::Adjust { settings }) => Some(adjusted(layout_of(entry), settings)?),
+    };
+    match layout {
+        Some(Some(layout)) => {
+            entry.extra.insert(LAYOUT_KEY.to_owned(), layout);
+        }
+        Some(None) => {
+            entry.extra.remove(LAYOUT_KEY);
+        }
+        None => {}
+    }
+    match settings.next.as_ref().map(|next| &next.to) {
+        Some(Some(to)) => {
+            entry
+                .extra
+                .insert(NEXT_KEY.to_owned(), Value::from(to.as_str()));
+        }
+        Some(None) => {
+            entry.extra.remove(NEXT_KEY);
+        }
+        None => {}
+    }
+    Ok(())
+}
+
 pub fn change_sections(
     config: &mut BoardConfig,
     change: &SectionChange,
@@ -354,6 +499,8 @@ pub fn change_sections(
             move_to,
         } => return remove(config, section, *recursive, move_to.as_ref()),
         SectionChange::Restore { sections, .. } => restore(config, sections)?,
+        SectionChange::SetRole { role, section } => set_role(config, *role, section)?,
+        SectionChange::Set { section, settings } => set(config, section, settings)?,
     }
     Ok(Removal::default())
 }
@@ -454,5 +601,30 @@ pub fn section_inverse(
                 move_to,
             })
         }
+        SectionChange::SetRole { role, .. } => Some(SectionChange::SetRole {
+            role: *role,
+            section: Change {
+                base: Some(role_of(after, *role)),
+                to: role_of(before, *role),
+            },
+        }),
+        SectionChange::Set { section, .. } => {
+            let (then, now) = (entry_of(before, section)?, entry_of(after, section)?);
+            Some(SectionChange::Set {
+                section: section.clone(),
+                settings: SectionSettings {
+                    layout: back(layout_of(now).cloned(), layout_of(then).cloned())
+                        .map(|layout| LayoutChange::Set { layout }),
+                    next: back(next_of(now), next_of(then)),
+                },
+            })
+        }
     }
+}
+
+fn back<T: PartialEq>(now: T, then: T) -> Option<Change<T>> {
+    (now != then).then_some(Change {
+        base: Some(now),
+        to: then,
+    })
 }

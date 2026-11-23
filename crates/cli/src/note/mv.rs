@@ -1,11 +1,13 @@
 use std::fmt::Write;
 
 use serde::Serialize;
-use wb_model::{Change, Error, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree};
+use wb_model::{
+    Change, Error, NEXT_KEY, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree,
+};
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
-use crate::section::{self, NEXT_KEY};
+use crate::section;
 
 use super::{live, not_found, note_ref};
 

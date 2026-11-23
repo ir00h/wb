@@ -93,6 +93,16 @@ pub enum Invalid {
     SectionIdTaken { id: String },
     #[error("a removed section to bring back cannot be read")]
     UnreadableSection,
+    #[error("\"{path}\" cannot be its own next section")]
+    OwnNext { path: String },
+    #[error("the {axis}: min {min} is above max {max}")]
+    SizeBounds {
+        axis: String,
+        min: String,
+        max: String,
+    },
+    #[error("{message}")]
+    LayoutValue { message: String },
     #[error("a section called `{name}` already exists there; pick another name")]
     SectionNameTaken { name: String },
     #[error(

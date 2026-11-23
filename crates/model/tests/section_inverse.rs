@@ -1,5 +1,6 @@
 use wb_model::{
-    BoardConfig, Change, Refused, SectionChange, SectionId, change_sections, section_inverse,
+    BoardConfig, Change, LayoutChange, LayoutKey, Refused, Role, SectionChange, SectionId,
+    SectionSettings, change_sections, layout_setting, section_inverse,
 };
 
 const CASES: u64 = 3000;
@@ -47,10 +48,9 @@ fn board(dice: &mut Dice) -> BoardConfig {
     config.default_section = Some(id(dice.below(IDS.len())));
     config.archive_section = Some(id(dice.below(IDS.len())));
     for entry in config.sections.iter_mut().flatten() {
-        if dice.below(2) == 0 {
-            entry
-                .extra
-                .insert("next".to_owned(), id(dice.below(IDS.len())).into());
+        let next = id(dice.below(IDS.len()));
+        if dice.below(2) == 0 && next != entry.id {
+            entry.extra.insert("next".to_owned(), next.into());
         }
         if dice.below(3) == 0 {
             entry
@@ -63,6 +63,45 @@ fn board(dice: &mut Dice) -> BoardConfig {
 
 fn change(dice: &mut Dice) -> SectionChange {
     let section = dice.id();
+    if dice.below(4) == 0 {
+        let role = if dice.below(2) == 0 {
+            Role::Default
+        } else {
+            Role::Archive
+        };
+        return SectionChange::SetRole {
+            role,
+            section: Change {
+                base: None,
+                to: (dice.below(3) > 0).then(|| dice.id()),
+            },
+        };
+    }
+    if dice.below(3) == 0 {
+        let keys = [
+            (LayoutKey::View, "list"),
+            (LayoutKey::Arrange, "grid"),
+            (LayoutKey::Columns, "3"),
+            (LayoutKey::MaxWidth, "900"),
+            (LayoutKey::View, "none"),
+        ];
+        let settings = (0..dice.below(3))
+            .map(|_| {
+                let (key, text) = keys[dice.below(keys.len())];
+                layout_setting(key, text).expect("a setting")
+            })
+            .collect::<Vec<_>>();
+        return SectionChange::Set {
+            section,
+            settings: SectionSettings {
+                layout: (!settings.is_empty()).then_some(LayoutChange::Adjust { settings }),
+                next: (dice.below(2) == 0).then(|| Change {
+                    base: None,
+                    to: (dice.below(3) > 0).then(|| dice.id()),
+                }),
+            },
+        };
+    }
     if dice.below(3) == 0 {
         return SectionChange::Remove {
             section,

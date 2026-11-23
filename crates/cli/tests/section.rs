@@ -361,3 +361,30 @@ fn a_note_that_names_a_former_path_is_listed_shown_and_edited_under_the_current_
         .read(&format!("garden/plant-list-{plant}.md"));
     assert!(file.contains("\nsection: Plots\n"), "{file}");
 }
+
+#[test]
+fn the_command_a_missing_next_section_names_gives_the_section_its_next() {
+    let garden = Garden::new("next-names-set");
+    let basil = garden.add_note(&["--title", "Basil", "--section", "Beds / Spring"]);
+    let refused = garden.wb(&["note", "next", &basil]);
+    assert_eq!(refused.code, 1);
+    let named = refused
+        .stderr
+        .split('`')
+        .nth(1)
+        .expect("a command in backticks")
+        .to_owned();
+    assert_eq!(
+        named, "wb section set \"Beds / Spring\" --next <section>",
+        "{}",
+        refused.stderr
+    );
+    garden
+        .wb(&["section", "set", "Beds / Spring", "--next", "Seed trays"])
+        .ok();
+    let moved = garden.wb(&["note", "next", &basil]).ok();
+    assert_eq!(
+        moved.stdout,
+        format!("Moved {basil} from Beds / Spring to Seed trays\n")
+    );
+}

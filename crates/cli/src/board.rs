@@ -4,7 +4,7 @@ use std::fs;
 use clap::Subcommand;
 use serde::Serialize;
 use serde_json::Value;
-use wb_model::{SectionId, SectionTree, text};
+use wb_model::{SectionId, SectionTree, describe, text};
 
 use crate::context::Context;
 use crate::error::{Failure, Result, fail};
@@ -234,7 +234,7 @@ fn render_show(board: &ShownBoard) -> String {
                 .hue
                 .map_or_else(|| or_dash(None), |hue| format!("hue {hue}"))
         ),
-        format!("Layout: {}", section::layout_text(board.layout.as_ref())),
+        format!("Layout: {}", describe(board.layout.as_ref())),
         rules,
     ]
     .join("\n")

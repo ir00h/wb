@@ -5,17 +5,17 @@ use serde::Serialize;
 use serde_json::Value;
 use wb_core::NoteFile;
 use wb_model::{
-    BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, MovedNote, Op, Outcome, SectionChange,
-    SectionId, SectionNode, SectionPath, SectionRef, SectionTree, same_section_name,
+    BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, LayoutChange, MovedNote, NEXT_KEY, Op,
+    Outcome, Role, SectionChange, SectionId, SectionNode, SectionPath, SectionRef, SectionSettings,
+    SectionTree, describe, layout_of, same_section_name, tidied,
 };
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
+use crate::layout::LayoutArgs;
 use crate::notes;
 use crate::output::{count, emit, or_dash, table};
 
-const LAYOUT_KEY: &str = "layout";
-pub const NEXT_KEY: &str = "next";
 const CREATE_HINT: &str = " (pass --create to add it)";
 const NO_SECTION: &str = "none";
 
@@ -89,6 +89,42 @@ pub enum SectionCommand {
         #[arg(long, help = "Also remove the sections inside it")]
         recursive: bool,
     },
+    #[command(
+        about = "Set how a section lays out what it holds, and the section its notes move on to",
+        long_about = "Set how a section lays out what it holds, `layout` in its entry of board.config.json, and the section its notes move on to (`next`). Missing keys follow what is around it (see below).\n\nA layout says how a container lays out what it holds; every option sets one key, and `none` takes the key away so it follows what is around it again (the notes options the section around it, then the board; the others the defaults):\n- the sections inside: --arrange free|row|column|grid, --columns N (per row of a grid), --order manual|name|listed, --align stretch|start;\n- the notes: --view cards|compact|list, --card-columns N|auto, --card-order manual|title|title-desc|tag|date|date-desc (manual: the notes' own order, as placed while they have none; date: when each was made);\n- its size on each axis: --width/--height fit|fill|N with --min-/--max-width/height N: fit closes up around the content, fill takes the room an arranged parent gives, a max height wraps the notes into more columns.\nwb writes no position: the app carries the layout out when it has the board open, or when it opens it.\n\nJSON: one section as `wb section list` gives it: {id, name, path, parent, depth, note, hue, notes, listed, default, archive, layout, next}.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden section set Beds --arrange grid --columns 3 --order name\n  wb --workspace boards --board garden section set Shed --card-columns 2 --card-order title\n  wb --workspace boards --board garden section set Beds --view compact --width fit --max-height 1200\n  wb --workspace boards --board garden section set Beds --next Shed\n  wb --workspace boards --board garden section set Beds --arrange none --no-next"
+    )]
+    Set {
+        #[arg(help = "The section: a path like `Beds / Spring`, or an id")]
+        section: String,
+        #[arg(
+            long,
+            value_name = "SECTION",
+            conflicts_with = "no_next",
+            help = "The section its notes move on to: a path or an id"
+        )]
+        next: Option<String>,
+        #[arg(long, help = "Take the next section away")]
+        no_next: bool,
+        #[command(flatten)]
+        layout: Box<LayoutArgs>,
+    },
+    #[command(
+        about = "Name the section a note goes to when it names none, or `none`",
+        long_about = "Name the board's default section: where `wb note add` puts a note without --section, and where the app puts a note file that names no section. `none` clears it. `wb section list` marks it.\n\nJSON: {key, id, path}; id and path are null when cleared."
+    )]
+    SetDefault {
+        #[arg(help = "The section: a path or an id, or `none`")]
+        section: String,
+    },
+    #[command(
+        about = "Name the section notes are archived to, or `none`",
+        long_about = "Name the board's archive section: where notes that are done go. `none` clears it. `wb section list` marks it.\n\nJSON: {key, id, path}; id and path are null when cleared."
+    )]
+    SetArchive {
+        #[arg(help = "The section: a path or an id, or `none`")]
+        section: String,
+    },
 }
 
 pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
@@ -124,6 +160,26 @@ pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
             cx.json,
             &remove(cx, &section, move_to.as_deref(), recursive)?,
             render_removed,
+        ),
+        SectionCommand::Set {
+            section,
+            next,
+            no_next,
+            layout,
+        } => emit(
+            cx.json,
+            &set(cx, &section, next.as_deref(), no_next, *layout)?,
+            render_set,
+        ),
+        SectionCommand::SetDefault { section } => emit(
+            cx.json,
+            &set_role(cx, Role::Default, &section)?,
+            render_role,
+        ),
+        SectionCommand::SetArchive { section } => emit(
+            cx.json,
+            &set_role(cx, Role::Archive, &section)?,
+            render_role,
         ),
     }
 }
@@ -176,7 +232,7 @@ pub fn rows(config: &BoardConfig, notes: &[NoteFile]) -> Vec<SectionRow> {
             .section_entries()
             .iter()
             .find(|entry| entry.id == node.id.as_str());
-        let extra = |key: &str| entry.and_then(|entry| entry.extra.get(key));
+        let next = entry.and_then(|entry| entry.extra.get(NEXT_KEY));
         rows.push(SectionRow {
             id: node.id.to_string(),
             name: node.name.clone(),
@@ -189,10 +245,8 @@ pub fn rows(config: &BoardConfig, notes: &[NoteFile]) -> Vec<SectionRow> {
             listed: true,
             default: config.default_section.as_deref() == Some(node.id.as_str()),
             archive: config.archive_section.as_deref() == Some(node.id.as_str()),
-            layout: extra(LAYOUT_KEY)
-                .filter(|layout| !layout.is_null())
-                .cloned(),
-            next: extra(NEXT_KEY).and_then(Value::as_str).map(str::to_owned),
+            layout: entry.and_then(layout_of).and_then(tidied),
+            next: next.and_then(Value::as_str).map(str::to_owned),
         });
     };
     let mut stack: Vec<(&SectionNode, Option<&SectionId>, usize)> = Vec::new();
@@ -212,10 +266,6 @@ pub fn rows(config: &BoardConfig, notes: &[NoteFile]) -> Vec<SectionRow> {
 
 pub fn missing(id: &str) -> String {
     format!("{id} (missing)")
-}
-
-pub fn layout_text(layout: Option<&Value>) -> String {
-    layout.map_or_else(|| or_dash(None), Value::to_string)
 }
 
 fn list(cx: &Context) -> Result<Vec<SectionRow>> {
@@ -244,7 +294,7 @@ pub fn render_tree(rows: &[SectionRow]) -> String {
                 row.notes.to_string(),
                 row.id.clone(),
                 role(row).to_owned(),
-                layout_text(row.layout.as_ref()),
+                describe(row.layout.as_ref()),
                 row.next.as_deref().map_or_else(|| or_dash(None), path),
             ]
         })
@@ -574,4 +624,97 @@ fn render_changed(changed: &Changed) -> String {
         changed.to,
         count(changed.notes.len(), "note", "notes")
     )
+}
+
+fn set(
+    cx: &Context,
+    text: &str,
+    next: Option<&str>,
+    no_next: bool,
+    layout: LayoutArgs,
+) -> Result<SectionRow> {
+    let board = cx.board()?;
+    let sections = board.sections()?;
+    let id = found(&sections, text)?;
+    let layout = layout.settings();
+    if layout.is_empty() && next.is_none() && !no_next {
+        fail!(
+            "nothing to change: pass a layout option such as --arrange grid, or --next <section> or --no-next; see `wb section set --help`"
+        )
+    }
+    let next = match next {
+        Some(text) => Some(Some(found(&sections, text)?)),
+        None => no_next.then_some(None),
+    };
+    let settings = SectionSettings {
+        layout: (!layout.is_empty()).then_some(LayoutChange::Adjust { settings: layout }),
+        next: next.map(|to| Change { base: None, to }),
+    };
+    change_sections(
+        &board,
+        SectionChange::Set {
+            section: id.clone(),
+            settings,
+        },
+        None,
+    )?;
+    let notes = board.board.notes()?;
+    rows(&board.board.config()?, &notes)
+        .into_iter()
+        .find(|row| row.id == id.as_str())
+        .ok_or_else(|| Failure("the section was written but cannot be read back".to_owned()))
+}
+
+fn render_set(row: &SectionRow) -> String {
+    format!(
+        "{}: layout {}; next section {}",
+        row.path,
+        describe(row.layout.as_ref()),
+        row.next.as_deref().unwrap_or(NO_SECTION)
+    )
+}
+
+#[derive(Debug, Serialize)]
+pub struct RoleSet {
+    pub key: &'static str,
+    pub id: Option<String>,
+    pub path: Option<String>,
+}
+
+fn set_role(cx: &Context, role: Role, text: &str) -> Result<RoleSet> {
+    let board = cx.board()?;
+    let sections = board.sections()?;
+    let id = if text.trim().eq_ignore_ascii_case(NO_SECTION) {
+        None
+    } else {
+        Some(found(&sections, text)?)
+    };
+    let change = SectionChange::SetRole {
+        role,
+        section: Change {
+            base: None,
+            to: id.clone(),
+        },
+    };
+    change_sections(&board, change, None)?;
+    Ok(RoleSet {
+        key: match role {
+            Role::Default => "defaultSection",
+            Role::Archive => "archiveSection",
+        },
+        path: id.as_ref().map(|id| path_text(&sections, id)),
+        id: id.map(|id| id.to_string()),
+    })
+}
+
+fn render_role(set: &RoleSet) -> String {
+    let what = if set.key == "defaultSection" {
+        "default"
+    } else {
+        "archive"
+    };
+    match &set.path {
+        Some(path) => format!("The {what} section is {path}"),
+        None => format!("The board has no {what} section now"),
+    }
 }

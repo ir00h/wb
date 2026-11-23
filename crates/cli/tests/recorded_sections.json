@@ -1,5 +1,203 @@
 [
   {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE  LAYOUT  NEXT\nBeds        1      BEDS        -       Seed trays\n  Spring    1      SPRING        -       sgone00 (missing)\nSeed trays  1      TRAYS        -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "Beds"],
+    "answer": "--- stdout\nThe default section is Beds\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "beds / spring", "--json"],
+    "answer": "--- stdout\n{\n  \"key\": \"defaultSection\",\n  \"id\": \"SPRING\",\n  \"path\": \"Beds / Spring\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "none"],
+    "answer": "--- stdout\nThe board has no default section now\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "NONE", "--json"],
+    "answer": "--- stdout\n{\n  \"key\": \"defaultSection\",\n  \"id\": null,\n  \"path\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "set-archive", "Seed trays"],
+    "answer": "--- stdout\nThe archive section is Seed trays\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-archive", "TRAYS", "--json"],
+    "answer": "--- stdout\n{\n  \"key\": \"archiveSection\",\n  \"id\": \"TRAYS\",\n  \"path\": \"Seed trays\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set-default", "Beds"],
+    "answer": "--- stdout\nThe default section is Beds\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE     LAYOUT  NEXT\nBeds        1      BEDS  default  -       Seed trays\n  Spring    1      SPRING           -       sgone00 (missing)\nSeed trays  1      TRAYS  archive  -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "show"],
+    "answer": "--- stdout\nGarden (garden)\n5 notes, 1 in no section\n<tmp>/ws/garden\n\nSECTION     NOTES  ID       ROLE     LAYOUT  NEXT\nBeds        1      BEDS  default  -       Seed trays\n  Spring    1      SPRING           -       sgone00 (missing)\nSeed trays  1      TRAYS  archive  -       -\n\nTags: plan (1)\nDefault section: Beds\nArchive section: Seed trays\nAutomatic tags: -\nRepositories: -\nColour: -\nLayout: -\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ],\n  \"defaultSection\": \"BEDS\",\n  \"archiveSection\": \"TRAYS\"\n}\n"
+  },
+  {
+    "run": ["section", "set", "Beds"],
+    "answer": "--- stdout\n\n--- stderr\nNothing to change: pass a layout option such as --arrange grid, or --next <section> or --no-next; see `wb section set --help`.\n--- exit 1\n"
+  },
+  {
+    "run": [
+      "section",
+      "set",
+      "Beds",
+      "--arrange",
+      "grid",
+      "--columns",
+      "3",
+      "--order",
+      "name",
+      "--align",
+      "stretch"
+    ],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange grid, columns 3, order name; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": [
+      "section",
+      "set",
+      "Beds",
+      "--view",
+      "compact",
+      "--card-columns",
+      "2",
+      "--card-order",
+      "title-desc",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"BEDS\",\n  \"name\": \"Beds\",\n  \"path\": \"Beds\",\n  \"parent\": null,\n  \"depth\": 0,\n  \"note\": \"\",\n  \"hue\": null,\n  \"notes\": 1,\n  \"listed\": true,\n  \"default\": true,\n  \"archive\": false,\n  \"layout\": {\n    \"arrange\": \"grid\",\n    \"columns\": 3,\n    \"order\": \"name\",\n    \"align\": \"stretch\",\n    \"view\": \"compact\",\n    \"cardColumns\": 2,\n    \"cardOrder\": \"title-desc\"\n  },\n  \"next\": \"TRAYS\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": [
+      "section",
+      "set",
+      "Beds",
+      "--width",
+      "fit",
+      "--max-width",
+      "900",
+      "--height",
+      "600",
+      "--min-height",
+      "200"
+    ],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange grid, card-columns 2, card-order title-desc, columns 3, height 600 min 200, order name, view compact, width fit max 900; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--min-width", "200"],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange grid, card-columns 2, card-order title-desc, columns 3, height 600 min 200, order name, view compact, width fit min 200 max 900; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--min-width", "1000"],
+    "answer": "--- stdout\n\n--- stderr\nThe width: min 1000 is above max 900.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--max-height", "0"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value '0' for '--max-height <N|none>': a bound is a number above 0, or none, not \"0\"\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--columns", "9"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value '9' for '--columns <N|none>': columns are a whole number from 1 to 8, or none, not \"9\"\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--card-columns", "auto"],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange grid, card-order title-desc, columns 3, height 600 min 200, order name, view compact, width fit min 200 max 900; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--view", "huge"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value 'huge' for '--view <cards|compact|list|none>': \"huge\" is not one of the values listed\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--width", "wide"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value 'wide' for '--width <fit|fill|N|none>': a size is fit, fill or a number above 0, or none, not \"wide\"\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--max-height", "fit"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value 'fit' for '--max-height <N|none>': a bound is a number above 0, or none, not \"fit\"\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--arrange", "ROW"],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange row, card-order title-desc, columns 3, height 600 min 200, order name, view compact, width fit min 200 max 900; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Beds / Spring", "--next", "Seed trays"],
+    "answer": "--- stdout\nBeds / Spring: layout -; next section TRAYS\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Seed trays", "--next", "seed trays"],
+    "answer": "--- stdout\n\n--- stderr\n\"Seed trays\" cannot be its own next section.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--next", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--next", "Beds", "--no-next"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the argument '--next <SECTION>' cannot be used with '--no-next'\n\nUsage: wb section set --next <SECTION> <SECTION>\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["section", "set", "Beds", "--no-next"],
+    "answer": "--- stdout\nBeds: layout align stretch, arrange row, card-order title-desc, columns 3, height 600 min 200, order name, view compact, width fit min 200 max 900; next section none\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": [
+      "section",
+      "set",
+      "Beds",
+      "--arrange",
+      "none",
+      "--view",
+      "none",
+      "--width",
+      "none",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"BEDS\",\n  \"name\": \"Beds\",\n  \"path\": \"Beds\",\n  \"parent\": null,\n  \"depth\": 0,\n  \"note\": \"\",\n  \"hue\": null,\n  \"notes\": 1,\n  \"listed\": true,\n  \"default\": true,\n  \"archive\": false,\n  \"layout\": {\n    \"columns\": 3,\n    \"order\": \"name\",\n    \"align\": \"stretch\",\n    \"width\": {\n      \"min\": 200,\n      \"max\": 900\n    },\n    \"height\": {\n      \"size\": 600,\n      \"min\": 200\n    },\n    \"cardOrder\": \"title-desc\"\n  },\n  \"next\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "set", "Shed", "--view", "list"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Beds; Beds / Spring; Seed trays.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE     LAYOUT                                                                                                  NEXT\nBeds        1      BEDS  default  align stretch, card-order title-desc, columns 3, height 600 min 200, order name, width min 200 max 900  -\n  Spring    1      SPRING           -                                                                                                       Seed trays\nSeed trays  1      TRAYS  archive  -                                                                                                       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"BEDS\",\n    \"name\": \"Beds\",\n    \"path\": \"Beds\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"note\": \"\",\n    \"hue\": null,\n    \"notes\": 1,\n    \"listed\": true,\n    \"default\": true,\n    \"archive\": false,\n    \"layout\": {\n      \"columns\": 3,\n      \"order\": \"name\",\n      \"align\": \"stretch\",\n      \"width\": {\n        \"min\": 200,\n        \"max\": 900\n      },\n      \"height\": {\n        \"size\": 600,\n        \"min\": 200\n      },\n      \"cardOrder\": \"title-desc\"\n    },\n    \"next\": null\n  },\n  {\n    \"id\": \"SPRING\",\n    \"name\": \"Spring\",\n    \"path\": \"Beds / Spring\",\n    \"parent\": \"BEDS\",\n    \"depth\": 1,\n    \"note\": \"\",\n    \"hue\": null,\n    \"notes\": 1,\n    \"listed\": true,\n    \"default\": false,\n    \"archive\": false,\n    \"layout\": null,\n    \"next\": \"TRAYS\"\n  },\n  {\n    \"id\": \"TRAYS\",\n    \"name\": \"Seed trays\",\n    \"path\": \"Seed trays\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"note\": \"\",\n    \"hue\": null,\n    \"notes\": 1,\n    \"listed\": true,\n    \"default\": false,\n    \"archive\": true,\n    \"layout\": null,\n    \"next\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"layout\": {\n        \"columns\": 3,\n        \"order\": \"name\",\n        \"align\": \"stretch\",\n        \"width\": {\n          \"min\": 200,\n          \"max\": 900\n        },\n        \"height\": {\n          \"size\": 600,\n          \"min\": 200\n        },\n        \"cardOrder\": \"title-desc\"\n      }\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"TRAYS\"\n    }\n  ],\n  \"defaultSection\": \"BEDS\",\n  \"archiveSection\": \"TRAYS\"\n}\n"
+  },
+  {
+    "run": ["note", "next", "HERBS"],
+    "answer": "--- stdout\nMoved HERBS from Beds / Spring to Seed trays\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "HERBS", "--section", "Beds / Spring"],
+    "answer": "--- stdout\nMoved HERBS to Beds / Spring in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
     "run": ["section", "rename", "Beds", "Plots"],
     "answer": "--- stdout\nBeds is now Plots; 2 notes rewritten\n--- stderr\n\n--- exit 0\n"
   },
@@ -33,7 +231,7 @@
   },
   {
     "run": ["section", "list"],
-    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\nSeed trays      1      TRAYS        -       -\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE     LAYOUT                                                                                                  NEXT\nPlots           1      BEDS  default  align stretch, card-order title-desc, columns 3, height 600 min 200, order name, width min 200 max 900  -\n  Early / Late  1      SPRING           -                                                                                                       Seed trays\nSeed trays      1      TRAYS  archive  -                                                                                                       -\n--- stderr\n\n--- exit 0\n"
   },
   {
     "run": ["note", "list"],
@@ -45,13 +243,13 @@
   },
   {
     "run": ["board", "show"],
-    "answer": "--- stdout\nGarden (garden)\n5 notes, 1 in no section\n<tmp>/ws/garden\n\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\nSeed trays      1      TRAYS        -       -\n\nTags: plan (1)\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: -\nColour: -\nLayout: -\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\nGarden (garden)\n5 notes, 1 in no section\n<tmp>/ws/garden\n\nSECTION         NOTES  ID       ROLE     LAYOUT                                                                                                  NEXT\nPlots           1      BEDS  default  align stretch, card-order title-desc, columns 3, height 600 min 200, order name, width min 200 max 900  -\n  Early / Late  1      SPRING           -                                                                                                       Seed trays\nSeed trays      1      TRAYS  archive  -                                                                                                       -\n\nTags: plan (1)\nDefault section: Plots\nArchive section: Seed trays\nAutomatic tags: -\nRepositories: -\nColour: -\nLayout: -\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
   },
   {
     "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Plots / Early/Late\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Plots\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
   },
   {
-    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"layout\": {\n        \"columns\": 3,\n        \"order\": \"name\",\n        \"align\": \"stretch\",\n        \"width\": {\n          \"min\": 200,\n          \"max\": 900\n        },\n        \"height\": {\n          \"size\": 600,\n          \"min\": 200\n        },\n        \"cardOrder\": \"title-desc\"\n      }\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"TRAYS\"\n    }\n  ],\n  \"defaultSection\": \"BEDS\",\n  \"archiveSection\": \"TRAYS\"\n}\n"
   },
   {
     "run": ["section", "move", "Plots / Early/Late", "--parent", "Seed trays"],
@@ -101,13 +299,13 @@
   },
   {
     "run": ["section", "list"],
-    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE  LAYOUT  NEXT\nPlots           1      BEDS        -       Seed trays\n  Early / Late  1      SPRING        -       sgone00 (missing)\n  Pots          0      INNER        -       -\nSeed trays      1      TRAYS        -       -\nPots            0      POTS        -       -\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\nSECTION         NOTES  ID       ROLE     LAYOUT                                                                                                  NEXT\nPlots           1      BEDS  default  align stretch, card-order title-desc, columns 3, height 600 min 200, order name, width min 200 max 900  -\n  Early / Late  1      SPRING           -                                                                                                       Seed trays\n  Pots          0      INNER           -                                                                                                       -\nSeed trays      1      TRAYS  archive  -                                                                                                       -\nPots            0      POTS           -                                                                                                       -\n--- stderr\n\n--- exit 0\n"
   },
   {
     "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Plots / Early/Late\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Plots\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
   },
   {
-    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    },\n    {\n      \"id\": \"POTS\",\n      \"name\": \"Pots\"\n    },\n    {\n      \"id\": \"INNER\",\n      \"name\": \"Pots\",\n      \"parent\": \"BEDS\"\n    }\n  ]\n}\n"
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"layout\": {\n        \"columns\": 3,\n        \"order\": \"name\",\n        \"align\": \"stretch\",\n        \"width\": {\n          \"min\": 200,\n          \"max\": 900\n        },\n        \"height\": {\n          \"size\": 600,\n          \"min\": 200\n        },\n        \"cardOrder\": \"title-desc\"\n      }\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"POTS\",\n      \"name\": \"Pots\"\n    },\n    {\n      \"id\": \"INNER\",\n      \"name\": \"Pots\",\n      \"parent\": \"BEDS\"\n    }\n  ],\n  \"defaultSection\": \"BEDS\",\n  \"archiveSection\": \"TRAYS\"\n}\n"
   },
   {
     "run": ["section", "rm", "Plots"],
@@ -139,7 +337,7 @@
   },
   {
     "run": ["section", "list"],
-    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE  LAYOUT  NEXT\nSeed trays  2      TRAYS        -       -\nPots        1      POTS        -       -\n--- stderr\n\n--- exit 0\n"
+    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE     LAYOUT  NEXT\nSeed trays  2      TRAYS  archive  -       -\nPots        1      POTS           -       -\n--- stderr\n\n--- exit 0\n"
   },
   {
     "run": ["section", "rm", "Seed trays"],
