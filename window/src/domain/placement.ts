@@ -20,7 +20,10 @@ export type Placement = {
   readonly cards: readonly CardPosition[];
   readonly sections: readonly SectionPosition[];
   readonly moves: ReadonlyMap<NoteId, SectionId | null>;
+  readonly dropped: ReadonlyMap<NoteId, string>;
 };
+
+export const NOTHING_DROPPED: ReadonlyMap<NoteId, string> = new Map();
 
 export function storedIn(section: SectionId | null): StoredIn {
   return section === null ? { type: "loose" } : { type: "section", id: section };
@@ -112,7 +115,11 @@ export function placementOf(
       sections.push({ section: frame.section, from, to: box });
     }
   }
-  return { cards, sections, moves };
+  const titles = new Map(snapshot.notes.map((note) => [note.id, note.title]));
+  const dropped = new Map(
+    landings.map((landing) => [landing.note, titles.get(landing.note) ?? ""]),
+  );
+  return { cards, sections, moves, dropped };
 }
 
 export function withoutNotes(placement: Placement, notes: ReadonlySet<NoteId>): Placement {
@@ -123,6 +130,7 @@ export function withoutNotes(placement: Placement, notes: ReadonlySet<NoteId>): 
     cards: placement.cards.filter((card) => !notes.has(card.note)),
     sections: placement.sections,
     moves: new Map([...placement.moves].filter(([note]) => !notes.has(note))),
+    dropped: placement.dropped,
   };
 }
 
@@ -163,7 +171,11 @@ export function joined(parts: readonly Placement[]): Placement {
   const cards = new Map<NoteId, CardPosition>();
   const sections = new Map<SectionId, SectionPosition>();
   const moves = new Map<NoteId, SectionId | null>();
+  const dropped = new Map<NoteId, string>();
   for (const part of parts) {
+    for (const [note, title] of part.dropped) {
+      dropped.set(note, title);
+    }
     for (const card of part.cards) {
       const first = cards.get(card.note);
       cards.set(card.note, first === undefined ? card : { ...card, from: first.from });
@@ -176,5 +188,5 @@ export function joined(parts: readonly Placement[]): Placement {
       moves.set(note, to);
     }
   }
-  return { cards: [...cards.values()], sections: [...sections.values()], moves };
+  return { cards: [...cards.values()], sections: [...sections.values()], moves, dropped };
 }

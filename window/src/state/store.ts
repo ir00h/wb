@@ -9,7 +9,7 @@ import type { NoteId } from "../bindings/NoteId";
 import type { Outcome } from "../bindings/Outcome";
 import type { Place } from "../bindings/Place";
 import type { SectionId } from "../bindings/SectionId";
-import { call, listen, runsInDesktopShell } from "../bridge/desktop";
+import { type Answer, call, listen, runsInDesktopShell } from "../bridge/desktop";
 import { applyEvents, withKeptCards } from "../domain/board";
 import { type CloseEvent, type Closing, NOT_CLOSING, stepClose } from "../domain/closing";
 import {
@@ -33,6 +33,7 @@ import {
 import { layout } from "../domain/layout";
 import {
   joined,
+  NOTHING_DROPPED,
   type Placement,
   placementOf,
   shownPlacing,
@@ -283,7 +284,12 @@ function placeFrom(card: NoteCard): Place | null {
       };
 }
 
-async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): Promise<boolean> {
+async function moveInto(
+  board: BoardId,
+  card: NoteCard,
+  to: SectionId | null,
+  placement: Placement,
+): Promise<boolean> {
   const answer = await call("apply", {
     board,
     op: {
@@ -308,7 +314,11 @@ async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): P
           return false;
       }
     case "failed":
-      showNotice(answer.failure.message);
+      if (answer.failure.kind === "noteNotFound") {
+        sayRemoved(placement, card.id);
+      } else {
+        showNotice(answer.failure.message);
+      }
       return false;
     default:
       return unreachable(answer);
@@ -317,11 +327,42 @@ async function moveInto(board: BoardId, card: NoteCard, to: SectionId | null): P
 
 type PlacedBy = "hand" | "layout";
 
-async function place(board: BoardId, placement: Placement, by: PlacedBy): Promise<void> {
-  const answer = await call("apply", {
-    board,
-    op: { type: "placeCards", cards: [...placement.cards], sections: [...placement.sections] },
-  });
+async function placeWhatIsLeft(board: BoardId, placement: Placement, by: PlacedBy): Promise<void> {
+  let left = placement;
+  for (;;) {
+    const answer = await call("apply", {
+      board,
+      op: { type: "placeCards", cards: [...left.cards], sections: [...left.sections] },
+    });
+    const gone =
+      answer.kind === "failed" && answer.failure.kind === "noteNotFound"
+        ? answer.failure.note
+        : null;
+    if (gone === null || !left.cards.some((card) => card.note === gone)) {
+      settlePlacement(board, answer, by);
+      return;
+    }
+    sayRemoved(placement, gone);
+    left = withoutNotes(left, new Set([gone]));
+    if (left.cards.length === 0 && left.sections.length === 0) {
+      return;
+    }
+  }
+}
+
+function sayRemoved(placement: Placement, note: NoteId): void {
+  const title = placement.dropped.get(note);
+  if (title !== undefined) {
+    showNotice(placeOfRemovedNote(title));
+  }
+}
+
+export function placeOfRemovedNote(title: string): string {
+  const named = title.trim() === "" ? "A card you moved" : `“${title}”`;
+  return `${named} was removed by another program, so its place was not kept. The other cards are where you put them.`;
+}
+
+function settlePlacement(board: BoardId, answer: Answer<"apply">, by: PlacedBy): void {
   switch (answer.kind) {
     case "replied":
       switch (answer.reply.type) {
@@ -366,7 +407,7 @@ async function land(board: BoardId, placement: Placement, by: PlacedBy = "hand")
       if (note?.section === to) {
         continue;
       }
-      if (note === undefined || !(await moveInto(board, note, to))) {
+      if (note === undefined || !(await moveInto(board, note, to, placement))) {
         left.add(moved);
       }
     }
@@ -376,9 +417,14 @@ async function land(board: BoardId, placement: Placement, by: PlacedBy = "hand")
         left.add(card.note);
       }
     }
+    for (const note of placement.dropped.keys()) {
+      if (!present.has(note)) {
+        sayRemoved(placement, note);
+      }
+    }
     const kept = withoutNotes(placement, left);
     if ((kept.cards.length > 0 || kept.sections.length > 0) && openSnapshot()?.board.id === board) {
-      await place(board, kept, by);
+      await placeWhatIsLeft(board, kept, by);
     }
   } finally {
     useWindow.setState((state) => ({
@@ -667,7 +713,7 @@ function storeGivenPlaces(): void {
   if (!drawn.settled || (drawn.given.cards.length === 0 && drawn.given.sections.length === 0)) {
     return;
   }
-  const placement: Placement = { ...drawn.given, moves: new Map() };
+  const placement: Placement = { ...drawn.given, moves: new Map(), dropped: NOTHING_DROPPED };
   useWindow.setState({ placing: [placement] });
   const board = snapshot.board.id;
   landings = landings.then(() => land(board, placement, "layout"));

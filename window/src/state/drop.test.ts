@@ -40,6 +40,7 @@ const {
   NUDGE_REST_MS,
   PLACES_CHANGED_ELSEWHERE,
   PLACES_NOT_WRITTEN,
+  placeOfRemovedNote,
   shownBoard,
   start,
   useWindow,
@@ -392,6 +393,56 @@ describe("a drop", () => {
     expect(useWindow.getState().placing).toEqual([]);
     expect(canvasNow()).toEqual(stored);
   });
+
+  it.each([
+    ["into another section", 560, 0, harvest],
+    ["inside their section", 0, 30, beds],
+  ] as const)(
+    "places the other cards of a drop %s right after another program removed one, and says which",
+    async (_, dx, dy, into) => {
+      const gone = {
+        kind: "failed",
+        failure: { kind: "noteNotFound", message: "gone", note: tomato },
+      };
+      shell.answer = (op) => {
+        const sent = op as Op;
+        if (sent.type === "moveNote" && sent.note === tomato) {
+          return gone;
+        }
+        if (sent.type === "placeCards" && sent.cards.some((card) => card.note === tomato)) {
+          return gone;
+        }
+        return applied(sent);
+      };
+      const at = centre(plants);
+      send({ type: "pressed", at, button: "primary", target: "card", mods: NONE, card: plants });
+      send(moveTo(at.x, at.y, []));
+      const other = centre(tomato);
+      send({
+        type: "pressed",
+        at: other,
+        button: "primary",
+        target: "card",
+        mods: { ...NONE, shift: true },
+        card: tomato,
+      });
+      send(moveTo(other.x, other.y, []));
+      const before = canvasNow().cards.find((card) => card.note === plants);
+      dragBy(plants, dx, dy);
+      await settle();
+      await settle();
+      await settle();
+      expect(cardNow(plants).section).toBe(into);
+      const stored = canvasNow().cards.find((card) => card.note === plants);
+      expect(stored?.section).toEqual({ type: "section", id: into });
+      expect([stored?.x, stored?.y]).toEqual([(before?.x ?? 0) + dx, (before?.y ?? 0) + dy]);
+      expect(useWindow.getState().notice).toEqual({
+        kind: "message",
+        text: placeOfRemovedNote("Tomato plan"),
+      });
+      expect(useWindow.getState().placing).toEqual([]);
+    },
+  );
 
   it("sends a move of a card that names no section without a base", async () => {
     const loose: BoardSnapshot = {

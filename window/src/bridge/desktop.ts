@@ -3,6 +3,7 @@ import { listen as listenToShell } from "@tauri-apps/api/event";
 import type { Calls, Events } from "../bindings/Calls";
 import { ERROR_TYPES } from "../bindings/Calls";
 import type { CoreError } from "../bindings/CoreError";
+import type { NoteId } from "../bindings/NoteId";
 
 const SHELL_COMMAND = "call";
 
@@ -13,6 +14,7 @@ export type EventName = keyof Events;
 export type Failure = {
   readonly kind: CoreError["type"];
   readonly message: string;
+  readonly note: NoteId | null;
 };
 
 export type Answer<K extends CallName> =
@@ -37,10 +39,15 @@ export function parseFailure(call: CallName, rejection: unknown): Failure {
       isRecord(rejection.error) && isErrorType(rejection.error.type)
         ? rejection.error.type
         : "badCall";
-    return { kind, message: rejection.message };
+    const note =
+      isRecord(rejection.error) && typeof rejection.error.note === "string"
+        ? (rejection.error.note as NoteId)
+        : null;
+    return { kind, message: rejection.message, note };
   }
   return {
     kind: "badCall",
+    note: null,
     message: `the app answered ${call} in a form the window does not know: ${String(rejection)}`,
   };
 }
