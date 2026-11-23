@@ -1,9 +1,13 @@
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { Canvas } from "../bindings/Canvas";
+import type { CardPosition } from "../bindings/CardPosition";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import type { SectionNode } from "../bindings/SectionNode";
+import type { SectionPosition } from "../bindings/SectionPosition";
+import type { StoredCard } from "../bindings/StoredCard";
+import { unreachable } from "./exhaustive";
 
 export const CARD_WIDTH = 236;
 export const ESTIMATED_CARD_HEIGHT = 96;
@@ -464,4 +468,454 @@ export function boundsOf(placed: Layout): Rect | null {
     ...placed.frames.map((frame) => frame.rect),
     ...placed.cards.map((card) => card.rect),
   ]);
+}
+
+export type Given = {
+  readonly cards: readonly CardPosition[];
+  readonly sections: readonly SectionPosition[];
+};
+
+export type Arranged = Layout & { readonly given: Given };
+
+export const NOTHING_PINNED: ReadonlySet<NoteId> = new Set();
+
+const ANCHOR_BELOW_TOP = 20;
+const TOUCHING = 0.01;
+const GRID_CELL = 512;
+
+type Container = SectionId | null;
+
+type Item = {
+  readonly id: NoteId | SectionId;
+  readonly kind: "card" | "box";
+  readonly before: Rect;
+  readonly pinned: boolean;
+  x: number;
+  y: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+type Settled = {
+  readonly dx: number;
+  readonly dy: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+type Board = {
+  readonly tree: readonly Tree[];
+  readonly parentOf: ReadonlyMap<SectionId, SectionId | null>;
+  readonly sectionOf: ReadonlyMap<NoteId, SectionId | null>;
+  readonly boxesIn: ReadonlyMap<Container, readonly SectionId[]>;
+  readonly cardsIn: ReadonlyMap<Container, readonly NoteId[]>;
+};
+
+function boardOf(snapshot: BoardSnapshot): Board {
+  const tree = parentsFirst(snapshot.sections);
+  const parentOf = new Map(tree.map((entry) => [entry.section.id, entry.parent]));
+  const sectionOf = new Map<NoteId, SectionId | null>();
+  const boxesIn = new Map<Container, SectionId[]>();
+  const cardsIn = new Map<Container, NoteId[]>();
+  for (const entry of tree) {
+    pushTo(boxesIn, entry.parent, entry.section.id);
+  }
+  for (const note of snapshot.notes) {
+    const section = note.section !== null && parentOf.has(note.section) ? note.section : LOOSE;
+    sectionOf.set(note.id, section);
+    pushTo(cardsIn, section, note.id);
+  }
+  return { tree, parentOf, sectionOf, boxesIn, cardsIn };
+}
+
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list === undefined) {
+    map.set(key, [value]);
+  } else {
+    list.push(value);
+  }
+}
+
+function storedBoxes(snapshot: BoardSnapshot, board: Board): Map<SectionId, Rect> {
+  const boxes = new Map<SectionId, Rect>();
+  for (const frame of snapshot.canvas.sections) {
+    if (board.parentOf.has(frame.section) && frame.w >= 0 && frame.h >= 0) {
+      boxes.set(frame.section, { x: frame.x, y: frame.y, width: frame.w, height: frame.h });
+    }
+  }
+  return boxes;
+}
+
+function innermostBox(boxes: ReadonlyMap<SectionId, Rect>, at: Point): SectionId | null {
+  let best: SectionId | null = null;
+  let bestArea = Number.POSITIVE_INFINITY;
+  for (const [section, rect] of boxes) {
+    const inside = at.x >= rect.x && at.x <= right(rect) && at.y >= rect.y && at.y <= bottom(rect);
+    if (inside && area(rect) < bestArea) {
+      best = section;
+      bestArea = area(rect);
+    }
+  }
+  return best;
+}
+
+function placeHolds(
+  stored: StoredCard,
+  section: SectionId | null,
+  boxes: ReadonlyMap<SectionId, Rect>,
+): boolean {
+  switch (stored.section.type) {
+    case "section":
+      return stored.section.id === section;
+    case "loose":
+      return section === LOOSE;
+    case "unrecorded":
+      return (
+        innermostBox(boxes, { x: stored.x + CARD_WIDTH / 2, y: stored.y + ANCHOR_BELOW_TOP }) ===
+        section
+      );
+    default:
+      return unreachable(stored.section);
+  }
+}
+
+function newBox(
+  entry: Tree,
+  boxes: ReadonlyMap<SectionId, Rect>,
+  cards: ReadonlyMap<NoteId, Rect>,
+  board: Board,
+): Rect {
+  const size = { width: CARD_WIDTH + 2 * FRAME_PADDING, height: FRAME_MIN_HEIGHT };
+  const parent = entry.parent === null ? undefined : boxes.get(entry.parent);
+  if (parent === undefined) {
+    const taken = [
+      ...[...boxes]
+        .filter(([section]) => board.parentOf.get(section) === null)
+        .map(([, box]) => box),
+      ...[...cards].filter(([note]) => board.sectionOf.get(note) === LOOSE).map(([, card]) => card),
+    ];
+    const x = taken.length === 0 ? BOARD_ORIGIN.x : Math.max(...taken.map(right)) + FRAME_GAP;
+    return { x, y: BOARD_ORIGIN.y, ...size };
+  }
+  const within = contentOf(entry.parent, boxes, cards, board);
+  const y = Math.max(parent.y + FRAME_PADDING, ...within.map((rect) => bottom(rect) + CARD_GAP));
+  return { x: parent.x + FRAME_PADDING, y, ...size };
+}
+
+function contentOf(
+  section: SectionId | null,
+  boxes: ReadonlyMap<SectionId, Rect>,
+  cards: ReadonlyMap<NoteId, Rect>,
+  board: Board,
+): Rect[] {
+  const rects: Rect[] = [];
+  for (const child of board.boxesIn.get(section) ?? []) {
+    const box = boxes.get(child);
+    if (box !== undefined) {
+      rects.push(box);
+    }
+  }
+  for (const note of board.cardsIn.get(section) ?? []) {
+    const card = cards.get(note);
+    if (card !== undefined) {
+      rects.push(card);
+    }
+  }
+  return rects;
+}
+
+function columnPlace(
+  section: SectionId,
+  height: number,
+  boxes: ReadonlyMap<SectionId, Rect>,
+  cards: ReadonlyMap<NoteId, Rect>,
+  board: Board,
+): Point {
+  const box = boxes.get(section) as Rect;
+  const parent = board.parentOf.get(section) ?? null;
+  const siblings = (board.boxesIn.get(parent) ?? []).filter((other) => other !== section);
+  const cap = Math.max(COLUMN_CAP, ...siblings.map((other) => (boxes.get(other) as Rect).height));
+  const top = Math.max(
+    box.y + FRAME_PADDING,
+    ...(board.boxesIn.get(section) ?? []).map(
+      (child) => bottom(boxes.get(child) as Rect) + CARD_GAP,
+    ),
+  );
+  const columns: Column[] = [];
+  for (const note of board.cardsIn.get(section) ?? []) {
+    const card = cards.get(note);
+    if (card === undefined) {
+      continue;
+    }
+    const end = bottom(card) + CARD_GAP;
+    const column = columns.find((entry) => sharesColumn(entry, card));
+    if (column === undefined) {
+      columns.push({ x: card.x, width: card.width, bottom: Math.max(end, top) });
+    } else {
+      column.bottom = Math.max(column.bottom, end);
+    }
+  }
+  if (columns.length === 0) {
+    return { x: box.x + FRAME_PADDING, y: top };
+  }
+  const shortest = columns.reduce((a, b) => (b.bottom < a.bottom ? b : a));
+  if (shortest.bottom + height + FRAME_PADDING - box.y <= cap) {
+    return { x: shortest.x, y: shortest.bottom };
+  }
+  return { x: Math.max(...columns.map((column) => column.x + column.width)) + COLUMN_GAP, y: top };
+}
+
+type Extent = { far: number; high: number };
+
+function loosePlace(extent: Extent): Point {
+  return extent.far === Number.NEGATIVE_INFINITY
+    ? BOARD_ORIGIN
+    : { x: extent.far + LOOSE_GAP, y: extent.high };
+}
+
+function widen(extent: Extent, rect: Rect): void {
+  extent.far = Math.max(extent.far, right(rect));
+  extent.high = Math.min(extent.high, rect.y);
+}
+
+const hits = (a: Rect, b: Rect): boolean =>
+  a.x < right(b) - TOUCHING &&
+  b.x < right(a) - TOUCHING &&
+  a.y < bottom(b) - TOUCHING &&
+  b.y < bottom(a) - TOUCHING;
+
+class Settling {
+  private readonly cells = new Map<string, Item[]>();
+  private readonly order = new Map<Item, number>();
+
+  firstHit(item: Rect): Item | null {
+    let first: Item | null = null;
+    let firstAt = Number.POSITIVE_INFINITY;
+    for (const key of cellsOf(item)) {
+      for (const other of this.cells.get(key) ?? []) {
+        const at = this.order.get(other) as number;
+        if (at < firstAt && hits(item, other)) {
+          first = other;
+          firstAt = at;
+        }
+      }
+    }
+    return first;
+  }
+
+  add(item: Item): void {
+    this.order.set(item, this.order.size);
+    for (const key of cellsOf(item)) {
+      pushTo(this.cells, key, item);
+    }
+  }
+}
+
+function* cellsOf(rect: Rect): Generator<string> {
+  for (
+    let column = Math.floor(rect.x / GRID_CELL);
+    column <= Math.floor(right(rect) / GRID_CELL);
+    column += 1
+  ) {
+    for (
+      let row = Math.floor(rect.y / GRID_CELL);
+      row <= Math.floor(bottom(rect) / GRID_CELL);
+      row += 1
+    ) {
+      yield `${column},${row}`;
+    }
+  }
+}
+
+const settleOrder = (a: Item, b: Item): number =>
+  Number(b.pinned) - Number(a.pinned) ||
+  a.before.y - b.before.y ||
+  a.before.x - b.before.x ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+function settleFree(items: readonly Item[]): void {
+  const settled = new Settling();
+  for (const item of [...items].sort(settleOrder)) {
+    for (let hit = settled.firstHit(item); hit !== null; hit = settled.firstHit(item)) {
+      if (right(hit.before) <= item.before.x + TOUCHING) {
+        item.x = right(hit) + COLUMN_GAP;
+      } else {
+        item.y = bottom(hit) + CARD_GAP;
+      }
+    }
+    settled.add(item);
+  }
+}
+
+function grownBox(origin: Rect, items: readonly Item[]): Settled {
+  let left = 0;
+  let top = 0;
+  let far = origin.width;
+  let low = origin.height;
+  for (const item of items) {
+    const pad = item.kind === "card" ? FRAME_PADDING : 0;
+    left = Math.min(left, item.x - pad);
+    top = Math.min(top, item.y - pad);
+    far = Math.max(far, right(item) + FRAME_PADDING);
+    low = Math.max(low, bottom(item) + FRAME_PADDING);
+  }
+  return { dx: left, dy: top, width: far - left, height: low - top };
+}
+
+function settleAll(
+  board: Board,
+  boxes: ReadonlyMap<SectionId, Rect>,
+  cards: ReadonlyMap<NoteId, Rect>,
+  pinned: ReadonlySet<NoteId>,
+): Map<NoteId | SectionId, Item> {
+  const local = new Map<NoteId | SectionId, Item>();
+  const sizes = new Map<SectionId, Settled>();
+  const settle = (container: Container): void => {
+    const origin =
+      container === null ? { x: 0, y: 0, width: 0, height: 0 } : (boxes.get(container) as Rect);
+    const items: Item[] = [];
+    for (const child of board.boxesIn.get(container) ?? []) {
+      settle(child);
+      const box = boxes.get(child) as Rect;
+      const size = sizes.get(child) as Settled;
+      const x = box.x - origin.x + size.dx;
+      const y = box.y - origin.y + size.dy;
+      items.push({
+        id: child,
+        kind: "box",
+        before: { x, y, width: box.width, height: box.height },
+        pinned: false,
+        x,
+        y,
+        width: size.width,
+        height: size.height,
+      });
+    }
+    for (const note of board.cardsIn.get(container) ?? []) {
+      const card = cards.get(note) as Rect;
+      const x = card.x - origin.x;
+      const y = card.y - origin.y;
+      items.push({
+        id: note,
+        kind: "card",
+        before: { x, y, width: card.width, height: card.height },
+        pinned: pinned.has(note),
+        x,
+        y,
+        width: card.width,
+        height: card.height,
+      });
+    }
+    settleFree(items);
+    for (const item of items) {
+      local.set(item.id, item);
+    }
+    if (container === null) {
+      return;
+    }
+    const size = grownBox(origin, items);
+    sizes.set(container, size);
+    for (const item of items) {
+      item.x -= size.dx;
+      item.y -= size.dy;
+    }
+  };
+  settle(LOOSE);
+  return local;
+}
+
+export function arrange(
+  snapshot: BoardSnapshot,
+  heights: Heights,
+  pinned: ReadonlySet<NoteId> = NOTHING_PINNED,
+): Arranged {
+  const board = boardOf(snapshot);
+  const boxes = storedBoxes(snapshot, board);
+  const storedCards = new Map(snapshot.canvas.cards.map((card) => [card.note, card]));
+  const cards = new Map<NoteId, Rect>();
+  const given = { cards: [] as CardPosition[], sections: [] as SectionPosition[] };
+  for (const note of snapshot.notes) {
+    const stored = storedCards.get(note.id);
+    const section = board.sectionOf.get(note.id) ?? LOOSE;
+    if (stored !== undefined && placeHolds(stored, section, boxes)) {
+      cards.set(note.id, {
+        x: stored.x,
+        y: stored.y,
+        width: CARD_WIDTH,
+        height: heightOf(note.id, heights),
+      });
+    }
+  }
+  for (const entry of board.tree) {
+    if (!boxes.has(entry.section.id)) {
+      const box = newBox(entry, boxes, cards, board);
+      boxes.set(entry.section.id, box);
+      given.sections.push({
+        section: entry.section.id,
+        from: null,
+        to: { x: box.x, y: box.y, w: box.width, h: box.height },
+      });
+    }
+  }
+  const extent: Extent = { far: Number.NEGATIVE_INFINITY, high: Number.POSITIVE_INFINITY };
+  for (const rect of [...boxes.values(), ...cards.values()]) {
+    widen(extent, rect);
+  }
+  for (const note of snapshot.notes) {
+    if (cards.has(note.id)) {
+      continue;
+    }
+    const section = board.sectionOf.get(note.id) ?? LOOSE;
+    const height = heightOf(note.id, heights);
+    const at =
+      section === LOOSE ? loosePlace(extent) : columnPlace(section, height, boxes, cards, board);
+    const rect = { ...at, width: CARD_WIDTH, height };
+    cards.set(note.id, rect);
+    widen(extent, rect);
+    const stored = storedCards.get(note.id);
+    given.cards.push({
+      note: note.id,
+      from: stored === undefined ? null : { x: stored.x, y: stored.y, section: stored.section },
+      to: {
+        x: at.x,
+        y: at.y,
+        section: section === LOOSE ? { type: "loose" } : { type: "section", id: section },
+      },
+    });
+  }
+  const local = settleAll(board, boxes, cards, pinned);
+  const frames: FramePlacement[] = [];
+  const placedCards: CardPlacement[] = [];
+  const absolute = new Map<Container, Point>([[LOOSE, { x: 0, y: 0 }]]);
+  for (const entry of board.tree) {
+    const origin = absolute.get(entry.parent) as Point;
+    const item = local.get(entry.section.id) as Item;
+    const rect = {
+      x: origin.x + item.x,
+      y: origin.y + item.y,
+      width: item.width,
+      height: item.height,
+    };
+    absolute.set(entry.section.id, rect);
+    frames.push({ section: entry.section, depth: entry.depth, rect });
+  }
+  for (const note of snapshot.notes) {
+    const section = board.sectionOf.get(note.id) ?? LOOSE;
+    const origin = absolute.get(section) as Point;
+    const item = local.get(note.id) as Item;
+    const stored = storedCards.get(note.id);
+    placedCards.push({
+      note: note.id,
+      section,
+      rect: { x: origin.x + item.x, y: origin.y + item.y, width: item.width, height: item.height },
+      stored: stored === undefined ? null : { x: stored.x, y: stored.y },
+    });
+  }
+  return {
+    frames,
+    cards: placedCards,
+    settled: snapshot.notes.every((note) => heights.has(note.id)),
+    given,
+  };
 }
