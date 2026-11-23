@@ -35,7 +35,7 @@ vi.mock("../bridge/desktop", () => ({
   },
 }));
 
-const { input, start, useWindow } = await import("./store");
+const { input, NUDGE_REST_MS, shownBoard, start, useWindow } = await import("./store");
 
 const [plants, tomato, peas] = [noteId("n1"), noteId("n2"), noteId("n3")];
 const [beds, harvest] = [sectionId("s1"), sectionId("s2")];
@@ -63,7 +63,8 @@ function context(): Context {
   if (state.kind !== "open") {
     throw new Error("the board is not open");
   }
-  const placed = layout(state.snapshot, HEIGHTS);
+  const { sessions, placing } = useWindow.getState();
+  const placed = layout(shownBoard(state.snapshot, sessions, placing), HEIGHTS);
   return {
     viewport: { width: 1400, height: 900 },
     bounds: null,
@@ -342,5 +343,74 @@ describe("a drop", () => {
       note: plants,
       place: { base: null, to: { section: { type: "id", id: harvest }, stack: null, order: null } },
     });
+  });
+});
+
+describe("nudges", () => {
+  beforeEach(async () => {
+    shell.snapshot = GARDEN;
+    shell.sent = [];
+    shell.answer = (op) => applied(op as Op);
+    useWindow.setState({ board: { kind: "opening" }, placing: [], heights: HEIGHTS });
+    await start();
+    useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
+    send({ type: "boardReplaced", view: DEFAULT_VIEW });
+    const at = centre(plants);
+    send({ type: "pressed", at, button: "primary", target: "card", mods: NONE, card: plants });
+    send(moveTo(at.x, at.y, []));
+  });
+
+  const nudgeDown = () =>
+    send({
+      type: "keyDown",
+      code: "ArrowDown",
+      mods: { ...NONE, alt: true },
+      focus: "canvas",
+      repeat: true,
+    });
+
+  const rested = () => new Promise((resolve) => setTimeout(resolve, NUDGE_REST_MS + 50));
+
+  it("held down are shown at once and sent as one placement once they rest", async () => {
+    for (let press = 0; press < 10; press += 1) {
+      nudgeDown();
+    }
+    await settle();
+    expect(shell.sent).toEqual([]);
+    expect(context().cards.find((card) => card.note === plants)?.rect.y).toBe(74);
+    await rested();
+    await settle();
+    const sent = shell.sent as Op[];
+    expect(sent.map((op) => op.type)).toEqual(["placeCards"]);
+    const placed = sent[0]?.type === "placeCards" ? sent[0].cards : [];
+    expect(placed.find((card) => card.note === plants)).toEqual({
+      note: plants,
+      from: { x: 60, y: 64 },
+      to: { x: 60, y: 74 },
+    });
+    expect(useWindow.getState().placing).toEqual([]);
+  });
+
+  it("are sent before a drop that follows them, and none is lost", async () => {
+    for (let press = 0; press < 3; press += 1) {
+      nudgeDown();
+    }
+    dragBy(tomato, 0, 20);
+    await settle();
+    await settle();
+    await settle();
+    const sent = shell.sent as Op[];
+    expect(sent.map((op) => op.type)).toEqual(["placeCards", "placeCards"]);
+    const first = sent[0]?.type === "placeCards" ? sent[0].cards : [];
+    const second = sent[1]?.type === "placeCards" ? sent[1].cards : [];
+    expect(first.find((card) => card.note === plants)?.to).toEqual({ x: 60, y: 67 });
+    expect(second.find((card) => card.note === plants)).toBeUndefined();
+    expect(canvasNow().cards.find((card) => card.note === plants)).toEqual({
+      note: plants,
+      x: 60,
+      y: 67,
+    });
+    await rested();
+    expect(shell.sent).toHaveLength(2);
   });
 });

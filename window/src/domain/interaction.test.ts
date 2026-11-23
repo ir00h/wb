@@ -976,10 +976,39 @@ describe("nudging the selected cards", () => {
     expect(nudged.state).toBe(from);
     expect(nudged.effects).toEqual([
       {
-        type: "dropped",
+        type: "nudged",
         cards: [
           { note: a, from: { x: 20, y: 40 }, to: { x: 20 + dx, y: 40 + dy }, section: null },
-          { note: b, from: null, to: { x: 300 + dx, y: 40 + dy }, section: null },
+          { note: b, from: null, to: { x: 300.4 + dx, y: 40 + dy }, section: null },
+        ],
+      },
+    ]);
+  });
+
+  it("moves the note of a card a nudge carries into another section, as a drop does", () => {
+    const harvest = sectionId("s2");
+    const into: Context = {
+      ...BOARD,
+      frames: [
+        {
+          section: section("s2", "Harvest"),
+          depth: 0,
+          rect: { x: 0, y: 95, width: 600, height: 300 },
+        },
+      ],
+    };
+    const nudged = step(from, key("ArrowDown", { ...ALT, shift: true }), into);
+    expect(nudged.effects).toEqual([
+      {
+        type: "nudged",
+        cards: [
+          {
+            note: a,
+            from: { x: 20, y: 40 },
+            to: { x: 20, y: 50 },
+            section: { from: null, to: harvest },
+          },
+          { note: b, from: null, to: { x: 300.4, y: 50 }, section: { from: null, to: harvest } },
         ],
       },
     ]);

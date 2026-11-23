@@ -29,11 +29,18 @@ import {
   START,
   step,
 } from "../domain/interaction";
-import { type Placement, placementOf, shownPlacing, withoutNotes } from "../domain/placement";
+import {
+  joined,
+  type Placement,
+  placementOf,
+  shownPlacing,
+  withoutNotes,
+} from "../domain/placement";
 import { DEFAULT_VIEW, sameView } from "../domain/view";
 
 export const SAVE_PAUSE_MS = 700;
 export const VIEW_SAVE_PAUSE_MS = 500;
+export const NUDGE_REST_MS = 500;
 const GLIDE_MS = 420;
 const CLOSE_WAIT_MS = 5_000;
 const CLOSE_SEND_ROUNDS = 2;
@@ -198,16 +205,66 @@ export function shownBoard(
   return shownPlacing(withKeptCards(snapshot, sessions.values()), placing);
 }
 
-function drop(cards: readonly Dropped[]): void {
+function planned(cards: readonly Dropped[]): Placement | null {
   const state = useWindow.getState();
   if (state.board.kind !== "open") {
-    return;
+    return null;
   }
-  const board = state.board.snapshot.board.id;
   const shown = shownBoard(state.board.snapshot, state.sessions, state.placing);
   const placement = placementOf(shown, state.heights, cards);
   useWindow.setState({ placing: [...state.placing, placement] });
+  return placement;
+}
+
+function send(placement: Placement): void {
+  const board = openSnapshot()?.board.id;
+  if (board === undefined) {
+    useWindow.setState((state) => ({
+      placing: state.placing.filter((entry) => entry !== placement),
+    }));
+    return;
+  }
   landings = landings.then(() => land(board, placement));
+}
+
+function drop(cards: readonly Dropped[]): void {
+  sendNudges();
+  const placement = planned(cards);
+  if (placement !== null) {
+    send(placement);
+  }
+}
+
+let nudges: readonly Placement[] = [];
+let nudgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function nudge(cards: readonly Dropped[]): void {
+  const placement = planned(cards);
+  if (placement === null) {
+    return;
+  }
+  nudges = [...nudges, placement];
+  clearTimeout(nudgeTimer);
+  nudgeTimer = setTimeout(sendNudges, NUDGE_REST_MS);
+}
+
+function sendNudges(): void {
+  clearTimeout(nudgeTimer);
+  if (nudges.length === 0) {
+    return;
+  }
+  const parts = nudges;
+  nudges = [];
+  const whole = joined(parts);
+  useWindow.setState((state) => ({
+    placing: [...state.placing.filter((entry) => !parts.includes(entry)), whole],
+  }));
+  send(whole);
+}
+
+async function canvasSettled(): Promise<void> {
+  sendNudges();
+  await landings;
 }
 
 function placeFrom(card: NoteCard): Place | null {
@@ -288,6 +345,9 @@ async function land(board: BoardId, placement: Placement): Promise<void> {
     const left = new Set<NoteId>();
     for (const [moved, to] of placement.moves) {
       const note = notesNow(board).get(moved);
+      if (note?.section === to) {
+        continue;
+      }
       if (note === undefined || !(await moveInto(board, note, to))) {
         left.add(moved);
       }
@@ -422,6 +482,9 @@ function runInteractionEffect(effect: InteractionEffect): void {
     case "dropped":
       drop(effect.cards);
       break;
+    case "nudged":
+      nudge(effect.cards);
+      break;
     default:
       unreachable(effect);
   }
@@ -515,6 +578,7 @@ async function answerClose(): Promise<void> {
       const verdict = closeVerdict(useWindow.getState().sessions.values());
       switch (verdict.kind) {
         case "leave":
+          await canvasSettled();
           await call("answerClose", { type: "leave" });
           return;
         case "stay":

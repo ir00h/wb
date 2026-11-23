@@ -162,7 +162,8 @@ export type InteractionEffect =
   | { readonly type: "editorOpened"; readonly note: NoteId }
   | { readonly type: "editorClosed"; readonly note: NoteId }
   | { readonly type: "glide" }
-  | { readonly type: "dropped"; readonly cards: readonly Dropped[] };
+  | { readonly type: "dropped"; readonly cards: readonly Dropped[] }
+  | { readonly type: "nudged"; readonly cards: readonly Dropped[] };
 
 export type Step = {
   readonly state: Input;
@@ -666,15 +667,19 @@ function dismiss(input: Input, context: Context): Step {
 function nudged(input: Input, context: Context, dx: number, dy: number): Step {
   const cards = context.cards
     .filter((card) => isSelected(input.selection, card.note))
-    .map((card) => ({
-      note: card.note,
-      from: card.stored,
-      to: { x: Math.round(card.rect.x) + dx, y: Math.round(card.rect.y) + dy },
-      section: null,
-    }));
+    .map((card) => {
+      const rect = moved(card.rect, { x: dx, y: dy });
+      const under = sectionUnder(context.frames, rect);
+      return {
+        note: card.note,
+        from: card.stored,
+        to: { x: rect.x, y: rect.y },
+        section: under === card.section ? null : { from: card.section, to: under },
+      };
+    });
   return cards.length === 0
     ? unchanged(input)
-    : { state: input, effects: [{ type: "dropped", cards }] };
+    : { state: input, effects: [{ type: "nudged", cards }] };
 }
 
 function run(input: Input, command: Command, context: Context, mods: Mods): Step {

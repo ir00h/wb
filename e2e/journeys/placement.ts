@@ -358,3 +358,50 @@ function cardsOfFile(file: Json): Json {
   const cards = file.cards;
   return typeof cards === "object" && cards !== null ? (cards as Json) : {};
 }
+
+const HELD_NUDGES = 20;
+const NUDGES_BEFORE_A_QUIT = 3;
+
+function storedAt(file: Json, note: string): Point | null {
+  const entry = (cardsOfFile(file) as Record<string, { x?: unknown; y?: unknown }>)[note];
+  return typeof entry?.x === "number" && typeof entry.y === "number"
+    ? { x: entry.x, y: entry.y }
+    : null;
+}
+
+export const heldNudges: Journey = {
+  name: "nudges held down are written once, and a quit right after them loses none",
+  async run(driver) {
+    const { app, garden } = await launchGarden(driver);
+    const { plants } = garden.notes;
+    await app.click(await centreOf(app, `[data-card="${plants}"] .card-title`));
+    await app.waitFor(() => document.querySelectorAll(".card.selected").length === 1, {
+      timeout: 3_000,
+    });
+    const before = boxOf(await readBoard(app), plants);
+    const operations = await app.operations();
+    for (let press = 0; press < HELD_NUDGES; press += 1) {
+      await app.press("ArrowDown", { modifiers: ["Alt"] });
+    }
+    await placed(app, operations);
+    const written = placements(await app.operations()) - placements(operations);
+    assert.equal(written, 1, `${HELD_NUDGES} nudges were written ${written} times`);
+    const first = storedAt(await boardFile(app.workspace), plants);
+    assert.ok(first !== null, "the nudged card is stored");
+    const shown = boxOf(await readBoard(app), plants);
+    assert.ok(
+      near(shown, { ...before, y: before.y + HELD_NUDGES }),
+      `the card is shown ${HELD_NUDGES} lower: ${JSON.stringify(shown)}`,
+    );
+    for (let press = 0; press < NUDGES_BEFORE_A_QUIT; press += 1) {
+      await app.press("ArrowDown", { modifiers: ["Alt"] });
+    }
+    await app.quit();
+    const last = storedAt(await boardFile(app.workspace), plants);
+    assert.deepEqual(
+      last,
+      { x: first.x, y: first.y + NUDGES_BEFORE_A_QUIT },
+      "the nudges made right before the quit were written",
+    );
+  },
+};

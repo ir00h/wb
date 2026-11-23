@@ -132,3 +132,23 @@ export function shownPlacing(
 ): BoardSnapshot {
   return placing.reduce(shownWith, snapshot);
 }
+
+export function joined(parts: readonly Placement[]): Placement {
+  const cards = new Map<NoteId, CardPosition>();
+  const sections = new Map<SectionId, SectionPosition>();
+  const moves = new Map<NoteId, SectionId | null>();
+  for (const part of parts) {
+    for (const card of part.cards) {
+      const first = cards.get(card.note);
+      cards.set(card.note, first === undefined ? card : { ...card, from: first.from });
+    }
+    for (const frame of part.sections) {
+      const first = sections.get(frame.section);
+      sections.set(frame.section, first === undefined ? frame : { ...frame, from: first.from });
+    }
+    for (const [note, to] of part.moves) {
+      moves.set(note, to);
+    }
+  }
+  return { cards: [...cards.values()], sections: [...sections.values()], moves };
+}
