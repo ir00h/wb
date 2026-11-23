@@ -27,6 +27,7 @@ pub struct BoardSnapshot {
     pub notes: Vec<NoteCard>,
     pub strays: Vec<String>,
     pub canvas: Canvas,
+    pub view: Option<SavedView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

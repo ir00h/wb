@@ -17,6 +17,15 @@ export const FIT_MAX_ZOOM = 1;
 
 const clampZoom = (zoom: number): number => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
+export function sameView(a: View, b: View): boolean {
+  return a.x === b.x && a.y === b.y && a.zoom === b.zoom;
+}
+
+export function opened(view: View): View {
+  const usable = [view.x, view.y, view.zoom].every(Number.isFinite) && view.zoom > 0;
+  return usable ? { ...view, zoom: clampZoom(view.zoom) } : DEFAULT_VIEW;
+}
+
 export function toWorld(view: View, at: Point): Point {
   return { x: (at.x - view.x) / view.zoom, y: (at.y - view.y) / view.zoom };
 }

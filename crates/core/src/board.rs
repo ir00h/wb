@@ -98,6 +98,7 @@ impl Board {
                 .collect(),
             strays: scan.strays,
             canvas: file.canvas(),
+            view: file.view(),
         })
     }
 

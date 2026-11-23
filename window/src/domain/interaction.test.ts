@@ -19,7 +19,7 @@ import {
 } from "./interaction";
 import type { CardPlacement, FramePlacement } from "./layout";
 import { type Selection, selectedIn, selectionOf } from "./selection";
-import { fitView, MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
+import { DEFAULT_VIEW, fitView, MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
 
 const plantList = noteId("n1");
 const seeds = noteId("n2");
@@ -144,7 +144,7 @@ describe("a pan", () => {
     ["Escape is pressed in the editor", { type: "escape" }],
     ["Escape is pressed on the canvas", key("Escape")],
     ["the window loses focus", { type: "blur" }],
-    ["the board is replaced", { type: "boardReplaced" }],
+    ["the board is replaced", { type: "boardReplaced", view: DEFAULT_VIEW }],
   ])("ends once when %s", (_name, event) => {
     for (const from of [pressing, panning]) {
       const ended = step(from, event, CONTEXT);
@@ -166,7 +166,7 @@ describe("a pan", () => {
   });
 
   it("resets the view when the board is replaced", () => {
-    expect(run([{ type: "boardReplaced" }], panning).view).toEqual(START.view);
+    expect(run([{ type: "boardReplaced", view: DEFAULT_VIEW }], panning).view).toEqual(START.view);
   });
 });
 
@@ -385,7 +385,7 @@ describe("editing", () => {
   it.each<InputEvent>([
     { type: "escape" },
     { type: "blur" },
-    { type: "boardReplaced" },
+    { type: "boardReplaced", view: DEFAULT_VIEW },
     { type: "noteRemoved", note: plantList },
     { type: "editorBlurred", note: plantList },
   ])("leaves editing on $type", (event) => {
@@ -571,7 +571,12 @@ describe("selection", () => {
       [a],
     ],
     ["⌘A selects every card", selected(a), [key("KeyA", CMD)], ALL],
-    ["a replaced board clears", selected(a, b), [{ type: "boardReplaced" }], []],
+    [
+      "a replaced board clears",
+      selected(a, b),
+      [{ type: "boardReplaced", view: DEFAULT_VIEW }],
+      [],
+    ],
     ["a note removed from outside leaves", selected(a, b), [{ type: "noteRemoved", note: a }], [b]],
     [
       "a double click selects that card alone",
@@ -584,7 +589,7 @@ describe("selection", () => {
   });
 
   it("a replaced board clears the selection even when the new board has the same ids", () => {
-    const replaced = walk(selected(a, b), [{ type: "boardReplaced" }]);
+    const replaced = walk(selected(a, b), [{ type: "boardReplaced", view: DEFAULT_VIEW }]);
     expect(shown(replaced.selection)).toEqual([]);
   });
 
@@ -825,7 +830,7 @@ describe("dragging cards", () => {
     ["Escape", key("Escape")],
     ["a cancelled pointer", { type: "cancelled" }],
     ["lost window focus", { type: "blur" }],
-    ["a replaced board", { type: "boardReplaced" }],
+    ["a replaced board", { type: "boardReplaced", view: DEFAULT_VIEW }],
     ["the removal of a dragged note", { type: "noteRemoved", note: b }],
   ])("%s ends the drag, puts every card back and drops nothing", (_name, end) => {
     const press = grab(a);
@@ -887,5 +892,17 @@ describe("dragging cards", () => {
         }
       }
     }
+  });
+});
+
+describe("the view a board opens at", () => {
+  it.each<[string, View, View]>([
+    ["a saved view", { x: -120, y: 35.5, zoom: 0.5 }, { x: -120, y: 35.5, zoom: 0.5 }],
+    ["a zoom beyond the closest", { x: 10, y: 20, zoom: 9 }, { x: 10, y: 20, zoom: MAX_ZOOM }],
+    ["a zoom beyond the farthest", { x: 10, y: 20, zoom: 0.001 }, { x: 10, y: 20, zoom: MIN_ZOOM }],
+    ["a zoom of 0", { x: 10, y: 20, zoom: 0 }, DEFAULT_VIEW],
+    ["a position that is not a number", { x: Number.NaN, y: 20, zoom: 1 }, DEFAULT_VIEW],
+  ])("is %s as it can be shown", (_name, saved, shown) => {
+    expect(run([key("Equal", CMD), { type: "boardReplaced", view: saved }]).view).toEqual(shown);
   });
 });

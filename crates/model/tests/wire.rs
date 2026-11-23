@@ -1,8 +1,8 @@
 use serde_json::json;
 use wb_model::{
     BoardEvent, BoardId, BoardInfo, BoardSnapshot, BodyChange, Canvas, Change, DraftSection, Note,
-    NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Refused, SectionId, SectionNode,
-    SectionRef, StaleBase, StoredCard, Tag, TagHue, diff, edit_note, parse, render,
+    NoteCard, NoteDraft, NoteEdit, NoteId, Op, Outcome, Parsed, Refused, SavedView, SectionId,
+    SectionNode, SectionRef, StaleBase, StoredCard, Tag, TagHue, diff, edit_note, parse, render,
 };
 
 fn note_id(text: &str) -> NoteId {
@@ -43,6 +43,7 @@ fn snapshot(sections: Vec<SectionNode>, notes: Vec<NoteCard>) -> BoardSnapshot {
         notes,
         strays: Vec::new(),
         canvas: Canvas::default(),
+        view: None,
     }
 }
 
@@ -319,4 +320,16 @@ fn a_changed_canvas_is_one_event_carrying_the_canvas_as_it_is_now() {
             canvas: after.canvas.clone()
         }]
     );
+}
+
+#[test]
+fn a_saved_view_is_no_change_of_the_board() {
+    let before = snapshot(Vec::new(), vec![card("n1", "Plant list")]);
+    let mut after = before.clone();
+    after.view = Some(SavedView {
+        x: 10.0,
+        y: 20.0,
+        zoom: 0.5,
+    });
+    assert_eq!(diff(&before, &after), Vec::new());
 }

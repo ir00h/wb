@@ -8,6 +8,7 @@ import type { Outcome } from "../bindings/Outcome";
 import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
 import type { Button, Context, InputEvent } from "../domain/interaction";
 import { layout } from "../domain/layout";
+import { DEFAULT_VIEW } from "../domain/view";
 
 type Answer =
   | { readonly kind: "replied"; readonly reply: Outcome }
@@ -53,7 +54,6 @@ const GARDEN: BoardSnapshot = {
       { section: beds, x: 40, y: 44, w: 400, h: 400 },
       { section: harvest, x: 600, y: 44, w: 1000, h: 400 },
     ],
-    view: null,
   },
 };
 const HEIGHTS = new Map(GARDEN.notes.map((card) => [card.id, 100]));
@@ -154,7 +154,7 @@ describe("a drop", () => {
     useWindow.setState({ board: { kind: "opening" }, arriving: new Map() });
     await start();
     useWindow.setState({ board: { kind: "open", snapshot: GARDEN, problem: null } });
-    send({ type: "boardReplaced" });
+    send({ type: "boardReplaced", view: DEFAULT_VIEW });
   });
 
   it("sends one move for each note whose section changes, then one placement of every card", async () => {

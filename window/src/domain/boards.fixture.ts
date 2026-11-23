@@ -52,6 +52,7 @@ export function board(
     tags: [...tags],
     notes: [...notes],
     strays: [],
-    canvas: { cards: [], sections: [], view: null },
+    canvas: { cards: [], sections: [] },
+    view: null,
   };
 }

@@ -31,8 +31,10 @@ import {
   START,
   step,
 } from "../domain/interaction";
+import { DEFAULT_VIEW, sameView } from "../domain/view";
 
 export const SAVE_PAUSE_MS = 700;
+export const VIEW_SAVE_PAUSE_MS = 500;
 const GLIDE_MS = 420;
 const CLOSE_WAIT_MS = 5_000;
 const CLOSE_SEND_ROUNDS = 2;
@@ -530,6 +532,26 @@ async function answerClose(): Promise<void> {
   }
 }
 
+let viewTimer: ReturnType<typeof setTimeout> | undefined;
+
+function saveViewWhenItRests(board: BoardId): void {
+  let saved = useWindow.getState().input.view;
+  const save = () => {
+    const view = useWindow.getState().input.view;
+    if (openSnapshot()?.board.id !== board || sameView(view, saved)) {
+      return;
+    }
+    saved = view;
+    void call("apply", { board, op: { type: "saveView", view } });
+  };
+  useWindow.subscribe((state, before) => {
+    if (state.input.view !== before.input.view) {
+      clearTimeout(viewTimer);
+      viewTimer = setTimeout(save, VIEW_SAVE_PAUSE_MS);
+    }
+  });
+}
+
 let started = false;
 
 export async function start(): Promise<void> {
@@ -559,11 +581,12 @@ export async function start(): Promise<void> {
       const events = early
         .filter((update) => update.board === snapshot.board.id)
         .flatMap((update) => update.events);
-      input({ type: "boardReplaced" });
+      input({ type: "boardReplaced", view: snapshot.view ?? DEFAULT_VIEW });
       useWindow.setState({
         board: { kind: "open", snapshot: applyEvents(snapshot, events), problem: null },
       });
       opened = true;
+      saveViewWhenItRests(snapshot.board.id);
       break;
     }
     case "failed":

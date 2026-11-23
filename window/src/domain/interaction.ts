@@ -23,6 +23,7 @@ import {
   centreOf,
   DEFAULT_VIEW,
   fitView,
+  opened,
   type Point,
   panBy,
   type Size,
@@ -136,7 +137,7 @@ export type InputEvent =
   | { readonly type: "escape" }
   | { readonly type: "blur" }
   | { readonly type: "deselected" }
-  | { readonly type: "boardReplaced" }
+  | { readonly type: "boardReplaced"; readonly view: View }
   | { readonly type: "editorBlurred"; readonly note: NoteId }
   | { readonly type: "noteRemoved"; readonly note: NoteId }
   | { readonly type: "editorKept"; readonly note: NoteId };
@@ -741,7 +742,7 @@ export function step(input: Input, event: InputEvent, context: Context): Step {
     case "boardReplaced": {
       const left = leave(input);
       return {
-        state: { ...left.state, view: DEFAULT_VIEW, selection: NOTHING_SELECTED },
+        state: { ...left.state, view: opened(event.view), selection: NOTHING_SELECTED },
         effects: left.effects,
       };
     }

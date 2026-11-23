@@ -242,7 +242,7 @@ fn the_canvas_lists_stored_cards_sections_and_the_view() {
         json!({ "section": "s1tytqd", "x": 40.0, "y": 40.0, "w": 380.0, "h": 520.0 })
     );
     assert_eq!(
-        canvas.view,
+        file.view(),
         Some(SavedView {
             x: -120.0,
             y: 33.5,

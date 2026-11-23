@@ -76,7 +76,6 @@ impl SavedView {
 pub struct Canvas {
     pub cards: Vec<StoredCard>,
     pub sections: Vec<StoredFrame>,
-    pub view: Option<SavedView>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -154,8 +153,12 @@ impl BoardFile {
                 })
             })
             .collect();
-        let view = self
-            .extra
+        Canvas { cards, sections }
+    }
+
+    #[must_use]
+    pub fn view(&self) -> Option<SavedView> {
+        self.extra
             .get(VIEW_KEY)
             .and_then(Value::as_object)
             .and_then(|entry| {
@@ -165,12 +168,7 @@ impl BoardFile {
                     zoom: number(entry, ZOOM_KEY)?,
                 })
             })
-            .filter(SavedView::is_usable);
-        Canvas {
-            cards,
-            sections,
-            view,
-        }
+            .filter(SavedView::is_usable)
     }
 
     #[must_use]

@@ -104,7 +104,6 @@ function stored(
         w,
         h,
       })),
-      view: null,
     },
   };
 }
