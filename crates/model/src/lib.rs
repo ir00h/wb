@@ -46,7 +46,7 @@ pub use note::{
 pub use section_path::{
     EmptySectionPath, SECTION_SEPARATOR, SectionPath, same_section_name, section_name,
 };
-pub use sections::{SectionNode, SectionRef, SectionTree};
+pub use sections::{Placed, SectionNode, SectionRef, SectionTree};
 pub use tag::{EmptyTag, Tag};
 pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,

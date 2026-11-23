@@ -47,11 +47,36 @@ pub(crate) struct Section {
     pub(crate) note: String,
     pub(crate) parent: Option<SectionId>,
     pub(crate) hue: Option<f64>,
+    pub(crate) former: Vec<SectionPath>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placed {
+    Current(SectionId),
+    Former(SectionId),
+    Dropped,
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SectionTree {
     sections: Vec<Section>,
+    dropped: Vec<SectionPath>,
+}
+
+fn paths(written: &[String]) -> Vec<SectionPath> {
+    written
+        .iter()
+        .filter_map(|path| SectionPath::parse(path))
+        .collect()
+}
+
+fn starts_with(names: &[String], prefix: &[String]) -> bool {
+    names.len() >= prefix.len()
+        && names
+            .iter()
+            .zip(prefix)
+            .all(|(name, wanted)| same_section_name(name, wanted))
 }
 
 impl SectionTree {
@@ -74,6 +99,7 @@ impl SectionTree {
                     .as_deref()
                     .and_then(|parent| SectionId::parse(parent).ok()),
                 hue: entry.hue.as_ref().and_then(serde_json::Number::as_f64),
+                former: paths(&entry.former_paths),
             });
         }
         let parents: Vec<Option<SectionId>> = listed
@@ -83,7 +109,10 @@ impl SectionTree {
         for (section, parent) in listed.iter_mut().zip(parents) {
             section.parent = parent;
         }
-        SectionTree { sections: listed }
+        SectionTree {
+            sections: listed,
+            dropped: paths(&config.former_paths),
+        }
     }
 
     #[must_use]
@@ -93,8 +122,83 @@ impl SectionTree {
 
     #[must_use]
     pub fn resolve(&self, path: &SectionPath) -> Option<&SectionId> {
+        match self.place(path) {
+            Placed::Current(id) | Placed::Former(id) => self.get(&id).map(|section| &section.id),
+            Placed::Dropped | Placed::Unknown => None,
+        }
+    }
+
+    #[must_use]
+    pub fn place(&self, path: &SectionPath) -> Placed {
+        if let Some(id) = self.by_current_names(path.names()) {
+            return Placed::Current(id.clone());
+        }
+        let mut names = path.names().to_vec();
+        for _ in 0..=self.former_paths() {
+            let Some((followed, length)) = self.longest_former_prefix(&names) else {
+                return Placed::Unknown;
+            };
+            let Some(section) = followed else {
+                return Placed::Dropped;
+            };
+            let mut now: Vec<String> = self
+                .path_of(section)
+                .map(|path| path.names().to_vec())
+                .unwrap_or_default();
+            now.extend_from_slice(&names[length..]);
+            if let Some(id) = self.by_current_names(&now) {
+                return Placed::Former(id.clone());
+            }
+            names = now;
+        }
+        Placed::Unknown
+    }
+
+    #[must_use]
+    pub fn seen(&self, path: Option<&SectionPath>) -> Option<SectionPath> {
+        let path = path?;
+        match self.place(path) {
+            Placed::Former(id) => self.path_of(&id),
+            Placed::Dropped => None,
+            Placed::Current(_) | Placed::Unknown => Some(path.clone()),
+        }
+    }
+
+    #[must_use]
+    pub fn has_former_paths(&self) -> bool {
+        self.former_paths() > 0
+    }
+
+    fn former_paths(&self) -> usize {
+        self.dropped.len()
+            + self
+                .sections
+                .iter()
+                .map(|section| section.former.len())
+                .sum::<usize>()
+    }
+
+    fn longest_former_prefix(&self, names: &[String]) -> Option<(Option<&SectionId>, usize)> {
+        let of_sections = self.sections.iter().flat_map(|section| {
+            section
+                .former
+                .iter()
+                .map(move |former| (Some(&section.id), former))
+        });
+        let dropped = self.dropped.iter().map(|former| (None, former));
+        of_sections
+            .chain(dropped)
+            .filter(|(_, former)| starts_with(names, former.names()))
+            .map(|(section, former)| (section, former.names().len()))
+            .fold(None, |longest, candidate| match longest {
+                Some((_, length)) if length >= candidate.1 => longest,
+                _ => Some(candidate),
+            })
+    }
+
+    fn by_current_names(&self, names: &[String]) -> Option<&SectionId> {
         let mut at = None;
-        for name in path.names() {
+        for name in names {
             at = Some(self.child_named(at, name)?);
         }
         at

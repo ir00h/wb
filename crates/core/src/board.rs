@@ -108,11 +108,16 @@ impl Board {
     }
 
     pub fn note(&self, id: &NoteId) -> Result<Note, Error> {
-        Ok(self.find_for_a_reader(id)?.note)
+        Ok(self.note_file(id)?.note)
     }
 
     pub fn note_file(&self, id: &NoteId) -> Result<NoteFile, Error> {
-        Ok(self.note_file_of(self.find_for_a_reader(id)?))
+        let found = self.find_for_a_reader(id)?;
+        Ok(self.note_file_of(found, &self.sections_for_a_reader()))
+    }
+
+    fn sections_for_a_reader(&self) -> SectionTree {
+        self.sections().unwrap_or_default()
     }
 
     fn find_for_a_reader(&self, id: &NoteId) -> Result<Found, Error> {
@@ -178,18 +183,21 @@ impl Board {
                 Err(_no_writer_can_take_them_either) => {}
             }
         }
+        let sections = self.sections_for_a_reader();
         Ok(scan
             .notes
             .into_iter()
-            .map(|found| self.note_file_of(found))
+            .map(|found| self.note_file_of(found, &sections))
             .collect())
     }
 
-    fn note_file_of(&self, found: Found) -> NoteFile {
+    fn note_file_of(&self, found: Found, sections: &SectionTree) -> NoteFile {
+        let mut note = found.note;
+        note.placement.section = sections.seen(note.placement.section.as_ref());
         NoteFile {
             path: self.folder.join(&found.name),
             name: found.name,
-            note: found.note,
+            note,
         }
     }
 
@@ -407,7 +415,10 @@ impl Board {
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
             let edited = match change(&found.note, &sections) {
-                Ok(edited) => edited,
+                Ok(mut edited) => {
+                    edited.placement.section = sections.seen(edited.placement.section.as_ref());
+                    edited
+                }
                 Err(Refused::Stale(_)) => {
                     return Ok(Outcome::Conflict {
                         current: NoteCard::of(&found.note, &sections),

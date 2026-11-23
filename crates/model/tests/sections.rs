@@ -1,5 +1,5 @@
 use serde_json::json;
-use wb_model::{BoardConfig, Invalid, SectionId, SectionPath, SectionRef, SectionTree};
+use wb_model::{BoardConfig, Invalid, Placed, SectionId, SectionPath, SectionRef, SectionTree};
 
 fn id(text: &str) -> SectionId {
     SectionId::parse(text).expect("section id")
@@ -158,4 +158,102 @@ fn a_hue_outside_the_colour_circle_is_refused() {
             )
             .expect("added");
     }
+}
+
+fn with_former(sections: &serde_json::Value, dropped: &[&str]) -> SectionTree {
+    SectionTree::from_config(
+        &serde_json::from_value(json!({ "sections": sections, "formerPaths": dropped }))
+            .expect("config"),
+    )
+}
+
+fn placed(tree: &SectionTree, path: &str) -> Placed {
+    tree.place(&SectionPath::parse(path).expect("a path"))
+}
+
+#[test]
+fn a_path_a_section_had_before_resolves_to_the_section_under_its_current_name() {
+    let tree = with_former(
+        &json!([
+            { "id": "s1", "name": "Plots", "formerPaths": ["Beds"] },
+            { "id": "s2", "name": "High", "parent": "s1", "formerPaths": ["Plots / Raised"] },
+            { "id": "s3", "name": "Shed" },
+            { "id": "s4", "name": "Pots", "parent": "s3", "formerPaths": ["Plots / Pots"] }
+        ]),
+        &[],
+    );
+    assert_eq!(placed(&tree, "Plots"), Placed::Current(id("s1")));
+    assert_eq!(placed(&tree, "beds"), Placed::Former(id("s1")));
+    assert_eq!(placed(&tree, "Beds / Raised"), Placed::Former(id("s2")));
+    assert_eq!(placed(&tree, "Plots / Raised"), Placed::Former(id("s2")));
+    assert_eq!(placed(&tree, "Beds / Pots"), Placed::Former(id("s4")));
+    assert_eq!(placed(&tree, "Beds / Nothing"), Placed::Unknown);
+    assert_eq!(placed(&tree, "Elsewhere"), Placed::Unknown);
+    assert_eq!(resolved(&tree, "Beds / Raised").as_deref(), Some("s2"));
+    assert_eq!(
+        tree.seen(SectionPath::parse("beds / raised").as_ref())
+            .map(String::from)
+            .as_deref(),
+        Some("Plots / High")
+    );
+    assert_eq!(
+        tree.seen(SectionPath::parse("plots").as_ref())
+            .map(String::from)
+            .as_deref(),
+        Some("plots"),
+        "a path that resolves by the current names is shown as written"
+    );
+    assert!(tree.has_former_paths());
+    assert!(!sample().has_former_paths());
+}
+
+#[test]
+fn a_current_name_wins_over_a_former_one_and_a_dropped_path_means_no_section() {
+    let tree = with_former(
+        &json!([
+            { "id": "s1", "name": "Plots", "formerPaths": ["Beds"] },
+            { "id": "s2", "name": "Beds" },
+            { "id": "s3", "name": "Raised", "parent": "s1" }
+        ]),
+        &["Shed"],
+    );
+    assert_eq!(placed(&tree, "Beds"), Placed::Current(id("s2")));
+    assert_eq!(placed(&tree, "Beds / Raised"), Placed::Former(id("s3")));
+    assert_eq!(placed(&tree, "Shed"), Placed::Dropped);
+    assert_eq!(placed(&tree, "Shed / Pots"), Placed::Dropped);
+    assert_eq!(tree.seen(SectionPath::parse("Shed / Pots").as_ref()), None);
+    assert_eq!(resolved(&tree, "Shed"), None);
+}
+
+#[test]
+fn former_paths_that_lead_round_in_a_circle_resolve_to_nothing() {
+    let tree = with_former(
+        &json!([
+            { "id": "s1", "name": "A", "formerPaths": ["B"] },
+            { "id": "s2", "name": "B", "formerPaths": ["A"] }
+        ]),
+        &[],
+    );
+    assert_eq!(placed(&tree, "A"), Placed::Current(id("s1")));
+    assert_eq!(placed(&tree, "A / Y"), Placed::Unknown);
+    assert_eq!(placed(&tree, "B / Y / Z"), Placed::Unknown);
+}
+
+#[test]
+fn former_paths_are_kept_in_the_entry_and_left_out_when_empty() {
+    let text = r#"{"version":1,"sections":[{"id":"s1","name":"Plots","formerPaths":["Beds"],"layout":{"view":"list"}},{"id":"s2","name":"Shed"}],"formerPaths":["Gone"]}"#;
+    let config = BoardConfig::parse(text).expect("config");
+    assert_eq!(config.section_entries()[0].former_paths, vec!["Beds"]);
+    assert_eq!(config.former_paths, vec!["Gone"]);
+    let written = config.render().expect("rendered");
+    assert!(
+        written.contains("\"formerPaths\": [\n        \"Beds\"\n      ],\n      \"layout\""),
+        "{written}"
+    );
+    let mut config = config;
+    config.former_paths.clear();
+    config.sections.as_mut().expect("sections")[0]
+        .former_paths
+        .clear();
+    assert!(!config.render().expect("rendered").contains("formerPaths"));
 }

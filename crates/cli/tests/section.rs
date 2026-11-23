@@ -299,3 +299,65 @@ fn twenty_processes_adding_sections_all_land() {
         refused.len()
     );
 }
+
+fn rename_in_the_config_only(garden: &Garden, id: &str, name: &str, former: &str) {
+    let path = garden.scratch.workspace().join("garden/board.config.json");
+    let mut config: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).expect("config")).expect("JSON");
+    for entry in config["sections"].as_array_mut().expect("sections") {
+        if entry["id"] == id {
+            entry["name"] = serde_json::Value::from(name);
+            entry["formerPaths"] = serde_json::json!([former]);
+        }
+    }
+    std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&config).expect("JSON") + "\n",
+    )
+    .expect("config written");
+}
+
+#[test]
+fn a_note_that_names_a_former_path_is_listed_shown_and_edited_under_the_current_name() {
+    let garden = Garden::new("former-path");
+    let plant = garden.add_note(&["--title", "Plant list", "--section", "Beds"]);
+    let basil = garden.add_note(&["--title", "Basil", "--section", "Beds / Spring"]);
+    rename_in_the_config_only(&garden, &garden.beds, "Plots", "Beds");
+    let ids = [("nPLANT0", plant.as_str()), ("nBASIL0", basil.as_str())];
+
+    let list = garden.wb(&["note", "list"]).ok();
+    assert_eq!(
+        garden.normalise(&list.stdout, &ids),
+        "ID       TITLE       SECTION         TAGS\nnPLANT0  Plant list  Plots           -\nnBASIL0  Basil       Plots / Spring  -\n"
+    );
+    let within = garden
+        .wb(&["note", "list", "--section", "Plots", "--json"])
+        .ok();
+    assert_eq!(within.json().as_array().map(Vec::len), Some(2));
+    let show = garden.wb(&["note", "show", &basil, "--json"]).ok();
+    assert_eq!(text_of(&show.json(), "section"), "Plots / Spring");
+    let sections = garden.wb(&["section", "list", "--json"]).ok().json();
+    let counted: Vec<(String, u64)> = sections
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| (text_of(row, "path"), row["notes"].as_u64().unwrap_or(0)))
+        .collect();
+    assert_eq!(
+        counted,
+        [
+            ("Plots".to_owned(), 1),
+            ("Plots / Spring".to_owned(), 1),
+            ("Plots / Spring / Herbs".to_owned(), 0),
+            ("Seed trays".to_owned(), 0)
+        ]
+    );
+
+    garden
+        .wb(&["note", "edit", &plant, "--append", "--body", "Beans."])
+        .ok();
+    let file = garden
+        .scratch
+        .read(&format!("garden/plant-list-{plant}.md"));
+    assert!(file.contains("\nsection: Plots\n"), "{file}");
+}

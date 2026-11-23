@@ -26,6 +26,8 @@ pub struct BoardConfig {
     pub tags: Option<Vec<TagColour>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sections: Option<Vec<SectionEntry>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub former_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_section: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -64,6 +66,8 @@ pub struct SectionEntry {
     pub note: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hue: Option<Number>,
+    #[serde(default, rename = "formerPaths", skip_serializing_if = "Vec::is_empty")]
+    pub former_paths: Vec<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -85,6 +89,7 @@ impl Default for BoardConfig {
             version: CONFIG_VERSION,
             tags: None,
             sections: None,
+            former_paths: Vec::new(),
             default_section: None,
             archive_section: None,
             auto_tags: None,
@@ -162,6 +167,7 @@ impl BoardConfig {
             parent: parent.map(str::to_owned),
             note: text::trim(note).to_owned(),
             hue,
+            former_paths: Vec::new(),
             extra: Map::new(),
         });
         self.version = self.version.max(CONFIG_VERSION);
