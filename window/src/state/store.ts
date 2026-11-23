@@ -290,19 +290,37 @@ function runInteractionEffect(effect: InteractionEffect): void {
       useWindow.setState({ gliding: true });
       glideTimer = setTimeout(() => useWindow.setState({ gliding: false }), GLIDE_MS);
       break;
+    case "dropped":
+      break;
     default:
       unreachable(effect);
   }
 }
 
-const OFF_CANVAS: Context = { viewport: { width: 0, height: 0 }, bounds: null, cards: [] };
+const OFF_CANVAS: Context = {
+  viewport: { width: 0, height: 0 },
+  bounds: null,
+  cards: [],
+  frames: [],
+};
 
 export function input(event: InputEvent, context: Context = OFF_CANVAS): boolean {
   const before = useWindow.getState().input;
   const next = step(before, event, context);
   if (next.state !== before) {
     const glides = next.effects.some((effect) => effect.type === "glide");
-    useWindow.setState(glides ? { input: next.state, gliding: true } : { input: next.state });
+    const pressed =
+      next.state.interaction.kind === "pressing" && before.interaction.kind !== "pressing";
+    if (pressed && !glides) {
+      clearTimeout(glideTimer);
+    }
+    useWindow.setState(
+      glides
+        ? { input: next.state, gliding: true }
+        : pressed
+          ? { input: next.state, gliding: false }
+          : { input: next.state },
+    );
   }
   for (const effect of next.effects) {
     runInteractionEffect(effect);

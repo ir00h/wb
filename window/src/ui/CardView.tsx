@@ -1,6 +1,7 @@
 import { type CSSProperties, memo, useCallback, useRef } from "react";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { TagHue } from "../bindings/TagHue";
+import { draggedBy } from "../domain/interaction";
 import type { CardPlacement } from "../domain/layout";
 import { cardLook } from "../domain/look";
 import { isSelected } from "../domain/selection";
@@ -20,6 +21,7 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
       state.input.interaction.kind === "editing" && state.input.interaction.note === card.id,
   );
   const selected = useWindow((state) => isSelected(state.input.selection, card.id));
+  const offset = useWindow((state) => draggedBy(state.input.interaction, card.id));
   const observer = useRef<ResizeObserver | null>(null);
   const measure = useCallback(
     (element: HTMLDivElement | null) => {
@@ -36,8 +38,8 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
   );
   const look = cardLook(card, hues);
   const style: CSSProperties = {
-    left: placement.rect.x,
-    top: placement.rect.y,
+    left: placement.rect.x + (offset?.x ?? 0),
+    top: placement.rect.y + (offset?.y ?? 0),
     width: placement.rect.width,
     ...(look.kind === "tinted" ? { ["--hue" as string]: look.hue } : {}),
   };
@@ -46,6 +48,7 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
     look.kind === "tinted" ? "tinted" : "",
     selected ? "selected" : "",
     editing ? "editing" : "",
+    offset === null ? "" : "dragging",
   ]
     .filter((name) => name !== "")
     .join(" ");

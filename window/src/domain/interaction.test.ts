@@ -1,20 +1,23 @@
 import { describe, expect, it } from "vitest";
 import type { NoteId } from "../bindings/NoteId";
-import { noteId } from "./boards.fixture";
+import type { SectionId } from "../bindings/SectionId";
+import { noteId, section, sectionId } from "./boards.fixture";
 import {
   type Button,
   type Context,
+  draggedBy,
   type Focus,
   IDLE,
   type Input,
   type InputEvent,
   type Interaction,
+  type InteractionEffect,
   type Mods,
   START,
   step,
   type Target,
 } from "./interaction";
-import type { CardPlacement } from "./layout";
+import type { CardPlacement, FramePlacement } from "./layout";
 import { type Selection, selectedIn, selectionOf } from "./selection";
 import { fitView, MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
 
@@ -27,6 +30,7 @@ const CONTEXT: Context = {
   viewport: { width: 800, height: 600 },
   bounds: { x: 40, y: 44, width: 1360, height: 960 },
   cards: [],
+  frames: [],
 };
 
 const at = (x: number, y: number): Point => ({ x, y });
@@ -652,5 +656,236 @@ describe("selection", () => {
 
   it("the clear button of the bar clears", () => {
     expect(shown(walk(selected(a, b), [{ type: "deselected" }]).selection)).toEqual([]);
+  });
+});
+
+describe("dragging cards", () => {
+  const [a, b, c, d] = ["a", "b", "c", "d"].map(noteId) as [NoteId, NoteId, NoteId, NoteId];
+  const [beds, harvest] = [sectionId("s1"), sectionId("s2")];
+  const frame = (id: SectionId, x: number, width: number): FramePlacement => ({
+    section: section(id, id),
+    depth: 0,
+    rect: { x, y: 0, width, height: 400 },
+  });
+  const card = (note: NoteId, x: number, y: number, home: SectionId | null): CardPlacement => ({
+    note,
+    section: home,
+    rect: { x, y, width: 200, height: 100 },
+    stored: note === a ? { x, y } : null,
+  });
+  const BOARD: Context = {
+    ...CONTEXT,
+    cards: [
+      card(a, 20, 20, beds),
+      card(b, 20, 140, beds),
+      card(c, 520, 20, harvest),
+      card(d, 1100, 20, null),
+    ],
+    frames: [frame(beds, 0, 400), frame(harvest, 500, 400)],
+  };
+  const selected = (...notes: readonly NoteId[]): Input => ({
+    ...START,
+    selection: selectionOf(notes),
+  });
+  const zoomed = (zoom: number, from: Input = START): Input => ({
+    ...from,
+    view: { x: 0, y: 0, zoom },
+  });
+  const grab = (note: NoteId, view: View = START.view, mods: Mods = NONE): InputEvent => {
+    const rect = BOARD.cards.find((placement) => placement.note === note)?.rect;
+    if (rect === undefined) {
+      throw new Error(`no card ${note}`);
+    }
+    const centre = {
+      x: (rect.x + 100) * view.zoom + view.x,
+      y: (rect.y + 50) * view.zoom + view.y,
+    };
+    return press(centre.x, centre.y, "primary", "card", mods, note);
+  };
+  const walk = (from: Input, events: readonly InputEvent[]) => {
+    let input = from;
+    const effects: InteractionEffect[] = [];
+    for (const event of events) {
+      const next = step(input, event, BOARD);
+      input = next.state;
+      effects.push(...next.effects);
+    }
+    return { input, effects };
+  };
+  const by = (
+    event: InputEvent,
+    dx: number,
+    dy: number,
+    buttons: readonly Button[] = ["primary"],
+  ) => {
+    if (event.type !== "pressed") {
+      throw new Error("not a press");
+    }
+    return move(event.at.x + dx, event.at.y + dy, buttons);
+  };
+  const dragging = (input: Input) => {
+    if (input.interaction.kind !== "draggingCards") {
+      throw new Error(`not dragging but ${input.interaction.kind}`);
+    }
+    return input.interaction;
+  };
+
+  it.each<[string, Input, NoteId, readonly NoteId[]]>([
+    ["an unselected card alone, the selection kept", selected(b, c), a, [a]],
+    ["the selection when the card is one of two or more", selected(c, a, b), b, [a, b, c]],
+    ["the card alone when it is the only one selected", selected(a), a, [a]],
+  ])("a press on a card and 4 pixels drag %s", (_name, from, note, ids) => {
+    const press = grab(note);
+    const { input } = walk(from, [press, by(press, 4, 0)]);
+    expect(dragging(input).cards.map((entry) => entry.note)).toEqual(ids);
+    expect(input.selection).toBe(from.selection);
+  });
+
+  it.each<[string, Mods]>([
+    ["⇧", SHIFT],
+    ["⌘", CMD],
+    ["⌥", { ...NONE, alt: true }],
+  ])("a %s-press on a card drags nothing", (_name, mods) => {
+    const press = grab(a, START.view, mods);
+    expect(walk(START, [press, by(press, 40, 0)]).input.interaction.kind).toBe("idle");
+  });
+
+  it("a click on a card that moved less than 4 pixels selects it alone and drops nothing", () => {
+    const press = grab(a);
+    const { input, effects } = walk(selected(b, c), [press, by(press, 3, 0), by(press, 3, 0, [])]);
+    expect(input.interaction.kind).toBe("idle");
+    expect(selectedIn(input.selection, [a, b, c, d])).toEqual([a]);
+    expect(effects).toEqual([]);
+  });
+
+  it.each([0.04, 1, 2.5])("a card follows the pointer pixel for pixel at zoom %s", (zoom) => {
+    const view = { x: 0, y: 0, zoom };
+    const press = grab(a, view);
+    const { input } = walk(zoomed(zoom), [press, by(press, 30, -12), by(press, 157, 41)]);
+    const { offset } = dragging(input);
+    expect(offset.x * zoom).toBeCloseTo(157, 9);
+    expect(offset.y * zoom).toBeCloseTo(41, 9);
+  });
+
+  it("lights the section a card would land in, and none while it stays in its own", () => {
+    const press = grab(a);
+    expect(dragging(walk(START, [press, by(press, 100, 0)]).input).landing).toEqual([]);
+    expect(dragging(walk(START, [press, by(press, 520, 0)]).input).landing).toEqual([harvest]);
+    expect(dragging(walk(START, [press, by(press, 1100, 0)]).input).landing).toEqual([]);
+  });
+
+  it("drops one move for each card whose section changes and a position for every moved card", () => {
+    const press = grab(b);
+    const { input, effects } = walk(selected(a, b, c), [
+      press,
+      by(press, 500, 0),
+      by(press, 500, 0, []),
+    ]);
+    expect(input.interaction).toEqual(IDLE);
+    expect(effects).toEqual([
+      {
+        type: "dropped",
+        cards: [
+          {
+            note: a,
+            from: { x: 20, y: 20 },
+            to: { x: 520, y: 20 },
+            section: { from: beds, to: harvest },
+          },
+          { note: b, from: null, to: { x: 520, y: 140 }, section: { from: beds, to: harvest } },
+          { note: c, from: null, to: { x: 1020, y: 20 }, section: { from: harvest, to: null } },
+        ],
+      },
+    ]);
+  });
+
+  it("drops a card moved inside its own section as a position alone", () => {
+    const press = grab(a);
+    const { effects } = walk(START, [press, by(press, 50.4, 30.6), by(press, 50.4, 30.6, [])]);
+    expect(effects).toEqual([
+      {
+        type: "dropped",
+        cards: [{ note: a, from: { x: 20, y: 20 }, to: { x: 70, y: 51 }, section: null }],
+      },
+    ]);
+  });
+
+  it("drops nothing for a card let go where it is stored", () => {
+    const press = grab(a);
+    const { effects } = walk(START, [
+      press,
+      by(press, 40, 0),
+      by(press, 0, 0),
+      by(press, 0, 0, []),
+    ]);
+    expect(effects).toEqual([]);
+  });
+
+  it.each<[string, InputEvent]>([
+    ["Escape", key("Escape")],
+    ["a cancelled pointer", { type: "cancelled" }],
+    ["lost window focus", { type: "blur" }],
+    ["a replaced board", { type: "boardReplaced" }],
+    ["the removal of a dragged note", { type: "noteRemoved", note: b }],
+  ])("%s ends the drag, puts every card back and drops nothing", (_name, end) => {
+    const press = grab(a);
+    const from = selected(a, b, c);
+    const { input, effects } = walk(from, [press, by(press, 500, 0), end, by(press, 600, 0, [])]);
+    expect(input.interaction).toEqual(IDLE);
+    expect(effects).toEqual([]);
+    expect(draggedBy(input.interaction, a)).toBeNull();
+  });
+
+  it("Escape ends the drag and keeps the selection", () => {
+    const press = grab(a);
+    const from = selected(a, b, c);
+    const { input } = walk(from, [press, by(press, 500, 0), key("Escape")]);
+    expect(selectedIn(input.selection, [a, b, c, d])).toEqual([a, b, c]);
+  });
+
+  it("the removal of a note that is not dragged keeps the drag going", () => {
+    const press = grab(a);
+    const { input } = walk(START, [press, by(press, 500, 0), { type: "noteRemoved", note: c }]);
+    expect(dragging(input).cards.map((entry) => entry.note)).toEqual([a]);
+  });
+
+  it("never stays in a drag once a move reports the button up", () => {
+    let seed = 11;
+    const next = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)] as T;
+    for (let round = 0; round < 2_000; round += 1) {
+      let input = pick([START, selected(a, b), selected(b, c, d)]);
+      for (let index = 0; index < 20; index += 1) {
+        const x = Math.round(next() * 1400);
+        const y = Math.round(next() * 300);
+        const event = pick<InputEvent>([
+          press(
+            x,
+            y,
+            pick<Button>(["primary", "secondary"]),
+            "card",
+            pick([NONE, NONE, SHIFT]),
+            pick([a, b, c, d]),
+          ),
+          move(
+            x,
+            y,
+            pick<readonly Button[]>([[], ["primary"], ["secondary"], ["primary", "secondary"]]),
+          ),
+          key(pick(["Escape", "Equal", "Digit0", "Space"]), pick([NONE, CMD])),
+          { type: "noteRemoved", note: pick([a, b, c, d]) },
+          { type: "blur" },
+          { type: "cancelled" },
+        ]);
+        input = step(input, event, BOARD).state;
+        const state = input.interaction;
+        if (event.type === "moved" && "button" in state) {
+          expect(event.buttons).toContain(state.button);
+        }
+      }
+    }
   });
 });

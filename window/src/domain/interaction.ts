@@ -1,6 +1,14 @@
 import type { NoteId } from "../bindings/NoteId";
+import type { SectionId } from "../bindings/SectionId";
 import { unreachable } from "./exhaustive";
-import { type CardPlacement, enclosing, overlaps, type Rect } from "./layout";
+import {
+  type CardPlacement,
+  enclosing,
+  type FramePlacement,
+  overlaps,
+  type Rect,
+  sectionUnder,
+} from "./layout";
 import {
   isSelected,
   NOTHING_SELECTED,
@@ -48,7 +56,14 @@ export type Mods = {
   readonly shift: boolean;
 };
 
-export type Intent = "pan" | "box" | "select" | "toggle";
+export type Intent = "pan" | "box" | "select" | "toggle" | "move";
+
+export type DraggedCard = {
+  readonly note: NoteId;
+  readonly rect: Rect;
+  readonly stored: Point | null;
+  readonly section: SectionId | null;
+};
 
 export type Interaction =
   | { readonly kind: "idle" }
@@ -68,6 +83,14 @@ export type Interaction =
       readonly rect: Rect;
       readonly base: readonly NoteId[];
       readonly hits: readonly NoteId[];
+    }
+  | {
+      readonly kind: "draggingCards";
+      readonly button: Button;
+      readonly grab: Point;
+      readonly cards: readonly DraggedCard[];
+      readonly offset: Point;
+      readonly landing: readonly SectionId[];
     }
   | { readonly kind: "editing"; readonly note: NoteId };
 
@@ -122,12 +145,21 @@ export type Context = {
   readonly viewport: Size;
   readonly bounds: Rect | null;
   readonly cards: readonly CardPlacement[];
+  readonly frames: readonly FramePlacement[];
+};
+
+export type Dropped = {
+  readonly note: NoteId;
+  readonly from: Point | null;
+  readonly to: Point;
+  readonly section: { readonly from: SectionId | null; readonly to: SectionId | null } | null;
 };
 
 export type InteractionEffect =
   | { readonly type: "editorOpened"; readonly note: NoteId }
   | { readonly type: "editorClosed"; readonly note: NoteId }
-  | { readonly type: "glide" };
+  | { readonly type: "glide" }
+  | { readonly type: "dropped"; readonly cards: readonly Dropped[] };
 
 export type Step = {
   readonly state: Input;
@@ -145,7 +177,14 @@ export const START: Input = {
 
 type Kind = Interaction["kind"];
 
-const EVERY_STATE: readonly Kind[] = ["idle", "pressing", "panning", "marquee", "editing"];
+const EVERY_STATE: readonly Kind[] = [
+  "idle",
+  "pressing",
+  "panning",
+  "marquee",
+  "draggingCards",
+  "editing",
+];
 
 type Press = { readonly button: Button; readonly space: boolean; readonly target: Target };
 
@@ -154,6 +193,8 @@ type PressRow = {
   readonly space?: boolean;
   readonly targets?: readonly Target[];
   readonly shift?: boolean;
+  readonly meta?: boolean;
+  readonly alt?: boolean;
   readonly intent: Intent | null;
 };
 
@@ -164,7 +205,9 @@ export const PRESSES: readonly PressRow[] = [
   { button: "other", intent: null },
   { targets: ["control"], intent: null },
   { targets: ["card"], shift: true, intent: "toggle" },
-  { targets: ["card"], intent: "select" },
+  { targets: ["card"], meta: true, intent: "select" },
+  { targets: ["card"], alt: true, intent: "select" },
+  { targets: ["card"], intent: "move" },
   { targets: ["empty", "sectionTitle"], shift: true, intent: "box" },
   { targets: ["empty", "sectionTitle"], intent: "pan" },
 ];
@@ -174,7 +217,9 @@ function fits(row: PressRow, press: Press, mods: Mods): boolean {
     (row.targets === undefined || row.targets.includes(press.target)) &&
     (row.button === "any" || (row.button ?? "primary") === press.button) &&
     (row.space === undefined || row.space === press.space) &&
-    (row.shift === undefined || row.shift === mods.shift)
+    (row.shift === undefined || row.shift === mods.shift) &&
+    (row.meta === undefined || row.meta === (mods.meta || mods.ctrl)) &&
+    (row.alt === undefined || row.alt === mods.alt)
   );
 }
 
@@ -270,6 +315,7 @@ function clicked(
 ): Selection {
   switch (press.intent) {
     case "select":
+    case "move":
       return press.card === null ? selection : selectionOf([press.card]);
     case "toggle":
       return press.card === null ? selection : toggled(selection, press.card);
@@ -282,13 +328,22 @@ function clicked(
   }
 }
 
-function release(input: Input, drag: Drag): Step {
+function release(input: Input, drag: Drag, context: Context): Step {
   switch (drag.kind) {
     case "pressing":
       return rest(input, IDLE, clicked(input.selection, drag));
     case "panning":
     case "marquee":
       return rest(input, IDLE);
+    case "draggingCards": {
+      const cards = dropped(drag, context);
+      return rest(
+        input,
+        IDLE,
+        input.selection,
+        cards.length === 0 ? [] : [{ type: "dropped", cards }],
+      );
+    }
     default:
       return unreachable(drag);
   }
@@ -301,6 +356,7 @@ function leave(input: Input): Step {
       return unchanged(input);
     case "pressing":
     case "panning":
+    case "draggingCards":
       return rest(input, IDLE);
     case "marquee":
       return rest(input, IDLE, selectionOf(state.base));
@@ -324,7 +380,10 @@ function edit(input: Input, note: NoteId): Step {
 }
 
 const isDrag = (state: Interaction): state is Drag =>
-  state.kind === "pressing" || state.kind === "panning" || state.kind === "marquee";
+  state.kind === "pressing" ||
+  state.kind === "panning" ||
+  state.kind === "marquee" ||
+  state.kind === "draggingCards";
 
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -350,6 +409,95 @@ function touched(rect: Rect, view: View, context: Context): readonly NoteId[] {
 }
 
 type Marquee = Extract<Interaction, { kind: "marquee" }>;
+
+type DraggingCards = Extract<Interaction, { kind: "draggingCards" }>;
+
+const moved = (rect: Rect, offset: Point): Rect => ({
+  ...rect,
+  x: rect.x + offset.x,
+  y: rect.y + offset.y,
+});
+
+function landingOf(cards: readonly DraggedCard[], offset: Point, context: Context): SectionId[] {
+  const landing = new Set<SectionId>();
+  for (const card of cards) {
+    const under = sectionUnder(context.frames, moved(card.rect, offset));
+    if (under !== null && under !== card.section) {
+      landing.add(under);
+    }
+  }
+  return [...landing];
+}
+
+function dropped(drag: DraggingCards, context: Context): Dropped[] {
+  const drops: Dropped[] = [];
+  for (const card of drag.cards) {
+    const rect = moved(card.rect, drag.offset);
+    const to = { x: Math.round(rect.x), y: Math.round(rect.y) };
+    const under = sectionUnder(context.frames, rect);
+    const stays = card.stored !== null && card.stored.x === to.x && card.stored.y === to.y;
+    if (stays && under === card.section) {
+      continue;
+    }
+    drops.push({
+      note: card.note,
+      from: card.stored,
+      to,
+      section: under === card.section ? null : { from: card.section, to: under },
+    });
+  }
+  return drops;
+}
+
+function dragCards(
+  input: Input,
+  pressing: Extract<Interaction, { kind: "pressing" }>,
+  at: Point,
+  context: Context,
+): Step {
+  const pressed = pressing.card;
+  const selected = selectedIn(input.selection, notesOf(context));
+  const ids =
+    pressed !== null && selected.length > 1 && selected.includes(pressed) ? selected : [pressed];
+  const cards = context.cards
+    .filter((card) => ids.includes(card.note))
+    .map((card) => ({
+      note: card.note,
+      rect: card.rect,
+      stored: card.stored,
+      section: card.section,
+    }));
+  if (cards.length === 0) {
+    return rest(input, IDLE);
+  }
+  const grab = toWorld(input.view, pressing.start);
+  return follow(
+    input,
+    {
+      kind: "draggingCards",
+      button: pressing.button,
+      grab,
+      cards,
+      offset: { x: 0, y: 0 },
+      landing: [],
+    },
+    at,
+    context,
+  );
+}
+
+function follow(input: Input, drag: DraggingCards, at: Point, context: Context): Step {
+  const pointer = toWorld(input.view, at);
+  const offset = { x: pointer.x - drag.grab.x, y: pointer.y - drag.grab.y };
+  const landing = landingOf(drag.cards, offset, context);
+  const same =
+    landing.length === drag.landing.length &&
+    landing.every((section, index) => drag.landing[index] === section);
+  return {
+    state: { ...input, interaction: { ...drag, offset, landing: same ? drag.landing : landing } },
+    effects: [],
+  };
+}
 
 function drawBox(input: Input, box: Marquee, at: Point, context: Context): Step {
   const rect = between(box.start, at);
@@ -422,6 +570,8 @@ function begin(
         at,
         context,
       );
+    case "move":
+      return dragCards(input, pressing, at, context);
     case "select":
     case "toggle":
       return rest(input, IDLE);
@@ -436,7 +586,7 @@ function move(input: Input, at: Point, buttons: readonly Button[], context: Cont
     return unchanged(input);
   }
   if (!buttons.includes(state.button)) {
-    return release(input, state);
+    return release(input, state, context);
   }
   switch (state.kind) {
     case "pressing":
@@ -454,6 +604,8 @@ function move(input: Input, at: Point, buttons: readonly Button[], context: Cont
       };
     case "marquee":
       return drawBox(input, state, at, context);
+    case "draggingCards":
+      return follow(input, state, at, context);
     default:
       return unreachable(state);
   }
@@ -476,6 +628,9 @@ function fitted(input: Input, bounds: Rect | null, context: Context): Step {
 }
 
 function dismiss(input: Input, context: Context): Step {
+  if (input.interaction.kind === "draggingCards") {
+    return leave(input);
+  }
   const left = leave(input);
   if (left.state === input && selectedIn(input.selection, notesOf(context)).length === 0) {
     return left;
@@ -547,9 +702,10 @@ function removed(input: Input, note: NoteId): Step {
     selection === input.selection && interaction === input.interaction
       ? input
       : { ...input, selection, interaction };
-  return interaction.kind === "editing" && interaction.note === note
-    ? leave(pruned)
-    : unchanged(pruned);
+  const ends =
+    (interaction.kind === "editing" && interaction.note === note) ||
+    (interaction.kind === "draggingCards" && interaction.cards.some((card) => card.note === note));
+  return ends ? leave(pruned) : unchanged(pruned);
 }
 
 export function step(input: Input, event: InputEvent, context: Context): Step {
@@ -598,4 +754,17 @@ export function step(input: Input, event: InputEvent, context: Context): Step {
     default:
       return unreachable(event);
   }
+}
+
+const NOT_DRAGGED = null;
+
+export function draggedBy(interaction: Interaction, note: NoteId): Point | null {
+  return interaction.kind === "draggingCards" &&
+    interaction.cards.some((card) => card.note === note)
+    ? interaction.offset
+    : NOT_DRAGGED;
+}
+
+export function isLanding(interaction: Interaction, section: SectionId): boolean {
+  return interaction.kind === "draggingCards" && interaction.landing.includes(section);
 }

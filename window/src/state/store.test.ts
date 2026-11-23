@@ -29,7 +29,7 @@ vi.mock("../bridge/desktop", () => ({
   },
 }));
 
-const { start } = await import("./store");
+const { input, start, useWindow } = await import("./store");
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -77,5 +77,41 @@ describe("answering a request to close", () => {
     shell.answers[1]?.reply();
     await settle();
     expect(shell.answers).toHaveLength(2);
+  });
+});
+
+describe("a press during a glide", () => {
+  it("ends the glide before the press goes on", () => {
+    const context = {
+      viewport: { width: 800, height: 600 },
+      bounds: { x: 0, y: 0, width: 4000, height: 3000 },
+      cards: [],
+      frames: [],
+    };
+    const none = { meta: false, ctrl: false, alt: false, shift: false };
+    input(
+      {
+        type: "keyDown",
+        code: "Digit1",
+        mods: { ...none, shift: true },
+        focus: "canvas",
+        repeat: false,
+      },
+      context,
+    );
+    expect(useWindow.getState().gliding).toBe(true);
+    input(
+      {
+        type: "pressed",
+        at: { x: 10, y: 10 },
+        button: "primary",
+        target: "card",
+        mods: none,
+        card: null,
+      },
+      context,
+    );
+    expect(useWindow.getState().input.interaction.kind).toBe("pressing");
+    expect(useWindow.getState().gliding).toBe(false);
   });
 });

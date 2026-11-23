@@ -170,6 +170,10 @@ function useViewPainter({ world, scaled, dots, rings }: Layers): void {
     const stop = useWindow.subscribe((state, before) => {
       if (state.input.view !== before.input.view) {
         show(state.input.view);
+      } else if (before.gliding && !state.gliding && glide !== null) {
+        cancelAnimationFrame(frame);
+        glide = null;
+        draw(state.input.view);
       }
     });
     return () => {
@@ -279,6 +283,7 @@ export function Canvas({ snapshot, problem }: Props) {
   const heights = useWindow((state) => state.heights);
   const sessions = useWindow((state) => state.sessions);
   const panning = useWindow((state) => state.input.interaction.kind === "panning");
+  const moving = useWindow((state) => state.input.interaction.kind === "draggingCards");
   const space = useWindow((state) => state.input.space);
   const gliding = useWindow((state) => state.gliding);
   const shown = useMemo(() => withKeptCards(snapshot, sessions.values()), [snapshot, sessions]);
@@ -291,8 +296,8 @@ export function Canvas({ snapshot, problem }: Props) {
   const scaled = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLDivElement>(null);
   const rings = useRef<HTMLDivElement>(null);
-  const placedNow = useRef({ bounds, cards: placed.cards });
-  placedNow.current = { bounds, cards: placed.cards };
+  const placedNow = useRef({ bounds, cards: placed.cards, frames: placed.frames });
+  placedNow.current = { bounds, cards: placed.cards, frames: placed.frames };
   const context = useMemo(
     () => (): Context => ({
       viewport: {
@@ -301,6 +306,7 @@ export function Canvas({ snapshot, problem }: Props) {
       },
       bounds: placedNow.current.bounds,
       cards: placedNow.current.cards,
+      frames: placedNow.current.frames,
     }),
     [],
   );
@@ -332,7 +338,10 @@ export function Canvas({ snapshot, problem }: Props) {
     input({ type: "moved", at: pointAt(event), buttons: buttonsOf(event.buttons) }, context());
     const element = event.currentTarget;
     const kind = useWindow.getState().input.interaction.kind;
-    if ((kind === "panning" || kind === "marquee") && !element.hasPointerCapture(event.pointerId)) {
+    if (
+      (kind === "panning" || kind === "marquee" || kind === "draggingCards") &&
+      !element.hasPointerCapture(event.pointerId)
+    ) {
       element.setPointerCapture(event.pointerId);
     }
   };
@@ -355,6 +364,7 @@ export function Canvas({ snapshot, problem }: Props) {
     "canvas",
     problem === null ? "" : "stale",
     panning ? "panning" : "",
+    moving ? "moving" : "",
     space ? "space-pan" : "",
     gliding ? "gliding" : "",
   ]

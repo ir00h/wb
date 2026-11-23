@@ -127,8 +127,17 @@
 .canvas.space-pan .card {
   cursor: grab;
 }
-.canvas.panning .card {
+.canvas.panning .card,
+.canvas.moving,
+.canvas.moving .card {
   cursor: grabbing;
+}
+.card.dragging {
+  z-index: 1002;
+}
+.section.drop-target {
+  outline: 2px dashed var(--text);
+  outline-offset: 4px;
 }
 .card:hover {
   border-color: #3a3a3a;

@@ -1,6 +1,7 @@
-import { type CSSProperties, useMemo } from "react";
+import { type CSSProperties, memo, useMemo } from "react";
 import type { NoteId } from "../bindings/NoteId";
-import type { CardPlacement } from "../domain/layout";
+import { draggedBy } from "../domain/interaction";
+import type { CardPlacement, Rect } from "../domain/layout";
 import { isSelected, selectedIn } from "../domain/selection";
 import { input, useWindow } from "../state/store";
 
@@ -29,16 +30,19 @@ export function SelectionRings({ cards }: { readonly cards: readonly CardPlaceme
   );
   return cards
     .filter((card) => card.note === editing || isSelected(selection, card.note))
-    .map(({ note, rect }) => {
-      const place: CSSProperties = {
-        ["--x" as string]: rect.x,
-        ["--y" as string]: rect.y,
-        ["--width" as string]: rect.width,
-        ["--height" as string]: rect.height,
-      };
-      return <div key={note} className="selection-ring" data-ring={note} style={place} />;
-    });
+    .map(({ note, rect }) => <Ring key={note} note={note} rect={rect} />);
 }
+
+const Ring = memo(function Ring({ note, rect }: { readonly note: NoteId; readonly rect: Rect }) {
+  const offset = useWindow((state) => draggedBy(state.input.interaction, note));
+  const place: CSSProperties = {
+    ["--x" as string]: rect.x + (offset?.x ?? 0),
+    ["--y" as string]: rect.y + (offset?.y ?? 0),
+    ["--width" as string]: rect.width,
+    ["--height" as string]: rect.height,
+  };
+  return <div className="selection-ring" data-ring={note} style={place} />;
+});
 
 function ClearIcon() {
   return (

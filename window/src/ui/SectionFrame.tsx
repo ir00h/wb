@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
+import { isLanding } from "../domain/interaction";
 import type { FramePlacement } from "../domain/layout";
+import { useWindow } from "../state/store";
 
 const MAX_DEPTH = 4;
 const UNCOLOURED_HUE = 210;
@@ -8,6 +10,7 @@ const TITLE_SHARE_OF_WIDTH = 1 / 9;
 
 export function SectionFrame({ frame }: { frame: FramePlacement }) {
   const { section, rect, depth } = frame;
+  const lit = useWindow((state) => isLanding(state.input.interaction, section.id));
   const style: CSSProperties = {
     left: rect.x,
     top: rect.y,
@@ -20,7 +23,9 @@ export function SectionFrame({ frame }: { frame: FramePlacement }) {
   };
   return (
     <div
-      className={depth > 0 ? "section nested" : "section"}
+      className={["section", depth > 0 ? "nested" : "", lit ? "drop-target" : ""]
+        .filter((name) => name !== "")
+        .join(" ")}
       data-section-body={section.id}
       style={style}
     >
