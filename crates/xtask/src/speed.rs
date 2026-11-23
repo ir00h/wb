@@ -167,7 +167,11 @@ fn build_at_commit(root: &Path, speed: &Path, commit: &str) -> Result<PathBuf, S
         }
         fs::rename(&unpacking, &source).map_err(|error| error.to_string())?;
     }
-    build(&source, &speed.join("build"))
+    build(&source, &build_folder(speed, commit))
+}
+
+fn build_folder(speed: &Path, commit: &str) -> PathBuf {
+    speed.join(format!("build-{commit}"))
 }
 
 fn wb(binary: &Path, workspace: &Path, args: &[&str]) -> Result<String, String> {
@@ -319,6 +323,15 @@ mod tests {
             "slowed by the machine alone, yet it failed\n{}\n{}",
             base.line(),
             head.line()
+        );
+    }
+
+    #[test]
+    fn each_base_commit_is_built_in_a_folder_of_its_own() {
+        let speed = Path::new("target/speed");
+        assert_ne!(
+            build_folder(speed, "c79d9526374a42b4c3c3214590c41c8f61822821"),
+            build_folder(speed, "f5ccfa6e416d7468d5657e8c8dd4050c273b081f"),
         );
     }
 
