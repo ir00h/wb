@@ -93,7 +93,7 @@ enum Command {
     Board(BoardCommand),
     #[command(
         subcommand,
-        about = "List, add, rename and move the sections of a board"
+        about = "List, add, rename, move and remove the sections of a board"
     )]
     Section(SectionCommand),
     #[command(

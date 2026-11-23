@@ -108,5 +108,67 @@
   },
   {
     "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Plots\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Early / Late\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    },\n    {\n      \"id\": \"POTS\",\n      \"name\": \"Pots\"\n    },\n    {\n      \"id\": \"INNER\",\n      \"name\": \"Pots\",\n      \"parent\": \"BEDS\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["section", "rm", "Plots"],
+    "answer": "--- stdout\n\n--- stderr\n\"Plots\" holds other sections (\"Plots / Early/Late\", \"Plots / Pots\"); remove those first, or pass --recursive to remove them too.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rm", "Plots", "--move-to", "Seed trays"],
+    "answer": "--- stdout\n\n--- stderr\n\"Plots\" holds other sections (\"Plots / Early/Late\", \"Plots / Pots\"); remove those first, or pass --recursive to remove them too.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rm", "Plots", "--recursive", "--move-to", "Plots / Pots"],
+    "answer": "--- stdout\n\n--- stderr\n--move-to \"Plots / Pots\" is being removed itself.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rm", "Plots / Pots", "--move-to", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Plots; Plots / Early/Late; Plots / Pots; Seed trays; Pots.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "rm", "Plots / Pots"],
+    "answer": "--- stdout\nRemoved 1 section; 0 notes are now in Plots\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rm", "Plots / Early/Late", "--move-to", "Seed trays", "--json"],
+    "answer": "--- stdout\n{\n  \"removed\": [\n    \"SPRING\"\n  ],\n  \"notes\": [\n    \"HERBS\"\n  ],\n  \"to\": \"Seed trays\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rm", "Plots", "--recursive", "--move-to", "Pots", "--json"],
+    "answer": "--- stdout\n{\n  \"removed\": [\n    \"BEDS\"\n  ],\n  \"notes\": [\n    \"PLANT\"\n  ],\n  \"to\": \"Pots\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION     NOTES  ID       ROLE  LAYOUT  NEXT\nSeed trays  2      TRAYS        -       -\nPots        1      POTS        -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rm", "Seed trays"],
+    "answer": "--- stdout\nRemoved 1 section; 2 notes are now in no section\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "rm", "Shed"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shed\" on this board; sections: Pots.\n--- exit 1\n"
+  },
+  {
+    "run": ["section", "list"],
+    "answer": "--- stdout\nSECTION  NOTES  ID       ROLE  LAYOUT  NEXT\nPots     1      POTS        -       -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["section", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"POTS\",\n    \"name\": \"Pots\",\n    \"path\": \"Pots\",\n    \"parent\": null,\n    \"depth\": 0,\n    \"note\": \"\",\n    \"hue\": null,\n    \"notes\": 1,\n    \"listed\": true,\n    \"default\": false,\n    \"archive\": false,\n    \"layout\": null,\n    \"next\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "list"],
+    "answer": "--- stdout\nID       TITLE       SECTION  TAGS\nCOMPOST  Compost     -        -\nHERBS  Herbs       -        -\nSEED  Seed order  -        -\nPLANT  Plant list  Pots     plan\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "show"],
+    "answer": "--- stdout\nGarden (garden)\n5 notes, 3 in no section\n<tmp>/ws/garden\n\nSECTION  NOTES  ID       ROLE  LAYOUT  NEXT\nPots     1      POTS        -       -\n\nTags: plan (1)\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: -\nColour: -\nLayout: -\nRules: nrules01 (<tmp>/ws/garden/rules-nrules01.md), read them with `wb rules`\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\n---\n\n# Herbs\n\nBasil.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Pots\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nCOMPOST 1\nHERBS 1\nPLANT 1\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"sections\": [\n    {\n      \"id\": \"POTS\",\n      \"name\": \"Pots\"\n    }\n  ]\n}\n"
   }
 ]

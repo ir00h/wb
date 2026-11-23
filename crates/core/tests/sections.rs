@@ -62,7 +62,24 @@ fn every_section_change_followed_by_its_inverse_gives_the_board_back() {
             note(&board, &format!("{path} {number}"), path);
         }
     }
+    let pots = section(&board, "Pots", Some(&raised));
+    note(&board, "Clay", "Beds / Raised / Pots");
     let changes = [
+        SectionChange::Remove {
+            section: pots.clone(),
+            recursive: false,
+            move_to: Some(shed.clone()),
+        },
+        SectionChange::Remove {
+            section: raised.clone(),
+            recursive: true,
+            move_to: None,
+        },
+        SectionChange::Remove {
+            section: beds.clone(),
+            recursive: true,
+            move_to: None,
+        },
         SectionChange::Rename {
             section: beds.clone(),
             name: Change {

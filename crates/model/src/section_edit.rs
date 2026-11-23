@@ -4,6 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::config::{BoardConfig, SectionEntry};
 use crate::edit::{Refused, StaleBase};
@@ -30,6 +31,36 @@ pub enum SectionChange {
         section: SectionId,
         parent: Change<Option<SectionId>>,
     },
+    Remove {
+        section: SectionId,
+        recursive: bool,
+        move_to: Option<SectionId>,
+    },
+    Restore {
+        sections: Vec<RemovedSection>,
+        notes: Vec<NoteBack>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct RemovedSection {
+    pub at: u32,
+    #[cfg_attr(feature = "ts", ts(type = "unknown"))]
+    pub entry: Value,
+    pub default: bool,
+    pub archive: bool,
+    pub next_of: Vec<SectionId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct NoteBack {
+    pub note: NoteId,
+    pub section: SectionId,
+    pub from: Option<SectionId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +75,9 @@ pub struct MovedNote {
 pub struct Removal {
     pub removed: Vec<SectionId>,
 }
+
+pub const NEXT_KEY: &str = "next";
+const ID_KEY: &str = "id";
 
 fn missing(id: &SectionId) -> Refused {
     Refused::NoSection(SectionRef::Id { id: id.clone() })
@@ -186,6 +220,127 @@ fn move_into(
     Ok(())
 }
 
+#[must_use]
+pub fn next_of(entry: &SectionEntry) -> Option<SectionId> {
+    entry
+        .extra
+        .get(NEXT_KEY)
+        .and_then(Value::as_str)
+        .and_then(|next| SectionId::parse(next).ok())
+}
+
+fn remove(
+    config: &mut BoardConfig,
+    id: &SectionId,
+    recursive: bool,
+    move_to: Option<&SectionId>,
+) -> Result<Removal, Refused> {
+    let sections = SectionTree::from_config(config);
+    existing(&sections, id)?;
+    let removed = inside(&sections, id);
+    if removed.len() > 1 && !recursive {
+        return Err(Invalid::HoldsSections {
+            path: path_text(&sections, id),
+            inner: removed[1..]
+                .iter()
+                .map(|inner| path_text(&sections, inner))
+                .collect(),
+        }
+        .into());
+    }
+    let to = match move_to {
+        Some(to) => {
+            existing(&sections, to)?;
+            if removed.contains(to) {
+                return Err(Invalid::MoveToRemoved {
+                    path: path_text(&sections, to),
+                }
+                .into());
+            }
+            Some(to.clone())
+        }
+        None => sections.parent_of(id).cloned(),
+    };
+    let mut former = Vec::new();
+    for gone in &removed {
+        remember(&mut former, path_text(&sections, gone));
+        for path in entry_of(config, gone)
+            .map(|entry| entry.former_paths.clone())
+            .unwrap_or_default()
+        {
+            remember(&mut former, path);
+        }
+    }
+    let kept_in = match &to {
+        Some(to) => &mut entry_mut(config, to)?.former_paths,
+        None => &mut config.former_paths,
+    };
+    for path in former {
+        remember(kept_in, path);
+    }
+    let is_removed = |named: &str| removed.iter().any(|gone| gone.as_str() == named);
+    let entries = config.sections.get_or_insert_default();
+    entries.retain(|entry| !is_removed(&entry.id));
+    for entry in entries.iter_mut() {
+        if next_of(entry).is_some_and(|next| is_removed(next.as_str())) {
+            entry.extra.remove(NEXT_KEY);
+        }
+    }
+    for role in [&mut config.default_section, &mut config.archive_section] {
+        if role.as_deref().is_some_and(is_removed) {
+            *role = None;
+        }
+    }
+    Ok(Removal { removed })
+}
+
+fn restore(config: &mut BoardConfig, sections: &[RemovedSection]) -> Result<(), Refused> {
+    let mut entries: Vec<(u32, SectionEntry)> = Vec::new();
+    for removed in sections {
+        let entry: SectionEntry = serde_json::from_value(removed.entry.clone())
+            .map_err(|_| Refused::Invalid(Invalid::UnreadableSection))?;
+        if SectionId::parse(&entry.id).is_err()
+            || entries.iter().any(|(_, kept)| kept.id == entry.id)
+        {
+            return Err(Invalid::UnreadableSection.into());
+        }
+        if entry_of(
+            config,
+            &SectionId::parse(&entry.id)
+                .map_err(|_| Refused::Invalid(Invalid::UnreadableSection))?,
+        )
+        .is_some()
+        {
+            return Err(Invalid::SectionIdTaken { id: entry.id }.into());
+        }
+        entries.push((removed.at, entry));
+    }
+    entries.sort_by_key(|(at, _)| *at);
+    let list = config.sections.get_or_insert_default();
+    for (at, entry) in entries {
+        let at = usize::try_from(at).map_or(list.len(), |at| at.min(list.len()));
+        list.insert(at, entry);
+    }
+    for removed in sections {
+        let Some(id) = removed.entry.get(ID_KEY).and_then(Value::as_str) else {
+            continue;
+        };
+        if removed.default {
+            config.default_section = Some(id.to_owned());
+        }
+        if removed.archive {
+            config.archive_section = Some(id.to_owned());
+        }
+        for entry in config.sections.get_or_insert_default().iter_mut() {
+            let named = removed.next_of.iter().any(|of| of.as_str() == entry.id);
+            if named && !entry.extra.contains_key(NEXT_KEY) {
+                entry.extra.insert(NEXT_KEY.to_owned(), Value::from(id));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn change_sections(
     config: &mut BoardConfig,
     change: &SectionChange,
@@ -193,8 +348,36 @@ pub fn change_sections(
     match change {
         SectionChange::Rename { section, name } => rename(config, section, name)?,
         SectionChange::Move { section, parent } => move_into(config, section, parent)?,
+        SectionChange::Remove {
+            section,
+            recursive,
+            move_to,
+        } => return remove(config, section, *recursive, move_to.as_ref()),
+        SectionChange::Restore { sections, .. } => restore(config, sections)?,
     }
     Ok(Removal::default())
+}
+
+fn removed_sections(before: &BoardConfig, removed: &[SectionId]) -> Vec<RemovedSection> {
+    let is_removed = |id: &str| removed.iter().any(|gone| gone.as_str() == id);
+    before
+        .section_entries()
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| is_removed(&entry.id))
+        .map(|(at, entry)| RemovedSection {
+            at: u32::try_from(at).unwrap_or(u32::MAX),
+            entry: serde_json::to_value(entry).unwrap_or(Value::Null),
+            default: before.default_section.as_deref() == Some(entry.id.as_str()),
+            archive: before.archive_section.as_deref() == Some(entry.id.as_str()),
+            next_of: before
+                .section_entries()
+                .iter()
+                .filter(|other| next_of(other).is_some_and(|next| next.as_str() == entry.id))
+                .filter_map(|other| SectionId::parse(&other.id).ok())
+                .collect(),
+        })
+        .collect()
 }
 
 #[must_use]
@@ -202,7 +385,7 @@ pub fn section_inverse(
     change: &SectionChange,
     before: &BoardConfig,
     after: &BoardConfig,
-    _moved: &[MovedNote],
+    moved: &[MovedNote],
 ) -> Option<SectionChange> {
     match change {
         SectionChange::Rename { section, .. } => Some(SectionChange::Rename {
@@ -222,6 +405,53 @@ pub fn section_inverse(
                     base: Some(parent(after)),
                     to: parent(before),
                 },
+            })
+        }
+        SectionChange::Remove {
+            section, move_to, ..
+        } => {
+            let sections = SectionTree::from_config(before);
+            let to = move_to
+                .clone()
+                .or_else(|| sections.parent_of(section).cloned());
+            let removed = inside(&sections, section);
+            let notes = moved
+                .iter()
+                .filter_map(|note| {
+                    let section = sections
+                        .resolve(&note.from)
+                        .filter(|id| removed.contains(id))?;
+                    Some(NoteBack {
+                        note: note.note.clone(),
+                        section: section.clone(),
+                        from: to.clone(),
+                    })
+                })
+                .collect();
+            Some(SectionChange::Restore {
+                sections: removed_sections(before, &removed),
+                notes,
+            })
+        }
+        SectionChange::Restore { sections, notes } => {
+            let restored: Vec<SectionId> = sections
+                .iter()
+                .filter_map(|removed| removed.entry.get(ID_KEY).and_then(Value::as_str))
+                .filter_map(|id| SectionId::parse(id).ok())
+                .collect();
+            let tree = SectionTree::from_config(after);
+            let top = restored.iter().find(|id| {
+                tree.parent_of(id)
+                    .is_none_or(|parent| !restored.contains(parent))
+            })?;
+            let move_to = notes
+                .first()
+                .and_then(|note| note.from.clone())
+                .or_else(|| tree.parent_of(top).cloned());
+            Some(SectionChange::Remove {
+                section: top.clone(),
+                recursive: true,
+                move_to,
             })
         }
     }

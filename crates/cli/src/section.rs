@@ -73,6 +73,22 @@ pub enum SectionCommand {
         )]
         parent: Option<String>,
     },
+    #[command(
+        about = "Remove a section. Its notes stay, in its parent or in --move-to",
+        long_about = "Remove a section from the config; the app removes its box and leaves the cards where they are. Its notes now name the section it sat in (or none at the top level), or --move-to. A section with sections inside it is refused unless --recursive, which removes them all and treats their notes the same way. A default or archive section that is removed is cleared.\n\nJSON: {removed: [id], notes: [id], to}"
+    )]
+    Rm {
+        #[arg(help = "The section: a path or an id")]
+        section: String,
+        #[arg(
+            long,
+            value_name = "SECTION",
+            help = "Put its notes into this section instead (a path or an id)"
+        )]
+        move_to: Option<String>,
+        #[arg(long, help = "Also remove the sections inside it")]
+        recursive: bool,
+    },
 }
 
 pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
@@ -99,6 +115,15 @@ pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
             cx.json,
             &move_into(cx, &section, parent.as_deref().unwrap_or_default())?,
             render_changed,
+        ),
+        SectionCommand::Rm {
+            section,
+            move_to,
+            recursive,
+        } => emit(
+            cx.json,
+            &remove(cx, &section, move_to.as_deref(), recursive)?,
+            render_removed,
         ),
     }
 }
@@ -412,7 +437,7 @@ fn change_sections(
     board: &BoardRef,
     change: SectionChange,
     parent: Option<&SectionId>,
-) -> Result<Vec<MovedNote>> {
+) -> Result<(Vec<SectionId>, Vec<MovedNote>)> {
     let outcome = board
         .board
         .apply(Op::ChangeSection { change })
@@ -420,12 +445,74 @@ fn change_sections(
             Error::Invalid {
                 problem: Invalid::SectionNameTaken { name },
             } => name_taken(board, &name, parent),
+            Error::Invalid {
+                problem: Invalid::HoldsSections { path, inner },
+            } => {
+                let inner: Vec<String> = inner.iter().map(|path| format!("\"{path}\"")).collect();
+                Failure(format!(
+                    "\"{path}\" holds other sections ({}); remove those first, or pass --recursive to remove them too",
+                    inner.join(", ")
+                ))
+            }
+            Error::Invalid {
+                problem: Invalid::MoveToRemoved { path },
+            } => Failure(format!("--move-to \"{path}\" is being removed itself")),
             other => Failure::from(other),
         })?;
     match outcome {
-        Outcome::SectionsChanged { moved, .. } => Ok(moved),
+        Outcome::SectionsChanged { removed, moved, .. } => Ok((removed, moved)),
         _ => fail!("the sections were written but cannot be read back"),
     }
+}
+
+fn ids<T: ToString>(items: impl IntoIterator<Item = T>) -> Vec<String> {
+    items.into_iter().map(|item| item.to_string()).collect()
+}
+
+#[derive(Debug, Serialize)]
+pub struct SectionsRemoved {
+    pub removed: Vec<String>,
+    pub notes: Vec<String>,
+    pub to: Option<String>,
+}
+
+fn remove(
+    cx: &Context,
+    text: &str,
+    move_to: Option<&str>,
+    recursive: bool,
+) -> Result<SectionsRemoved> {
+    let board = cx.board()?;
+    let sections = board.sections()?;
+    let id = found(&sections, text)?;
+    let move_to = match move_to {
+        Some(text) => Some(found(&sections, text)?),
+        None => None,
+    };
+    let to = move_to
+        .clone()
+        .or_else(|| sections.parent_of(&id).cloned())
+        .map(|to| path_text(&sections, &to));
+    let change = SectionChange::Remove {
+        section: id,
+        recursive,
+        move_to,
+    };
+    let (removed, moved) = change_sections(&board, change, None)?;
+    Ok(SectionsRemoved {
+        removed: ids(removed),
+        notes: ids(moved.into_iter().map(|moved| moved.note)),
+        to,
+    })
+}
+
+fn render_removed(removed: &SectionsRemoved) -> String {
+    format!(
+        "Removed {}; {} now in {}",
+        count(removed.removed.len(), "section", "sections"),
+        count(removed.notes.len(), "note is", "notes are"),
+        removed.to.as_deref().unwrap_or("no section")
+    )
 }
 
 fn changed(
@@ -435,15 +522,12 @@ fn changed(
     change: SectionChange,
     parent: Option<&SectionId>,
 ) -> Result<Changed> {
-    let moved = change_sections(board, change, parent)?;
+    let (_, moved) = change_sections(board, change, parent)?;
     Ok(Changed {
         to: path_text(&board.sections()?, id),
         id: id.to_string(),
         from,
-        notes: moved
-            .into_iter()
-            .map(|moved| moved.note.to_string())
-            .collect(),
+        notes: ids(moved.into_iter().map(|moved| moved.note)),
     })
 }
 

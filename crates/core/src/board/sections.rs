@@ -1,7 +1,8 @@
 use std::fs::File;
 
 use wb_model::{
-    Error, Follow, MovedNote, Outcome, Refused, SectionChange, SectionTree, change_sections,
+    Error, Follow, MovedNote, NoteBack, Outcome, Refused, SectionChange, SectionTree, StaleBase,
+    change_sections,
 };
 
 use super::Board;
@@ -33,12 +34,37 @@ impl Board {
                 sections: self.sections()?.nodes(),
             });
         };
+        if let SectionChange::Restore { notes, .. } = change {
+            for back in notes {
+                self.bring_back(back)?;
+            }
+        }
         let moved = self.sweep()?;
         Ok(Outcome::SectionsChanged {
             sections: self.sections()?.nodes(),
             removed: removal.removed,
             moved,
         })
+    }
+
+    fn bring_back(&self, back: &NoteBack) -> Result<(), Error> {
+        let answer = self.change_note(&back.note, |note, sections| {
+            let now = note
+                .placement
+                .section
+                .as_ref()
+                .and_then(|path| sections.resolve(path));
+            if now != back.from.as_ref() {
+                return Err(StaleBase::Place.into());
+            }
+            let mut moved = note.clone();
+            moved.placement.section = sections.path_of(&back.section);
+            Ok(moved)
+        });
+        match answer {
+            Ok(_) | Err(Error::NoteNotFound { .. }) => Ok(()),
+            Err(error) => Err(error),
+        }
     }
 
     pub(super) fn sweep(&self) -> Result<Vec<MovedNote>, Error> {

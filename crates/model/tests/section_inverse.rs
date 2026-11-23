@@ -29,6 +29,7 @@ impl Dice {
 
 fn board(dice: &mut Dice) -> BoardConfig {
     let mut config = BoardConfig::default();
+    let id = |at: usize| IDS[at].to_owned();
     for (at, id) in IDS.iter().enumerate() {
         let id = SectionId::parse(id).expect("id");
         let parent = (at > 0 && dice.below(3) > 0)
@@ -43,11 +44,32 @@ fn board(dice: &mut Dice) -> BoardConfig {
                 .expect("a free name");
         }
     }
+    config.default_section = Some(id(dice.below(IDS.len())));
+    config.archive_section = Some(id(dice.below(IDS.len())));
+    for entry in config.sections.iter_mut().flatten() {
+        if dice.below(2) == 0 {
+            entry
+                .extra
+                .insert("next".to_owned(), id(dice.below(IDS.len())).into());
+        }
+        if dice.below(3) == 0 {
+            entry
+                .extra
+                .insert("layout".to_owned(), serde_json::json!({ "view": "list" }));
+        }
+    }
     config
 }
 
 fn change(dice: &mut Dice) -> SectionChange {
     let section = dice.id();
+    if dice.below(3) == 0 {
+        return SectionChange::Remove {
+            section,
+            recursive: dice.below(2) == 0,
+            move_to: (dice.below(2) == 0).then(|| dice.id()),
+        };
+    }
     if dice.below(2) == 0 {
         SectionChange::Rename {
             section,

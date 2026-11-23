@@ -77,6 +77,12 @@ impl Garden {
             .expect("a section")
     }
 
+    fn has(&self, path: &str) -> bool {
+        self.sections()
+            .resolve(&SectionPath::parse(path).expect("path"))
+            .is_some()
+    }
+
     fn membership(&self) -> BTreeMap<String, Option<SectionId>> {
         let sections = self.sections();
         folder::scan(self.board.folder())
@@ -122,12 +128,21 @@ fn unarm(moment: Moment) {
     crate::replace::hook::run(moment, std::path::Path::new(""));
 }
 
-fn every_kill_point(name: &str, change: impl Fn(&Garden) -> SectionChange, renamed: &[&str]) {
+fn every_kill_point(
+    name: &str,
+    change: impl Fn(&Garden) -> SectionChange,
+    moves: &[(&str, Option<&str>)],
+    finished: impl Fn(&Garden) -> bool,
+) {
     let mut kills = 0;
     for moment in [Moment::BeforeTheLastLook, Moment::AfterTheLastLook] {
         for point in 0.. {
             let garden = Garden::new(&format!("{name}-{point}"));
             let before = garden.membership();
+            let goes_to: BTreeMap<SectionId, Option<SectionId>> = moves
+                .iter()
+                .map(|(from, to)| (garden.id_of(from), to.map(|to| garden.id_of(to))))
+                .collect();
             let change = change(&garden);
             killed_at(point, moment);
             let board = garden.board.clone();
@@ -153,25 +168,32 @@ fn every_kill_point(name: &str, change: impl Fn(&Garden) -> SectionChange, renam
                         .all(|entry| entry.former_paths.is_empty()),
                 "point {point}: the next command left former paths: {config:?}"
             );
-            let after = garden.membership();
+            let finished = finished(&garden);
+            let mut after = garden.membership();
             assert_eq!(
                 after.len(),
                 before.len() + 1,
                 "point {point}: a note was lost"
             );
-            for (id, section) in &before {
-                assert_eq!(
-                    after.get(id),
-                    Some(section),
-                    "point {point}: note {id} changed section"
-                );
-            }
-            let finished = renamed.iter().all(|path| {
-                garden
-                    .sections()
-                    .resolve(&SectionPath::parse(path).expect("path"))
-                    .is_some()
-            });
+            after.retain(|id, _| before.contains_key(id));
+            let expected: BTreeMap<String, Option<SectionId>> = if finished {
+                before
+                    .iter()
+                    .map(|(id, section)| {
+                        let section = match section.as_ref().and_then(|id| goes_to.get(id)) {
+                            Some(to) => to.clone(),
+                            None => section.clone(),
+                        };
+                        (id.clone(), section)
+                    })
+                    .collect()
+            } else {
+                before.clone()
+            };
+            assert_eq!(
+                after, expected,
+                "point {point}: notes are not where they belong"
+            );
             if applied.is_ok() {
                 assert!(finished, "the change itself did not finish");
                 break;
@@ -193,7 +215,8 @@ fn a_rename_killed_at_any_point_is_finished_by_the_next_writing_command() {
                 to: "Plots".to_owned(),
             },
         },
-        &["Plots / Raised"],
+        &[],
+        |garden| garden.has("Plots / Raised"),
     );
 }
 
@@ -208,6 +231,35 @@ fn a_move_killed_at_any_point_is_finished_by_the_next_writing_command() {
                 to: Some(garden.id_of("Shed")),
             },
         },
-        &["Shed / Beds / Raised"],
+        &[],
+        |garden| garden.has("Shed / Beds / Raised"),
+    );
+}
+
+#[test]
+fn a_removal_killed_at_any_point_is_finished_by_the_next_writing_command() {
+    every_kill_point(
+        "remove",
+        |garden| SectionChange::Remove {
+            section: garden.id_of("Beds"),
+            recursive: true,
+            move_to: Some(garden.id_of("Shed")),
+        },
+        &[("Beds", Some("Shed")), ("Beds / Raised", Some("Shed"))],
+        |garden| !garden.has("Beds"),
+    );
+}
+
+#[test]
+fn a_removal_to_no_section_killed_at_any_point_is_finished_by_the_next_writing_command() {
+    every_kill_point(
+        "remove-top",
+        |garden| SectionChange::Remove {
+            section: garden.id_of("Beds"),
+            recursive: true,
+            move_to: None,
+        },
+        &[("Beds", None), ("Beds / Raised", None)],
+        |garden| !garden.has("Beds"),
     );
 }

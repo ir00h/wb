@@ -1,3 +1,4 @@
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -64,6 +65,11 @@ pub enum Error {
     NoBoardToOpen,
 }
 
+fn quoted(paths: &[String]) -> String {
+    let quoted: Vec<String> = paths.iter().map(|path| format!("\"{path}\"")).collect();
+    quoted.join(", ")
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Error, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -76,6 +82,17 @@ pub enum Invalid {
     EmptySectionName,
     #[error("\"{path}\" cannot move into itself or a section inside it")]
     MoveIntoItself { path: String },
+    #[error(
+        "\"{path}\" holds other sections ({}); remove those first, or remove them with it",
+        quoted(inner)
+    )]
+    HoldsSections { path: String, inner: Vec<String> },
+    #[error("the section \"{path}\" its notes would go to is being removed itself")]
+    MoveToRemoved { path: String },
+    #[error("a section with the id `{id}` is on the board already")]
+    SectionIdTaken { id: String },
+    #[error("a removed section to bring back cannot be read")]
+    UnreadableSection,
     #[error("a section called `{name}` already exists there; pick another name")]
     SectionNameTaken { name: String },
     #[error(
