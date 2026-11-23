@@ -367,6 +367,7 @@ try {
         `drag   ${selected} cards from (${grab.x}, ${grab.y}) at zoom ${zoom.toFixed(3)}`,
       );
     }
+    const storedBefore = await app.operations();
     await app.evaluate(installRecorder);
     const from: Point =
       grab ??
@@ -389,7 +390,17 @@ try {
     const pan = summary(segments[moving]);
     console.log(line("rest", rest));
     console.log(line(moving, pan));
-    const written = (await app.operations()).filter((operation) => operation.kind !== "saveView");
+    const written = (await app.operations()).filter(
+      (operation) =>
+        operation.kind !== "saveView" &&
+        !storedBefore.some(
+          (before) =>
+            before.kind === operation.kind &&
+            before.note === operation.note &&
+            before.outcome === operation.outcome &&
+            before.count === operation.count,
+        ),
+    );
     if (written.length > 0) {
       throw new Error(`the moves wrote to the board: ${JSON.stringify(written)}`);
     }
