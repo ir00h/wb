@@ -346,7 +346,7 @@ export function Canvas({ snapshot, problem }: Props) {
     }
   };
   const onContextMenu = (event: MouseEvent) => {
-    if (["card", "empty", "sectionTitle"].includes(targetOf(event.target))) {
+    if (targetOf(event.target) !== "text") {
       event.preventDefault();
     }
   };

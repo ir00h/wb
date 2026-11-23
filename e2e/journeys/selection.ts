@@ -280,6 +280,66 @@ async function ringWhile(
     : `${name}: ${off.length} of ${frames.length} frames show the ring off its width or off its card on screen, first [ms, zoom, ring px, edge px, px between ring and card]: ${JSON.stringify(off.slice(0, 4))}`;
 }
 
+const NO_MENU_ON = [
+  "[data-selection-count]",
+  ".selection-bar",
+  "[data-clear-selection]",
+  ".canvas",
+  "[data-card]",
+];
+
+function menusPrevented(selectors: readonly string[]): [string, boolean][] {
+  return selectors.map((selector) => {
+    const element = document.querySelector(selector);
+    if (element === null) {
+      return [selector, false];
+    }
+    const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+    element.dispatchEvent(menu);
+    return [selector, menu.defaultPrevented];
+  });
+}
+
+type Presses = { __presses?: Record<string, number> };
+
+function countPresses(): null {
+  const page = window as unknown as Presses;
+  const counts: Record<string, number> = {};
+  page.__presses = counts;
+  for (const kind of ["pointerdown", "pointerup", "contextmenu"]) {
+    window.addEventListener(kind, () => {
+      counts[kind] = (counts[kind] ?? 0) + 1;
+    });
+  }
+  return null;
+}
+
+async function rightDragFrom(app: RunningApp, selector: string) {
+  await app.evaluate(countPresses);
+  const from = await centreOf(app, selector);
+  const to = { x: from.x - 100, y: from.y + 200 };
+  await app.pointer(from, "down", { button: "right" });
+  await app.pointer({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, "drag", {
+    button: "right",
+  });
+  await app.pointer(to, "up", { button: "right" });
+  const seen = await app
+    .waitFor(
+      () => {
+        const counts = (window as unknown as Presses).__presses ?? {};
+        return counts.pointerup === 1 ? counts : null;
+      },
+      { timeout: 3_000 },
+    )
+    .catch(async () => {
+      const counts = await app.evaluate(() => (window as unknown as Presses).__presses ?? {});
+      throw new Error(
+        `a right drag from ${selector} never reached its release in the page; it saw ${JSON.stringify(counts)}`,
+      );
+    });
+  assert.deepEqual(seen, { pointerdown: 1, contextmenu: 1, pointerup: 1 });
+}
+
 function middle(card: PageCard): Point {
   return { x: card.box.x + card.box.width / 2, y: card.box.y + card.box.height / 2 };
 }
@@ -332,6 +392,13 @@ export const selection: Journey = {
     await app.press("KeyA", { modifiers: ["Meta"] });
     await selectionIs(app, all, "5 cards selected");
     await clickChangesNothing(app, "[data-selection-count]", all, "5 cards selected");
+    assert.deepEqual(
+      await app.evaluate(menusPrevented, NO_MENU_ON),
+      NO_MENU_ON.map((selector) => [selector, true]),
+      "a right press on the canvas opens no menu of the web view",
+    );
+    await rightDragFrom(app, "[data-selection-count]");
+    await selectionIs(app, all, "5 cards selected");
     const cursors = await app.evaluate(() =>
       [".selection-bar", "[data-selection-count]"].map((selector) => [
         selector,
