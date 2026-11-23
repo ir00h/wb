@@ -302,13 +302,11 @@ impl Board {
                 .last()
                 .map(|entry| (entry.name.clone(), entry.note.clone()))
                 .unwrap_or_default();
-            let free_cards = SectionTree::from_config(config).lets_cards_keep_their_place(&id);
             Ok(SectionNode {
                 id,
                 name,
                 note,
                 hue,
-                free_cards,
                 children: Vec::new(),
             })
         })?;

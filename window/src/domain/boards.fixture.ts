@@ -31,14 +31,7 @@ export function section(
   name: string,
   children: readonly SectionNode[] = [],
 ): SectionNode {
-  return {
-    id: sectionId(id),
-    name,
-    note: "",
-    hue: null,
-    freeCards: true,
-    children: [...children],
-  };
+  return { id: sectionId(id), name, note: "", hue: null, children: [...children] };
 }
 
 export function board(

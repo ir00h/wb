@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, readFile } from "node:fs/promises";
+import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Box, centreOf, launchGarden, type PageBoard, readBoard } from "../board-page.ts";
 import type { Driver, Journey, OperationCount, Point, RunningApp } from "../driver.ts";
-import { BOARD, type Garden } from "../garden.ts";
+import { BOARD, type Garden, plantGarden, wb } from "../garden.ts";
 
 const HALF_A_PIXEL = 0.5;
 const DRAG_STEPS = 6;
@@ -186,3 +186,154 @@ export const placement: Journey = {
     }
   },
 };
+
+function storedGarden(garden: Garden): Json {
+  const { beds, raised, harvest } = garden.sections;
+  const { plants, tomato, peas, swap } = garden.notes;
+  return {
+    version: 2,
+    name: "Garden",
+    cards: {
+      [plants]: { x: 60.0, y: 100.0, section: beds, noteSection: "Beds" },
+      [tomato]: { x: 360.0, y: 160.0, section: raised, noteSection: "Beds / Raised beds" },
+      [peas]: { x: 740.0, y: 100.0, section: harvest, noteSection: "Harvest" },
+      [swap]: { x: 1100.0, y: 60.0, noteSection: "" },
+    },
+    sections: {
+      [beds]: { name: "Beds", note: "", hue: 120.0, x: 40.0, y: 40.0, w: 620.0, h: 420.0 },
+      [raised]: {
+        name: "Raised beds",
+        note: "",
+        parent: beds,
+        hue: 210.0,
+        x: 340.0,
+        y: 100.0,
+        w: 300.0,
+        h: 300.0,
+      },
+      [harvest]: { name: "Harvest", note: "", hue: 40.0, x: 720.0, y: 40.0, w: 300.0, h: 300.0 },
+    },
+    configSections: [beds, raised, harvest],
+  };
+}
+
+function overlapping(page: PageBoard): string[] {
+  const found: string[] = [];
+  page.cards.forEach((card, index) => {
+    for (const other of page.cards.slice(index + 1)) {
+      const [a, b] = [card.box, other.box];
+      if (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+      ) {
+        found.push(`${card.title} x ${other.title}`);
+      }
+    }
+  });
+  return found;
+}
+
+function innermostUnder(page: PageBoard, card: Box): string | null {
+  const centre = { x: card.x + card.width / 2, y: card.y + card.height / 2 };
+  const under = page.frames
+    .filter(
+      ({ box }) =>
+        centre.x >= box.x &&
+        centre.x <= box.x + box.width &&
+        centre.y >= box.y &&
+        centre.y <= box.y + box.height,
+    )
+    .sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height);
+  return under[0]?.id ?? null;
+}
+
+export const storedBoard: Journey = {
+  name: "a stored board is drawn as stored, and a note from outside lands on free space",
+  async run(driver) {
+    const planted: { garden?: Garden; file?: Json } = {};
+    const app = await driver.launch({
+      prepare: async (workspace) => {
+        const garden = await plantGarden(workspace);
+        planted.garden = garden;
+        planted.file = storedGarden(garden);
+        await writeFile(
+          join(workspace, BOARD, "board.json"),
+          `${JSON.stringify(planted.file, null, 2)}\n`,
+        );
+      },
+    });
+    const { garden } = planted;
+    assert.ok(garden !== undefined);
+    const page = await readBoard(app);
+    const beds = boxOf(page, garden.sections.beds);
+    const origin = { x: beds.x - 40, y: beds.y - 40 };
+    const stored = cardsIn(planted.file ?? {});
+    for (const [id, at] of Object.entries(stored)) {
+      const box = boxOf(page, id);
+      assert.ok(
+        Math.abs(box.x - origin.x - at.x) <= HALF_A_PIXEL &&
+          Math.abs(box.y - origin.y - at.y) <= HALF_A_PIXEL,
+        `${id} is drawn at its stored place: ${JSON.stringify(box)} against ${JSON.stringify(at)}`,
+      );
+    }
+
+    const added = JSON.parse(
+      await wb(
+        app.workspace,
+        "note",
+        "add",
+        "--title",
+        "Bean poles",
+        "--section",
+        "Harvest",
+        "--body",
+        "Six.",
+        "--json",
+      ),
+    ).id as string;
+    await app.waitFor(
+      (id) => document.querySelector(`[data-card="${id}"]`) !== null,
+      { timeout: 5_000 },
+      added,
+    );
+    await wb(app.workspace, "note", "mv", garden.notes.tomato, "--section", "Harvest");
+    const tomato = garden.notes.tomato;
+    const harvest = garden.sections.harvest;
+    const deadline = Date.now() + 5_000;
+    let now = await readBoard(app);
+    while (innermostUnder(now, boxOf(now, tomato)) !== harvest && Date.now() < deadline) {
+      now = await readBoard(app);
+    }
+    assert.equal(innermostUnder(now, boxOf(now, added)), harvest, "the added note is in Harvest");
+    assert.equal(innermostUnder(now, boxOf(now, tomato)), harvest, "the moved note is in Harvest");
+    assert.deepEqual(overlapping(now), [], "no card is drawn over another");
+    assert.deepEqual(
+      moved(boxesOf(page), boxesOf(now), new Set([tomato, harvest])),
+      [],
+      "nothing else moved",
+    );
+    const again = await relaunched(driver, app);
+    assert.deepEqual(
+      moved(boxesOf(now), boxesOf(await readBoard(again)), new Set()),
+      [],
+      "a restart draws the free places where they were",
+    );
+    await again.quit();
+    await app.quit();
+  },
+};
+
+function cardsIn(file: Json): Record<string, Point> {
+  const cards = file.cards;
+  if (typeof cards !== "object" || cards === null) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(cards as Record<string, { x: number; y: number }>).map(([id, at]) => [
+      id,
+      { x: at.x, y: at.y },
+    ]),
+  );
+}

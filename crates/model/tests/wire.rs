@@ -27,7 +27,6 @@ fn section(id: &str, name: &str) -> SectionNode {
         name: name.to_owned(),
         note: String::new(),
         hue: None,
-        free_cards: true,
         children: Vec::new(),
     }
 }

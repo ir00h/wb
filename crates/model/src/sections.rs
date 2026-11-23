@@ -3,7 +3,6 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::config::BoardConfig;
 use crate::id::SectionId;
@@ -17,7 +16,6 @@ pub struct SectionNode {
     pub name: String,
     pub note: String,
     pub hue: Option<f64>,
-    pub free_cards: bool,
     pub children: Vec<SectionNode>,
 }
 
@@ -49,8 +47,6 @@ struct Section {
     note: String,
     parent: Option<SectionId>,
     hue: Option<f64>,
-    layout: Option<Value>,
-    free_cards: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -78,8 +74,6 @@ impl SectionTree {
                     .as_deref()
                     .and_then(|parent| SectionId::parse(parent).ok()),
                 hue: entry.hue.as_ref().and_then(serde_json::Number::as_f64),
-                layout: entry.extra.get(LAYOUT_KEY).cloned(),
-                free_cards: true,
             });
         }
         let parents: Vec<Option<SectionId>> = listed
@@ -88,13 +82,6 @@ impl SectionTree {
             .collect();
         for (section, parent) in listed.iter_mut().zip(parents) {
             section.parent = parent;
-        }
-        let free: Vec<bool> = listed
-            .iter()
-            .map(|section| cards_keep_their_place(&listed, section, config.layout.as_ref()))
-            .collect();
-        for (section, free) in listed.iter_mut().zip(free) {
-            section.free_cards = free;
         }
         SectionTree { sections: listed }
     }
@@ -142,11 +129,6 @@ impl SectionTree {
     }
 
     #[must_use]
-    pub fn lets_cards_keep_their_place(&self, id: &SectionId) -> bool {
-        self.get(id).is_none_or(|section| section.free_cards)
-    }
-
-    #[must_use]
     pub fn nodes(&self) -> Vec<SectionNode> {
         self.nodes_inside(None)
     }
@@ -158,7 +140,6 @@ impl SectionTree {
                 name: section.name.clone(),
                 note: section.note.clone(),
                 hue: section.hue,
-                free_cards: section.free_cards,
                 children: self.nodes_inside(Some(&section.id)),
             })
             .collect()
@@ -200,47 +181,4 @@ fn parent_outside_loops(listed: &[Section], section: &Section) -> Option<Section
         }
     }
     Some(parent.id.clone())
-}
-
-const LAYOUT_KEY: &str = "layout";
-const VIEW_KEY: &str = "view";
-const CARD_COLUMNS_KEY: &str = "cardColumns";
-const CARD_ORDER_KEY: &str = "cardOrder";
-const HEIGHT_KEY: &str = "height";
-const MAX_KEY: &str = "max";
-const SHORTENED_VIEWS: [&str; 2] = ["compact", "list"];
-const SORTED_ORDERS: [&str; 5] = ["title", "title-desc", "tag", "date", "date-desc"];
-
-fn cards_keep_their_place(listed: &[Section], section: &Section, board: Option<&Value>) -> bool {
-    let mut around: Vec<Option<&Value>> = Vec::new();
-    let mut parent = section.parent.as_ref();
-    for _ in 0..listed.len() {
-        let Some(above) = parent.and_then(|id| listed.iter().find(|other| &other.id == id)) else {
-            break;
-        };
-        around.push(above.layout.as_ref());
-        parent = above.parent.as_ref();
-    }
-    around.push(board);
-    let own = section.layout.as_ref();
-    let inherited = |key: &str| {
-        core::iter::once(own)
-            .chain(around.iter().copied())
-            .find_map(|layout| layout?.get(key).filter(|value| !value.is_null()))
-    };
-    let named = |key: &str, values: &[&str]| {
-        inherited(key)
-            .and_then(Value::as_str)
-            .is_some_and(|value| values.contains(&value))
-    };
-    let view_is_whole_cards = !named(VIEW_KEY, &SHORTENED_VIEWS);
-    let no_columns = inherited(CARD_COLUMNS_KEY)
-        .and_then(Value::as_f64)
-        .is_none_or(|columns| columns <= 0.0);
-    let ordered_by_hand = !named(CARD_ORDER_KEY, &SORTED_ORDERS);
-    let no_height_limit = own
-        .and_then(|layout| layout.get(HEIGHT_KEY))
-        .and_then(|height| height.get(MAX_KEY))
-        .is_none_or(Value::is_null);
-    view_is_whole_cards && no_columns && ordered_by_hand && no_height_limit
 }

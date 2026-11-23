@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import { CARD_WIDTH, contains, type Layout, layout, sectionUnder } from "./layout";
+import { CARD_WIDTH, contains, type Layout, layout, overlaps, sectionUnder } from "./layout";
 
 const garden = board(
   [section("s1", "Beds", [section("s2", "Raised beds")]), section("s3", "Harvest")],
@@ -113,78 +113,112 @@ const at = (placed: Layout, id: string) => {
   return [x, y];
 };
 
-describe("layout of stored positions", () => {
+const FULL_CARDS: Readonly<Record<string, readonly [number, number]>> = {
+  n1: [60, 100],
+  n2: [460, 120],
+  n3: [1000, 90],
+  n5: [1000, 300],
+  n4: [1500, 40],
+  n6: [1500, 400],
+};
+
+const FULL_FRAMES: Readonly<Record<string, readonly [number, number, number, number]>> = {
+  s1: [40, 40, 700, 500],
+  s2: [440, 80, 280, 300],
+  s3: [980, 40, 300, 420],
+};
+
+function without<T>(record: Readonly<Record<string, T>>, ...ids: string[]): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([id]) => !ids.includes(id)));
+}
+
+function overlapping(placed: Layout): string[] {
+  const found: string[] = [];
+  placed.cards.forEach((card, index) => {
+    for (const other of placed.cards.slice(index + 1)) {
+      if (overlaps(card.rect, other.rect)) {
+        found.push(`${card.note} x ${other.note}`);
+      }
+    }
+  });
+  return found;
+}
+
+describe("a board with something stored", () => {
   const heights = new Map(garden.notes.map((entry) => [entry.id, 100]));
 
-  it("draws a board whose cards and sections are all stored where they are stored", () => {
-    const placed = layout(
-      stored(
-        garden,
-        { n1: [60, 100], n2: [460, 120], n3: [1000, 90], n5: [1000, 300], n4: [1500, 40] },
-        { s1: [40, 40, 700, 500], s2: [440, 80, 280, 300], s3: [980, 40, 300, 420] },
-      ),
-      heights,
-    );
-    expect(at(placed, "n1")).toEqual([60, 100]);
-    expect(at(placed, "n2")).toEqual([460, 120]);
-    expect(at(placed, "n3")).toEqual([1000, 90]);
-    expect(at(placed, "n5")).toEqual([1000, 300]);
-    expect(at(placed, "n4")).toEqual([1500, 40]);
-    expect(frameOf(placed, "s1").rect).toEqual({ x: 40, y: 40, width: 700, height: 500 });
-    expect(frameOf(placed, "s3").rect).toEqual({ x: 980, y: 40, width: 300, height: 420 });
+  it("draws every card and section exactly where they are stored", () => {
+    const placed = layout(stored(garden, FULL_CARDS, FULL_FRAMES), heights);
+    for (const [id, [x, y]] of Object.entries(FULL_CARDS)) {
+      expect(at(placed, id), id).toEqual([x, y]);
+    }
+    for (const [id, [x, y, width, height]] of Object.entries(FULL_FRAMES)) {
+      expect(frameOf(placed, id).rect, id).toEqual({ x, y, width, height });
+    }
     expect(cardOf(placed, "n2").section).toBe("s2");
-    expect(cardOf(placed, "n6").stored).toBeNull();
   });
 
-  it("flows a card whose stored position lies outside the section its file names", () => {
-    const placed = layout(stored(garden, { n3: [60, 100] }), heights);
-    const flowing = layout(garden, heights);
-    expect(cardOf(placed, "n3").rect).toEqual(cardOf(flowing, "n3").rect);
-    expect(cardOf(placed, "n3").stored).toEqual({ x: 60, y: 100 });
+  it("gives a card without a stored place a free place under the column of its section", () => {
+    const placed = layout(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), heights);
+    expect(at(placed, "n5")).toEqual([1000, 90 + 100 + 12]);
+    expect(overlapping(placed)).toEqual([]);
+    expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n5").rect)).toBe(true);
+    expect(frameOf(placed, "s1").rect).toEqual({ x: 40, y: 40, width: 700, height: 500 });
   });
 
-  it("keeps a card dropped in its own section where it was dropped and grows the frame", () => {
-    const flowing = layout(garden, heights);
-    const harvest = frameOf(flowing, "s3").rect;
-    const drop = { x: harvest.x + 100, y: harvest.y + harvest.height - 60 };
-    const placed = layout(stored(garden, { n3: [drop.x, drop.y] }), heights);
-    expect(at(placed, "n3")).toEqual([drop.x, drop.y]);
-    expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n3").rect)).toBe(true);
-    expect(cardOf(placed, "n5").rect.y).toBe(cardOf(flowing, "n3").rect.y);
+  it("moves a card whose stored place lies in another section's box into its own", () => {
+    const placed = layout(stored(garden, { ...FULL_CARDS, n5: [470, 250] }, FULL_FRAMES), heights);
+    expect(sectionUnder(placed.frames, cardOf(placed, "n5").rect)).toBe("s3");
+    expect(overlapping(placed)).toEqual([]);
+    expect(cardOf(placed, "n5").stored).toEqual({ x: 470, y: 250 });
   });
 
-  it("keeps a loose card outside every frame and flows one stored inside a frame", () => {
-    const placed = layout(stored(garden, { n4: [40, 2000], n6: [60, 100] }), heights);
-    expect(at(placed, "n4")).toEqual([40, 2000]);
+  it("starts a new column when the column would grow taller than the cap", () => {
+    const tall = new Map(heights).set(noteId("n3"), 700);
+    const placed = layout(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), tall);
+    expect(at(placed, "n5")).toEqual([1000 + CARD_WIDTH + 20, 60]);
+    expect(overlapping(placed)).toEqual([]);
+  });
+
+  it("puts the first card of an empty section at its inner corner, below its nested boxes", () => {
+    const placed = layout(stored(garden, without(FULL_CARDS, "n1"), FULL_FRAMES), heights);
+    expect(at(placed, "n1")).toEqual([60, 380 + 12]);
+    expect(sectionUnder(placed.frames, cardOf(placed, "n1").rect)).toBe("s1");
+  });
+
+  it("puts a loose card without a place right of everything, outside every frame", () => {
+    const placed = layout(stored(garden, without(FULL_CARDS, "n6"), FULL_FRAMES), heights);
     const lost = cardOf(placed, "n6");
-    expect(lost.rect.x).toBe(cardOf(layout(garden, heights), "n6").rect.x);
-    expect(at(placed, "n6")).not.toEqual([60, 100]);
-    expect(placed.frames.some((frame) => contains(frame.rect, lost.rect))).toBe(false);
+    expect(lost.section).toBeNull();
+    expect(at(placed, "n6")).toEqual([1500 + CARD_WIDTH + 140, 40]);
+    expect(placed.frames.some((frame) => overlaps(frame.rect, lost.rect))).toBe(false);
   });
 
-  it("flows the cards of a section whose layout or notes order them", () => {
-    const flowing = layout(garden, heights);
-    const harvest = frameOf(flowing, "s3").rect;
-    const drop: Readonly<Record<string, readonly [number, number]>> = {
-      n3: [harvest.x + 30, harvest.y + 200],
-    };
-    const arranged: BoardSnapshot = {
-      ...garden,
-      sections: garden.sections.map((entry) =>
-        entry.id === "s3" ? { ...entry, freeCards: false } : entry,
-      ),
-    };
-    expect(cardOf(layout(stored(arranged, drop), heights), "n3").rect).toEqual(
-      cardOf(flowing, "n3").rect,
-    );
-    const ordered: BoardSnapshot = {
-      ...garden,
-      notes: garden.notes.map((entry) => (entry.id === "n5" ? { ...entry, order: 2 } : entry)),
-    };
-    expect(at(layout(stored(ordered, drop), heights), "n3")).not.toEqual(drop.n3);
+  it("gives a section without a stored box a place right of the board or inside its parent", () => {
+    const placed = layout(stored(garden, FULL_CARDS, without(FULL_FRAMES, "s3", "s2")), heights);
+    const beds = frameOf(placed, "s1").rect;
+    expect(frameOf(placed, "s3").rect.x).toBeGreaterThan(1500 + CARD_WIDTH);
+    expect(contains(beds, frameOf(placed, "s2").rect)).toBe(true);
+    expect(overlapping(placed)).toEqual([]);
   });
 
-  it("never shows a kept card inside a frame other than its own", () => {
+  it("grows a stored box on every side to hold a card dropped at its edge, and nothing else", () => {
+    const placed = layout(stored(garden, { ...FULL_CARDS, n3: [960, 20] }, FULL_FRAMES), heights);
+    expect(at(placed, "n3")).toEqual([960, 20]);
+    expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n3").rect)).toBe(true);
+    expect(frameOf(placed, "s1").rect).toEqual({ x: 40, y: 40, width: 700, height: 500 });
+  });
+
+  it("gives free places that do not depend on the order the notes arrived in", () => {
+    const board = stored(garden, without(FULL_CARDS, "n5", "n3", "n6"), FULL_FRAMES);
+    const placed = layout(board, heights);
+    const reversed = layout({ ...board, notes: [...board.notes].reverse() }, heights);
+    for (const id of ["n3", "n5", "n6"]) {
+      expect(cardOf(reversed, id).rect, id).toEqual(cardOf(placed, id).rect);
+    }
+  });
+
+  it("never draws a card in another section's box and never puts a free card over another", () => {
     let seed = 7;
     const next = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
@@ -196,37 +230,23 @@ describe("layout of stored positions", () => {
           .filter(() => next() < 0.7)
           .map((entry) => [entry.id, [next() * 1600, next() * 700] as const]),
       );
-      const placed = layout(stored(garden, cards), heights);
+      const frames = next() < 0.5 ? FULL_FRAMES : without(FULL_FRAMES, "s2");
+      const placed = layout(stored(garden, cards, frames), heights);
       for (const card of placed.cards) {
-        const own = card.section;
-        const under = sectionUnder(placed.frames, card.rect);
-        if (
-          card.stored !== null &&
-          card.rect.x === card.stored.x &&
-          card.rect.y === card.stored.y
-        ) {
-          expect(under, `round ${round} ${card.note}`).toBe(own);
-        } else if (own !== null) {
-          expect(contains(frameOf(placed, own).rect, card.rect), `round ${round}`).toBe(true);
+        const kept =
+          card.stored !== null && card.rect.x === card.stored.x && card.rect.y === card.stored.y;
+        if (kept) {
+          continue;
         }
+        expect(sectionUnder(placed.frames, card.rect), `round ${round} ${card.note}`).toBe(
+          card.section,
+        );
+        const others = placed.cards.filter((other) => other !== card);
+        expect(
+          others.some((other) => overlaps(other.rect, card.rect)),
+          `round ${round} ${card.note}`,
+        ).toBe(false);
       }
     }
-  });
-});
-
-describe("a frame around a card dropped at its edge", () => {
-  const heights = new Map(garden.notes.map((entry) => [entry.id, 100]));
-
-  it("grows on every side to hold the whole card", () => {
-    const harvest = frameOf(layout(garden, heights), "s3").rect;
-    const corner = { x: harvest.x - 60, y: harvest.y - 30 };
-    const placed = layout(stored(garden, { n3: [corner.x, corner.y] }), heights);
-    expect(at(placed, "n3")).toEqual([corner.x, corner.y]);
-    expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n3").rect)).toBe(true);
-    const anchored = layout(
-      stored(garden, { n3: [corner.x, corner.y] }, { s3: [harvest.x, harvest.y, 300, 300] }),
-      heights,
-    );
-    expect(contains(frameOf(anchored, "s3").rect, cardOf(anchored, "n3").rect)).toBe(true);
   });
 });
