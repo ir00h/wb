@@ -68,11 +68,11 @@ fn none_takes_a_key_away_and_a_size_changes_part_by_part() {
 }
 
 #[test]
-fn a_value_not_understood_is_kept_after_the_known_keys_until_it_is_set() {
+fn values_not_understood_are_kept_in_name_order_after_the_known_keys_until_set() {
     let start = json!({ "view": "huge", "columns": 12, "shade": "dark", "arrange": "row" });
     assert_eq!(
         written(tidied(&start).as_ref()),
-        r#"{"arrange":"row","columns":8,"view":"huge","shade":"dark"}"#
+        r#"{"arrange":"row","columns":8,"shade":"dark","view":"huge"}"#
     );
     let set_view = adjusted(Some(&start), &[set(LayoutKey::View, "list")]).expect("adjusted");
     assert_eq!(

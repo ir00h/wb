@@ -229,18 +229,20 @@ pub fn tidied(layout: &Value) -> Option<Value> {
         return None;
     };
     let mut kept = Map::new();
-    let mut rest = Map::new();
     for (key, kind) in KEYS {
         if let Some(value) = map.get(key).and_then(|value| understood(kind, value)) {
             kept.insert(key.to_owned(), value);
         }
     }
-    for (key, value) in map {
-        if !kept.contains_key(key) {
-            rest.insert(key.clone(), value.clone());
-        }
-    }
-    kept.extend(rest);
+    let mut rest: Vec<(&String, &Value)> = map
+        .iter()
+        .filter(|(key, _)| !kept.contains_key(*key))
+        .collect();
+    rest.sort_by_key(|(key, _)| *key);
+    kept.extend(
+        rest.into_iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
     (!kept.is_empty()).then_some(Value::Object(kept))
 }
 
