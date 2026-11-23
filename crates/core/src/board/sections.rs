@@ -11,6 +11,7 @@ use crate::failure::{io_failure, kept_changing};
 use crate::folder::{self, Found};
 use crate::lock::LockKey;
 use crate::replace::Flush;
+use crate::volume::platform;
 
 impl Board {
     pub(super) fn change_sections(&self, change: &SectionChange) -> Result<Outcome, Error> {
@@ -142,8 +143,11 @@ impl Board {
 
     fn flush(&self) -> Result<(), Error> {
         File::open(&self.folder)
-            .and_then(|folder| folder.sync_all())
-            .map_err(io_failure(&self.folder))
+            .and_then(|folder| platform::flush_the_volume(&folder))
+            .map_err(io_failure(&self.folder))?;
+        #[cfg(test)]
+        crate::replace::hook::run(crate::replace::hook::Moment::TheVolumeFlushed, &self.folder);
+        Ok(())
     }
 
     fn forget_former_paths(&self) -> Result<bool, Error> {

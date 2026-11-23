@@ -387,3 +387,40 @@ fn a_writing_command_during_a_section_change_leaves_its_sweep_to_it() {
     assert_eq!(seen.get(), Some(8), "the add swept notes beside the rename");
     assert_eq!(lines_under(garden.board.folder(), "Plots"), 9);
 }
+
+#[test]
+fn every_note_a_sweep_rewrote_is_on_its_way_to_the_disk_before_the_former_paths_go() {
+    let garden = Garden::new("flushed");
+    let change = SectionChange::Rename {
+        section: garden.id_of("Beds"),
+        name: Change {
+            base: None,
+            to: "Plots".to_owned(),
+        },
+    };
+    let _before = crate::replace::hook::seen_since_the_last_look();
+    garden
+        .board
+        .apply(Op::ChangeSection { change })
+        .expect("the rename");
+    let seen = crate::replace::hook::seen_since_the_last_look();
+    let at = |wanted: Moment| seen.iter().position(|(moment, _)| *moment == wanted);
+    let sent = seen
+        .iter()
+        .filter(|(moment, _)| *moment == Moment::SentToTheDisk)
+        .count();
+    let last_config_write = seen.iter().rposition(|(moment, path)| {
+        *moment == Moment::BeforeTheLastLook && path.ends_with(wb_model::CONFIG_FILE)
+    });
+    assert_eq!(sent, 9, "{seen:?}");
+    let flushed = at(Moment::TheVolumeFlushed).expect("one flush of the volume");
+    let last_sent = seen
+        .iter()
+        .rposition(|(moment, _)| *moment == Moment::SentToTheDisk)
+        .expect("sent");
+    assert!(last_sent < flushed, "{seen:?}");
+    assert!(
+        last_config_write.is_some_and(|written| flushed < written),
+        "{seen:?}"
+    );
+}

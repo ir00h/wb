@@ -261,7 +261,12 @@ fn write_temporary(
     }
     match flush {
         Flush::Now => file.sync_all(),
-        Flush::Later => Ok(()),
+        Flush::Later => {
+            platform::send_to_the_disk(&file)?;
+            #[cfg(test)]
+            hook::run(hook::Moment::SentToTheDisk, temporary);
+            Ok(())
+        }
     }
 }
 
@@ -276,7 +281,7 @@ fn sync_folder_of(path: &Path) {
 #[cfg(test)]
 pub mod hook {
     use std::cell::RefCell;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     type Action = Box<dyn FnOnce(&Path)>;
 
@@ -289,12 +294,19 @@ pub mod hook {
         AfterTheListing,
         AfterTheScanListing,
         AfterANoteFollowed,
+        SentToTheDisk,
+        TheVolumeFlushed,
         BeforeTheRecord,
         TheLogRead,
     }
 
     thread_local! {
         static NEXT: RefCell<Option<(Moment, Action)>> = const { RefCell::new(None) };
+        static SEEN: RefCell<Vec<(Moment, PathBuf)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    pub fn seen_since_the_last_look() -> Vec<(Moment, PathBuf)> {
+        SEEN.with(RefCell::take)
     }
 
     pub fn at_the_next(moment: Moment, action: impl FnOnce(&Path) + 'static) {
@@ -306,6 +318,7 @@ pub mod hook {
     }
 
     pub(crate) fn run(now: Moment, path: &Path) {
+        SEEN.with(|seen| seen.borrow_mut().push((now, path.to_path_buf())));
         let due = NEXT.with(|hook| {
             let mut hook = hook.borrow_mut();
             match hook.take() {

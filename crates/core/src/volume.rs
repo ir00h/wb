@@ -100,6 +100,7 @@ fn never_replaces(
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod platform {
+    use std::fs::File;
     use std::io;
     use std::path::Path;
 
@@ -125,10 +126,31 @@ pub(crate) mod platform {
     pub fn is_missing(error: &io::Error) -> bool {
         Errno::from_io_error(error).is_some_and(|errno| MISSING.contains(&errno))
     }
+
+    #[cfg(target_os = "macos")]
+    pub fn send_to_the_disk(file: &File) -> io::Result<()> {
+        Ok(rustix::fs::fsync(file)?)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn send_to_the_disk(_written_by_the_flush_of_the_volume: &File) -> io::Result<()> {
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn flush_the_volume(folder: &File) -> io::Result<()> {
+        folder.sync_all()
+    }
+
+    #[cfg(target_os = "linux")]
+    pub fn flush_the_volume(folder: &File) -> io::Result<()> {
+        Ok(rustix::fs::syncfs(folder)?)
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 pub(crate) mod platform {
+    use std::fs::File;
     use std::io::{self, ErrorKind};
     use std::path::Path;
 
@@ -142,5 +164,13 @@ pub(crate) mod platform {
 
     pub fn is_missing(error: &io::Error) -> bool {
         error.kind() == ErrorKind::Unsupported
+    }
+
+    pub fn send_to_the_disk(file: &File) -> io::Result<()> {
+        file.sync_all()
+    }
+
+    pub fn flush_the_volume(folder: &File) -> io::Result<()> {
+        folder.sync_all()
     }
 }
