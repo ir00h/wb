@@ -4,18 +4,20 @@ import ts from "typescript";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const KEY_NAMES: ReadonlySet<string> = new Set(["key", "code", "keyCode", "which", "charCode"]);
+const KEY_NAMES: ReadonlySet<string> = new Set([
+  "key",
+  "code",
+  "keyCode",
+  "keyIdentifier",
+  "which",
+  "charCode",
+]);
 
-const MAY_READ_KEYS: readonly string[] = [
-  "window/src/domain/commands.ts",
-  "*.test.ts",
-  "*.fixture.ts",
-];
+const TABLE = "window/src/domain/commands.ts";
 
-const mayReadKeys = (path: string): boolean =>
-  MAY_READ_KEYS.some((place) =>
-    place.startsWith("*") ? path.endsWith(place.slice(1)) : path === place,
-  );
+const TEST_ENDINGS: readonly string[] = [".test.ts", ".fixture.ts"];
+
+const isTestFile = (path: string): boolean => TEST_ENDINGS.some((ending) => path.endsWith(ending));
 
 export function listedSources(): readonly string[] {
   const listed = execFileSync(
@@ -135,14 +137,68 @@ function hiddenRead(node: ts.Node, checker: ts.TypeChecker): string | null {
   return null;
 }
 
+const pathOf = (file: ts.SourceFile): string => file.fileName.slice(ROOT.length + 1);
+
+const windowFiles = (program: ts.Program): readonly ts.SourceFile[] =>
+  program.getSourceFiles().filter((file) => file.fileName.startsWith(`${ROOT}/window/src/`));
+
+function importedBy(file: ts.SourceFile, program: ts.Program): readonly string[] {
+  const host: ts.ModuleResolutionHost = {
+    fileExists: (path) => program.getSourceFile(path) !== undefined || ts.sys.fileExists(path),
+    readFile: (path) => program.getSourceFile(path)?.text ?? ts.sys.readFile(path),
+  };
+  const imported: string[] = [];
+  const visit = (node: ts.Node) => {
+    const specifier =
+      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier
+        ? node.moduleSpecifier
+        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword
+          ? node.arguments[0]
+          : undefined;
+    const name = specifier === undefined ? null : literalName(specifier);
+    const target =
+      name === null
+        ? undefined
+        : ts.resolveModuleName(name, file.fileName, program.getCompilerOptions(), host)
+            .resolvedModule?.resolvedFileName;
+    if (target?.startsWith(`${ROOT}/`)) {
+      imported.push(target.slice(ROOT.length + 1));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return imported;
+}
+
+function testsOnly(program: ts.Program): ReadonlySet<string> {
+  const imports = new Map(
+    windowFiles(program).map((file) => [pathOf(file), importedBy(file, program)]),
+  );
+  const tests = new Set([...imports.keys()].filter(isTestFile));
+  let shrinking = true;
+  while (shrinking) {
+    shrinking = false;
+    for (const [path, imported] of imports) {
+      if (tests.has(path)) {
+        continue;
+      }
+      for (const target of imported) {
+        shrinking = tests.delete(target) || shrinking;
+      }
+    }
+  }
+  return tests;
+}
+
 export function keyReads(program: ts.Program): string[] {
   const checker = program.getTypeChecker();
+  const tests = testsOnly(program);
   return program
     .getSourceFiles()
     .filter((file) => file.fileName.startsWith(`${ROOT}/window/src/`))
     .flatMap((file) => {
       const path = file.fileName.slice(ROOT.length + 1);
-      if (mayReadKeys(path)) {
+      if (path === TABLE || tests.has(path)) {
         return [];
       }
       const found: string[] = [];
@@ -159,13 +215,16 @@ export function keyReads(program: ts.Program): string[] {
     });
 }
 
+type Change = (source: string) => string;
+
 export type Seed = {
   readonly name: string;
   readonly path: string;
-  readonly change: (source: string) => string;
+  readonly change: Change;
+  readonly alsoChanged?: Readonly<Record<string, Change>>;
 };
 
-function inserted(anchor: string, text: string): (source: string) => string {
+function inserted(anchor: string, text: string): Change {
   return (source) => {
     if (!source.includes(anchor)) {
       throw new Error(`the seed's anchor is gone: ${anchor}`);
@@ -264,8 +323,34 @@ export const SEEDS: readonly Seed[] = [
     change: () =>
       'const NAME = ["k", "e", "y"].join("") as "key";\n\nwindow.addEventListener("keydown", (event) => {\n  if (event[NAME] === "t") {\n    window.close();\n  }\n});\n',
   },
+  {
+    name: "a new file reads the key by WebKit's older name for it",
+    path: "window/src/ui/Hotkeys.ts",
+    change: () =>
+      'window.addEventListener("keydown", (event) => {\n  if ((event as KeyboardEvent & { keyIdentifier: string }).keyIdentifier === "U+0054") {\n    window.close();\n  }\n});\n',
+  },
+  {
+    name: "a file named like a fixture reads the key and the window imports it",
+    path: "window/src/ui/hotkeys.fixture.ts",
+    change: () =>
+      'window.addEventListener("keydown", (event) => {\n  if (event.key === "t") {\n    window.close();\n  }\n});\n',
+    alsoChanged: {
+      "window/src/main.tsx": inserted(
+        'import { App } from "./ui/App";\n',
+        'import "./ui/hotkeys.fixture";\n',
+      ),
+    },
+  },
 ];
 
-export function seedSource(seed: Seed): string {
-  return seed.change(ts.sys.readFile(`${ROOT}/${seed.path}`) ?? "");
+const changedFile = (path: string, change: Change): [string, string] => [
+  path,
+  change(ts.sys.readFile(`${ROOT}/${path}`) ?? ""),
+];
+
+export function seedFiles(seed: Seed): Readonly<Record<string, string>> {
+  return Object.fromEntries([
+    changedFile(seed.path, seed.change),
+    ...Object.entries(seed.alsoChanged ?? {}).map(([path, change]) => changedFile(path, change)),
+  ]);
 }

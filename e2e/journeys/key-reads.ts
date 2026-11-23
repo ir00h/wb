@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import type { Journey } from "../driver.ts";
-import { keyReads, listedSources, programOf, SEEDS, seedSource } from "../key-reads.ts";
+import { keyReads, listedSources, programOf, SEEDS, seedFiles } from "../key-reads.ts";
 
 export const keyReadsOnlyInTheTable: Journey = {
   name: "no file of the window but the table of commands reads a key",
@@ -11,7 +11,7 @@ export const keyReadsOnlyInTheTable: Journey = {
     const base = programOf({});
     assert.deepEqual(keyReads(base), [], "a file outside the table reads a key");
     const missed = SEEDS.filter((seed) => {
-      const found = keyReads(programOf({ [seed.path]: seedSource(seed) }, base));
+      const found = keyReads(programOf(seedFiles(seed), base));
       return found.length === 0 || !found.every((line) => line.startsWith(`${seed.path}:`));
     }).map((seed) => seed.name);
     assert.deepEqual(missed, [], "the check let a key read through");
