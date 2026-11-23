@@ -380,18 +380,27 @@ export const heldNudges: Journey = {
     });
     const before = boxOf(await readBoard(app), plants);
     const operations = await app.operations();
+    const around: readonly ("ArrowRight" | "ArrowLeft" | "ArrowUp")[] = [
+      "ArrowRight",
+      "ArrowRight",
+      "ArrowLeft",
+      "ArrowUp",
+    ];
+    for (const key of around) {
+      await app.press(key, { modifiers: ["Alt"] });
+    }
     for (let press = 0; press < HELD_NUDGES; press += 1) {
       await app.press("ArrowDown", { modifiers: ["Alt"] });
     }
     await placed(app, operations);
     const written = placements(await app.operations()) - placements(operations);
-    assert.equal(written, 1, `${HELD_NUDGES} nudges were written ${written} times`);
+    assert.equal(written, 1, `${HELD_NUDGES + around.length} nudges were written ${written} times`);
     const first = storedAt(await boardFile(app.workspace), plants);
     assert.ok(first !== null, "the nudged card is stored");
     const shown = boxOf(await readBoard(app), plants);
     assert.ok(
-      near(shown, { ...before, y: before.y + HELD_NUDGES }),
-      `the card is shown ${HELD_NUDGES} lower: ${JSON.stringify(shown)}`,
+      near(shown, { ...before, x: before.x + 1, y: before.y + HELD_NUDGES - 1 }),
+      `the card is shown 1 right and ${HELD_NUDGES - 1} lower: ${JSON.stringify(shown)}`,
     );
     for (let press = 0; press < NUDGES_BEFORE_A_QUIT; press += 1) {
       await app.press("ArrowDown", { modifiers: ["Alt"] });

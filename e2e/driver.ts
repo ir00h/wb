@@ -14,6 +14,8 @@ export type Key =
   | "Space"
   | "ArrowUp"
   | "ArrowDown"
+  | "ArrowLeft"
+  | "ArrowRight"
   | "Equal"
   | "Minus"
   | "Digit0"
