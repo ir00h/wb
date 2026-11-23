@@ -66,8 +66,8 @@ pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
         version,
         head: history.head_label(),
         created: board.board.created(&file)?,
-        stack: None,
-        order: None,
+        stack: note.placement.stack.clone(),
+        order: note.placement.order,
         id: note.id.to_string(),
         board: board.id.to_string(),
         path: file.path.display().to_string(),
@@ -96,6 +96,9 @@ pub fn render(note: &Shown) -> String {
     field("board:", &note.board);
     field("file:", &note.path);
     field("section:", &or_dash(note.section.as_deref()));
+    if let Some(stack) = &note.stack {
+        field("stack:", stack);
+    }
     if let Some(version) = note
         .version
         .as_ref()

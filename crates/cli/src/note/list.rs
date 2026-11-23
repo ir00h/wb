@@ -1,7 +1,10 @@
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
 use clap::Args;
 use serde::Serialize;
 use wb_core::NoteFile;
-use wb_model::{SectionPath, Tag, same_section_name};
+use wb_model::{NoteId, SectionPath, Tag, same_section_name};
 
 use crate::context::Context;
 use crate::error::Result;
@@ -94,42 +97,88 @@ pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
             })
         })
         .collect();
-    let key = |file: &NoteFile| {
-        (
-            section_of(&file.note).unwrap_or_default().to_lowercase(),
-            label(&file.note).to_lowercase(),
-            file.note.id.to_string(),
-        )
-    };
-    files.sort_by_cached_key(key);
+    let mut created = BTreeMap::new();
+    for file in files
+        .iter()
+        .filter(|file| file.note.placement.stack.is_some())
+    {
+        created.insert(
+            file.note.id.clone(),
+            board.board.created(file)?.unwrap_or_default(),
+        );
+    }
+    files.sort_by(|a, b| {
+        let place = |file: &NoteFile| {
+            (
+                section_of(&file.note).unwrap_or_default().to_lowercase(),
+                file.note
+                    .placement
+                    .stack
+                    .as_deref()
+                    .unwrap_or_default()
+                    .to_lowercase(),
+            )
+        };
+        place(a).cmp(&place(b)).then_with(|| {
+            if a.note.placement.stack.is_some() {
+                top_first(a, b, &created)
+            } else {
+                let title =
+                    |file: &NoteFile| (label(&file.note).to_lowercase(), file.note.id.clone());
+                title(a).cmp(&title(b))
+            }
+        })
+    });
     Ok(files
         .iter()
         .map(|file| NoteSummary {
             id: file.note.id.to_string(),
             title: label(&file.note),
             section: section_of(&file.note),
-            stack: None,
-            order: None,
+            stack: file.note.placement.stack.clone(),
+            order: file.note.placement.order,
             tags: tag_names(&file.note),
             path: file.path.display().to_string(),
         })
         .collect())
 }
 
+fn top_first(a: &NoteFile, b: &NoteFile, created: &BTreeMap<NoteId, f64>) -> Ordering {
+    let by_order = match (a.note.placement.order, b.note.placement.order) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    };
+    let made = |file: &NoteFile| created.get(&file.note.id).copied().unwrap_or_default();
+    by_order
+        .then_with(|| made(b).total_cmp(&made(a)))
+        .then_with(|| a.note.id.cmp(&b.note.id))
+}
+
 pub fn render(notes: &[NoteSummary]) -> String {
     if notes.is_empty() {
         return "No notes.".to_owned();
     }
+    let stacked = notes.iter().any(|note| note.stack.is_some());
     let rows: Vec<Vec<String>> = notes
         .iter()
         .map(|note| {
-            vec![
+            let mut row = vec![
                 note.id.clone(),
                 note.title.clone(),
                 or_dash(note.section.as_deref()),
-                list_or_dash(&note.tags),
-            ]
+            ];
+            if stacked {
+                row.push(or_dash(note.stack.as_deref()));
+            }
+            row.push(list_or_dash(&note.tags));
+            row
         })
         .collect();
-    table(&["ID", "TITLE", "SECTION", "TAGS"], &rows)
+    if stacked {
+        table(&["ID", "TITLE", "SECTION", "STACK", "TAGS"], &rows)
+    } else {
+        table(&["ID", "TITLE", "SECTION", "TAGS"], &rows)
+    }
 }

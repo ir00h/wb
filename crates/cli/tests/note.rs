@@ -1072,3 +1072,133 @@ fn a_removal_and_an_edit_at_once_never_bring_the_note_back_or_lose_the_edit() {
         }
     }
 }
+
+const STACKED: [&str; 6] = [PLANT, "nSEEDS0", "nCOMPO0", "nHERBS0", "nPEAS00", "nBEANS0"];
+
+fn stacked_garden(name: &str) -> (Garden, Vec<String>) {
+    let garden = Garden::new(name);
+    let notes: [&[&str]; 6] = [
+        &[
+            "--title",
+            "Plant list",
+            "--section",
+            "Beds",
+            "--stack",
+            "Pile",
+            "--tag",
+            "plan",
+        ],
+        &[
+            "--title",
+            "Seed order",
+            "--section",
+            "Beds",
+            "--stack",
+            "Pile",
+            "--order",
+            "512",
+        ],
+        &["--title", "Compost", "--section", "Beds"],
+        &["--title", "Herbs", "--section", "none", "--stack", "Loose"],
+        &[
+            "--title",
+            "Peas",
+            "--section",
+            "Beds",
+            "--stack",
+            "Other pile",
+            "--order",
+            "2.5",
+        ],
+        &[
+            "--title",
+            "Bean poles",
+            "--section",
+            "Beds",
+            "--stack",
+            "Pile",
+        ],
+    ];
+    let ids = notes
+        .iter()
+        .map(|args| {
+            let id = garden.add_note(args);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            id
+        })
+        .collect();
+    (garden, ids)
+}
+
+fn named(ids: &[String]) -> Vec<(&'static str, &str)> {
+    STACKED
+        .into_iter()
+        .zip(ids.iter().map(String::as_str))
+        .collect()
+}
+
+#[test]
+fn note_list_states_the_stack_and_order_of_a_note_and_puts_a_stack_top_first() {
+    let (garden, ids) = stacked_garden("note-list-stack");
+    let out = |args: &[&str]| garden.normalise(&garden.wb(args).ok().stdout, &named(&ids));
+    assert_eq!(
+        out(&["note", "list"]),
+        "ID       TITLE       SECTION  STACK       TAGS
+nHERBS0  Herbs       -        Loose       -
+nCOMPO0  Compost     Beds     -           -
+nPEAS00  Peas        Beds     Other pile  -
+nSEEDS0  Seed order  Beds     Pile        -
+nBEANS0  Bean poles  Beds     Pile        -
+nPLANT0  Plant list  Beds     Pile        plan
+"
+    );
+    let listed: Vec<Value> = serde_json::from_str(&out(&["note", "list", "--json"])).expect("JSON");
+    let placed: Vec<(String, Value, Value)> = listed
+        .iter()
+        .map(|note| {
+            (
+                text_of(note, "id"),
+                note["stack"].clone(),
+                note["order"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("nHERBS0", json!("Loose"), Value::Null),
+            ("nCOMPO0", Value::Null, Value::Null),
+            ("nPEAS00", json!("Other pile"), json!(2.5)),
+            ("nSEEDS0", json!("Pile"), json!(512.0)),
+            ("nBEANS0", json!("Pile"), Value::Null),
+            ("nPLANT0", json!("Pile"), Value::Null),
+        ]
+        .map(|(id, stack, order)| (id.to_owned(), stack, order))
+    );
+}
+
+#[test]
+fn note_show_states_the_stack_and_order_of_a_note() {
+    let (garden, ids) = stacked_garden("note-show-stack");
+    let peas = &ids[4];
+    assert_eq!(
+        garden.normalise(
+            &garden.wb(&["note", "show", peas]).ok().stdout,
+            &named(&ids)
+        ),
+        "nPEAS00  Peas
+board:    garden
+file:     <tmp>/ws/garden/peas-nPEAS00.md
+section:  Beds
+stack:    Other pile
+tags:     -
+
+Backlinks: none
+"
+    );
+    let shown = garden.wb(&["note", "show", peas, "--json"]).ok().json();
+    assert_eq!(
+        (shown["stack"].clone(), shown["order"].clone()),
+        (json!("Other pile"), json!(2.5))
+    );
+}
