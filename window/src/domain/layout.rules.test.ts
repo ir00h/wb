@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
+import { noteId, sectionId } from "./boards.fixture";
+import { layout, type Rect } from "./layout";
 import {
-  arranged,
   heightsOf,
+  laidOut,
   type Picture,
   type Plan,
   pictureOf,
   planned,
   storedAsDrawn,
-} from "./arrange.fixture";
+} from "./layout.fixture";
 import {
   differences,
   faults,
@@ -16,9 +18,7 @@ import {
   Session,
   SMALL,
   walkRandomBoards,
-} from "./arrange.random.fixture";
-import { noteId, sectionId } from "./boards.fixture";
-import { arrange, type Rect } from "./layout";
+} from "./layout.random.fixture";
 
 const RANDOM_ROUNDS = 400;
 const PARAGRAPH = 34;
@@ -187,7 +187,7 @@ const PINNED: readonly Pinned[] = [
 
 describe("the layout of a board", () => {
   it.each(PINNED)("$name", ({ plan, pinned, drawn, given }) => {
-    const result = arranged(plan, pinned);
+    const result = laidOut(plan, pinned);
     expect(pictureOf(result)).toEqual(drawn);
     expect({
       cards: Object.fromEntries(
@@ -200,8 +200,8 @@ describe("the layout of a board", () => {
   it.each(PINNED)("draws $name again the same once it is stored as drawn", ({ plan, pinned }) => {
     const snapshot = planned(plan);
     const heights = heightsOf(plan);
-    const first = arrange(snapshot, heights, new Set(pinned?.map(noteId)));
-    const again = arrange(storedAsDrawn(snapshot, first), heights);
+    const first = layout(snapshot, heights, new Set(pinned?.map(noteId)));
+    const again = layout(storedAsDrawn(snapshot, first), heights);
     expect(pictureOf(again)).toEqual(pictureOf(first));
     expect(again.given).toEqual({ cards: [], sections: [] });
   });
@@ -272,9 +272,9 @@ describe("the cases that broke drawing a stored board, by number", () => {
       boxes: { beds: [40, 44, 276, 365] },
       heights: { first: 400, second: 100, third: 100 },
     };
-    const long = arranged(plan);
+    const long = laidOut(plan);
     expect(pictureOf(long).cards).toEqual({ first: [60, 64], second: [60, 476], third: [60, 588] });
-    const back = arranged({ ...plan, heights: { ...plan.heights, first: 100 } });
+    const back = laidOut({ ...plan, heights: { ...plan.heights, first: 100 } });
     expect(pictureOf(back).cards).toEqual({ first: [60, 64], second: [60, 176], third: [60, 289] });
   });
 });
@@ -309,7 +309,7 @@ describe("a board whose entries do not say their section", () => {
         })),
       },
     };
-    const drawn = arrange(
+    const drawn = layout(
       unrecorded,
       heightsOf({
         sections: {},
@@ -324,7 +324,7 @@ describe("a board whose entries do not say their section", () => {
 
 describe("a section without a stored box", () => {
   it("goes under the content of its parent and moves nothing that is there", () => {
-    const result = arranged({
+    const result = laidOut({
       sections: { beds: { raised: {} } },
       notes: { a: "beds" },
       cards: { a: [60, 64, "beds"] },

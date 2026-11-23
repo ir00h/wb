@@ -7,7 +7,7 @@ import type { Op } from "../bindings/Op";
 import type { Outcome } from "../bindings/Outcome";
 import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
 import type { Button, Context, InputEvent } from "../domain/interaction";
-import { layout } from "../domain/layout";
+import { CARD_GAP, layout } from "../domain/layout";
 import { DEFAULT_VIEW } from "../domain/view";
 
 type Answer =
@@ -184,12 +184,13 @@ describe("the first placement on a board with nothing stored", () => {
     send({ type: "boardReplaced", view: DEFAULT_VIEW });
   });
 
-  it("stores every card and box as drawn, and moves nothing but the dropped card", async () => {
+  it("stores every card and box as drawn, and moves only the dropped card and the card it covers", async () => {
     const before = boxes();
     const into = before.frames.get(harvest);
     const from = before.cards.get(plants);
     const dx = (into?.x ?? 0) + 20 - (from?.x ?? 0);
-    dragBy(plants, dx, 40);
+    const dy = (into?.y ?? 0) + 40 - (from?.y ?? 0);
+    dragBy(plants, dx, dy);
     await settle();
     await settle();
     const sent = shell.sent as Op[];
@@ -203,16 +204,20 @@ describe("the first placement on a board with nothing stored", () => {
     expect(placement?.sections.every((frame) => frame.from === null)).toBe(true);
     const after = boxes();
     expect(after.cards.get(tomato)).toEqual(before.cards.get(tomato));
-    expect(after.cards.get(peas)).toEqual(before.cards.get(peas));
+    const dropped = after.cards.get(plants);
+    expect(after.cards.get(peas)).toEqual({
+      ...before.cards.get(peas),
+      y: (dropped?.y ?? 0) + (dropped?.height ?? 0) + CARD_GAP,
+    });
     expect(after.frames.get(beds)).toEqual(before.frames.get(beds));
     const was = before.cards.get(plants);
     expect(after.cards.get(plants)).toEqual(
-      was === undefined ? undefined : { ...was, x: was.x + dx, y: was.y + 40 },
+      was === undefined ? undefined : { ...was, x: was.x + dx, y: was.y + dy },
     );
     expect(cardNow(plants).section).toBe(harvest);
   });
 
-  it("keeps a card dropped inside its own section where it was dropped", async () => {
+  it("keeps a card dropped inside its own section where it was dropped and moves the card it covers below it", async () => {
     const before = boxes();
     dragBy(plants, 0, 30);
     await settle();
@@ -223,7 +228,11 @@ describe("the first placement on a board with nothing stored", () => {
     expect(after.cards.get(plants)).toEqual(
       was === undefined ? undefined : { ...was, y: was.y + 30 },
     );
-    expect(after.cards.get(tomato)).toEqual(before.cards.get(tomato));
+    const dropped = after.cards.get(plants);
+    expect(after.cards.get(tomato)).toEqual({
+      ...before.cards.get(tomato),
+      y: (dropped?.y ?? 0) + (dropped?.height ?? 0) + CARD_GAP,
+    });
     expect(after.frames.get(harvest)).toEqual(before.frames.get(harvest));
   });
 });
@@ -377,7 +386,9 @@ describe("a drop", () => {
       },
     };
     useWindow.setState({ board: { kind: "open", snapshot: loose, problem: null } });
-    dragBy(plants, -500, 0);
+    const into = boxes().frames.get(harvest);
+    const card = boxes().cards.get(plants);
+    dragBy(plants, (into?.x ?? 0) + 20 - (card?.x ?? 0), (into?.y ?? 0) + 30 - (card?.y ?? 0));
     await settle();
     await settle();
     expect(shell.sent[0]).toEqual({

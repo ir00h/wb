@@ -3,7 +3,7 @@ import type { NoteId } from "../bindings/NoteId";
 import type { SectionNode } from "../bindings/SectionNode";
 import type { StoredIn } from "../bindings/StoredIn";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import { type Arranged, arrange, type Heights, type Rect } from "./layout";
+import { type Heights, type Layout, layout, type Rect } from "./layout";
 
 export type Tree = { readonly [id: string]: Tree };
 
@@ -54,13 +54,11 @@ export type Picture = {
   readonly boxes: Readonly<Record<string, readonly [number, number, number, number]>>;
 };
 
-export function pictureOf(arranged: Arranged): Picture {
+export function pictureOf(laidOut: Layout): Picture {
   return {
-    cards: Object.fromEntries(
-      arranged.cards.map((card) => [card.note, [card.rect.x, card.rect.y]]),
-    ),
+    cards: Object.fromEntries(laidOut.cards.map((card) => [card.note, [card.rect.x, card.rect.y]])),
     boxes: Object.fromEntries(
-      arranged.frames.map((frame) => [
+      laidOut.frames.map((frame) => [
         frame.section.id,
         [frame.rect.x, frame.rect.y, frame.rect.width, frame.rect.height],
       ]),
@@ -68,17 +66,17 @@ export function pictureOf(arranged: Arranged): Picture {
   };
 }
 
-export function storedAsDrawn(snapshot: BoardSnapshot, arranged: Arranged): BoardSnapshot {
+export function storedAsDrawn(snapshot: BoardSnapshot, laidOut: Layout): BoardSnapshot {
   return {
     ...snapshot,
     canvas: {
-      cards: arranged.cards.map((card) => ({
+      cards: laidOut.cards.map((card) => ({
         note: card.note,
         x: card.rect.x,
         y: card.rect.y,
         section: inSection(card.section),
       })),
-      sections: arranged.frames.map((frame) => ({
+      sections: laidOut.frames.map((frame) => ({
         section: frame.section.id,
         x: frame.rect.x,
         y: frame.rect.y,
@@ -89,15 +87,15 @@ export function storedAsDrawn(snapshot: BoardSnapshot, arranged: Arranged): Boar
   };
 }
 
-export function storedWithGiven(snapshot: BoardSnapshot, arranged: Arranged): BoardSnapshot {
+export function storedWithGiven(snapshot: BoardSnapshot, laidOut: Layout): BoardSnapshot {
   const cards = new Map(snapshot.canvas.cards.map((card) => [card.note, card]));
-  for (const card of arranged.given.cards) {
+  for (const card of laidOut.given.cards) {
     if (card.to !== null) {
       cards.set(card.note, { note: card.note, ...card.to });
     }
   }
   const sections = new Map(snapshot.canvas.sections.map((frame) => [frame.section, frame]));
-  for (const frame of arranged.given.sections) {
+  for (const frame of laidOut.given.sections) {
     if (frame.to !== null) {
       sections.set(frame.section, { section: frame.section, ...frame.to });
     }
@@ -105,11 +103,11 @@ export function storedWithGiven(snapshot: BoardSnapshot, arranged: Arranged): Bo
   return { ...snapshot, canvas: { cards: [...cards.values()], sections: [...sections.values()] } };
 }
 
-export const arranged = (plan: Plan, pinned: readonly string[] = []): Arranged =>
-  arrange(planned(plan), heightsOf(plan), new Set<NoteId>(pinned.map(noteId)));
+export const laidOut = (plan: Plan, pinned: readonly string[] = []): Layout =>
+  layout(planned(plan), heightsOf(plan), new Set<NoteId>(pinned.map(noteId)));
 
-export const rectOf = (arranged: Arranged, id: string): Rect => {
-  const card = arranged.cards.find((entry) => entry.note === id);
+export const rectOf = (laidOut: Layout, id: string): Rect => {
+  const card = laidOut.cards.find((entry) => entry.note === id);
   if (card === undefined) {
     throw new Error(`no card ${id}`);
   }

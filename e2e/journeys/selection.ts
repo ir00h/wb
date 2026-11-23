@@ -350,14 +350,25 @@ function middle(card: PageCard): Point {
   return { x: card.box.x + card.box.width / 2, y: card.box.y + card.box.height / 2 };
 }
 
+const WEEK = "This week";
+
 export const selection: Journey = {
   name: "a box selects three of five cards, and the bar counts them",
   async run(driver, artifacts) {
     const app = await driver.launch({
       prepare: async (workspace) => {
         await run(wbPath(), ["--workspace", workspace, "board", "add", "Garden"]);
+        await run(wbPath(), [
+          "--workspace",
+          workspace,
+          "--board",
+          "garden",
+          "section",
+          "add",
+          WEEK,
+        ]);
         for (const title of TITLES) {
-          await addNote(workspace, title, "none", [], `${title}, for the week.`);
+          await addNote(workspace, title, WEEK, [], `${title}, for the week.`);
         }
       },
     });

@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Box, centreOf, launchGarden, readBoard } from "../board-page.ts";
 import type { Journey, OperationCount, Point, PointerOptions, RunningApp } from "../driver.ts";
-import { BOARD, changedFiles, treeHashes } from "../garden.ts";
+import { BOARD, changedFiles, treeHashes, wb } from "../garden.ts";
 
 const CARD_WIDTH = 236;
 
@@ -208,9 +208,12 @@ async function keptUnderThePointer(app: RunningApp, note: string): Promise<strin
 
 async function grabbedDuringAGlide(app: RunningApp, note: string): Promise<string[]> {
   await app.wheel({ x: 500, y: 400 }, { dx: -120, dy: -80 });
-  const { grip, at } = await gripOf(app, note);
+  const { at } = await gripOf(app, note);
   await app.press("Digit1", { modifiers: ["Shift"] });
   await app.pointer(at, "down");
+  const pressed = await cardBox(app, note);
+  const zoom = pressed.width / CARD_WIDTH;
+  const grip = { note, world: { x: (at.x - pressed.x) / zoom, y: (at.y - pressed.y) / zoom } };
   const misses: string[] = [];
   for (let step = 1; step <= 12; step += 1) {
     const pointer = { x: at.x + step * 10, y: at.y + step * 10 };
@@ -222,6 +225,59 @@ async function grabbedDuringAGlide(app: RunningApp, note: string): Promise<strin
   }
   await app.press("Escape");
   await app.pointer(at, "up");
+  return misses;
+}
+
+const ARRIVING = "Arrived during a drag";
+
+function cardCount(): string {
+  return document.querySelector(".card-count")?.textContent ?? "";
+}
+
+function boxesNow(): [string, number, number, number, number][] {
+  return Array.from(document.querySelectorAll("[data-card], [data-section-body]"), (element) => {
+    const rect = element.getBoundingClientRect();
+    const id = element.getAttribute("data-card") ?? element.getAttribute("data-section-body") ?? "";
+    return [id, rect.x, rect.y, rect.width, rect.height];
+  });
+}
+
+async function noteArrivingDuringADrag(
+  app: RunningApp,
+  workspace: string,
+  note: string,
+): Promise<string[]> {
+  const { at } = await gripOf(app, note);
+  await pressAndDrag(app, at, { x: at.x + 40, y: at.y + 30 }, 1);
+  const before = (await app.evaluate(boxesNow)).filter(([id]) => id !== note);
+  const countBefore = await app.evaluate(cardCount);
+  await wb(workspace, "note", "add", "--title", ARRIVING, "--section", "Harvest", "--body", "");
+  await app.waitFor(
+    (was) => document.querySelector(".card-count")?.textContent !== was,
+    {
+      timeout: 5_000,
+    },
+    countBefore,
+  );
+  await nextFrame(app);
+  const during = (await app.evaluate(boxesNow)).filter(([id]) => id !== note);
+  await app.press("Escape");
+  await app.pointer({ x: at.x + 40, y: at.y + 30 }, "up");
+  await app.waitFor(
+    (title) =>
+      Array.from(document.querySelectorAll(".card-title")).some((t) => t.textContent === title),
+    { timeout: 5_000 },
+    ARRIVING,
+  );
+  const misses: string[] = [];
+  const was = new Map(before.map(([id, ...box]) => [id, box.join(",")]));
+  for (const [id, ...box] of during) {
+    if (was.get(id) !== box.join(",")) {
+      misses.push(
+        `${id} was ${was.get(id) ?? "not shown"} before the note arrived and ${box.join(",")} after`,
+      );
+    }
+  }
   return misses;
 }
 
@@ -315,6 +371,11 @@ export const dragDrop: Journey = {
     );
     assert.deepEqual(await app.operations(), operationsBeforeEscape, "no operation was sent");
 
+    assert.deepEqual(
+      await noteArrivingDuringADrag(app, workspace, plants),
+      [],
+      "a note that arrives during a drag moves nothing until the drag ends",
+    );
     assert.deepEqual(
       await keptUnderThePointer(app, plants),
       [],

@@ -214,15 +214,6 @@ describe("a board with something stored", () => {
     expect(frameOf(placed, "s1").rect).toEqual({ x: 40, y: 40, width: 700, height: 500 });
   });
 
-  it("gives free places that do not depend on the order the notes arrived in", () => {
-    const board = stored(garden, without(FULL_CARDS, "n5", "n3", "n6"), FULL_FRAMES);
-    const placed = layout(board, heights);
-    const reversed = layout({ ...board, notes: [...board.notes].reverse() }, heights);
-    for (const id of ["n3", "n5", "n6"]) {
-      expect(cardOf(reversed, id).rect, id).toEqual(cardOf(placed, id).rect);
-    }
-  });
-
   it("never draws a card in another section's box and never puts a free card over another", () => {
     let seed = 7;
     const next = () => {

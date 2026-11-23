@@ -9,7 +9,7 @@ import {
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
-import { boundsOf, layout } from "../domain/layout";
+import { boundsOf, type Layout, layout } from "../domain/layout";
 import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, shownBoard, useWindow } from "../state/store";
 import { CardView } from "./CardView";
@@ -290,7 +290,12 @@ export function Canvas({ snapshot, problem }: Props) {
     () => shownBoard(snapshot, sessions, placing),
     [snapshot, sessions, placing],
   );
-  const placed = useMemo(() => layout(shown, heights), [shown, heights]);
+  const lastDrawn = useRef<Layout | null>(null);
+  const placed = useMemo(
+    () => (moving && lastDrawn.current !== null ? lastDrawn.current : layout(shown, heights)),
+    [shown, heights, moving],
+  );
+  lastDrawn.current = placed;
   const bounds = useMemo(() => boundsOf(placed), [placed]);
   const cards = useMemo(() => new Map(shown.notes.map((note) => [note.id, note])), [shown]);
 

@@ -160,6 +160,18 @@ function gestureOfOnePinch(x: number, y: number, scale: number): null {
   return null;
 }
 
+const TITLE_LEAST = 15;
+const TITLE_MOST = 96;
+const TITLE_INK = 14;
+const TITLE_SHARE = 1 / 9;
+
+function titlesAndWidths(): [number, number][] {
+  return Array.from(document.querySelectorAll("[data-section-body]"), (frame) => [
+    Number.parseFloat(getComputedStyle(frame.querySelector(".section-title") ?? frame).fontSize),
+    (frame as HTMLElement).offsetWidth,
+  ]);
+}
+
 function largestTitle(): number {
   return Math.max(
     ...Array.from(document.querySelectorAll(".section-title"), (title) =>
@@ -264,11 +276,18 @@ export const panZoom: Journey = {
       await app.press("Minus", { modifiers: ["Meta"] });
     }
     await viewIs(app, { zoom: far });
-    const title = await app.evaluate(largestTitle);
-    assert.ok(
-      title * far >= 12,
-      `at ${Math.round(far * 100)}% the largest section title is ${title} px, ${title * far} px on screen`,
-    );
+    for (const [title, width] of await app.evaluate(titlesAndWidths)) {
+      const allowed = Math.min(
+        TITLE_MOST,
+        TITLE_INK / far,
+        Math.max(TITLE_LEAST, width * TITLE_SHARE),
+      );
+      near(
+        title,
+        Math.max(TITLE_LEAST, allowed),
+        `at ${Math.round(far * 100)}% a section title ${width} wide grows as far as its box allows`,
+      );
+    }
 
     await app.press("Digit1", { modifiers: ["Shift"] });
     const everything = await app.waitFor(
