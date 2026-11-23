@@ -402,15 +402,26 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
-    fn restore_note(&self, id: &NoteId) -> Result<Outcome, Error> {
-        let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
+    fn not_on_the_board(&self, id: &NoteId) -> Result<(), Error> {
         match self.find(id) {
             Ok(_) | Err(Error::DuplicateNote { .. }) => {
-                return Err(Error::NoteOnBoard { note: id.clone() });
+                Err(Error::NoteOnBoard { note: id.clone() })
             }
-            Err(Error::NoteNotFound { .. }) => {}
-            Err(error) => return Err(error),
+            Err(Error::NoteNotFound { .. }) => Ok(()),
+            Err(error) => Err(error),
         }
+    }
+
+    fn restore_note(&self, id: &NoteId) -> Result<Outcome, Error> {
+        let key = LockKey::Note(id.clone());
+        if !self.locks.was_ever_taken(&key) {
+            self.not_on_the_board(id)?;
+            if folder::trashed(&self.folder, id)?.is_none() {
+                return Err(Error::NotInTrash { note: id.clone() });
+            }
+        }
+        let held = self.lock(&key, &format!("the note `{id}`"))?;
+        self.not_on_the_board(id)?;
         let sections = self.sections()?;
         for _ in 0..config::ATTEMPTS {
             let Some(trashed) = folder::trashed(&self.folder, id)? else {

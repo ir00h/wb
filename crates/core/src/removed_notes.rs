@@ -331,3 +331,30 @@ fn a_removal_or_restore_that_fails_names_what_could_not_be_moved() {
     lock(&board, 0o755);
     assert_eq!(failed_path(answer), trash.join(name).display().to_string());
 }
+
+#[test]
+fn a_restore_of_a_note_that_never_was_leaves_no_trace_on_the_board() {
+    let garden = Garden::new("restore-never-was");
+    garden.add_note("Plant list", "Tomatoes.");
+    let locks = || -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(garden.folder().join(".locks"))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        names
+    };
+    let before = locks();
+    let missing = NoteId::parse("nmissing").expect("id");
+    assert_eq!(
+        garden.board.apply(Op::RestoreNote {
+            note: missing.clone()
+        }),
+        Err(Error::NotInTrash { note: missing })
+    );
+    assert_eq!(locks(), before);
+}
