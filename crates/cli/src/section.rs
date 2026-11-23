@@ -500,6 +500,7 @@ fn change_sections(
     board: &BoardRef,
     change: SectionChange,
     parent: Option<&SectionId>,
+    typed: &[(&SectionId, &str)],
 ) -> Result<(Vec<SectionId>, Vec<MovedNote>)> {
     let outcome = board
         .board
@@ -520,11 +521,24 @@ fn change_sections(
             Error::Invalid {
                 problem: Invalid::MoveToRemoved { path },
             } => Failure(format!("--move-to \"{path}\" is being removed itself")),
+            Error::SectionNotFound {
+                section: SectionRef::Id { id },
+            } => gone(board, &id, typed),
             other => Failure::from(other),
         })?;
     match outcome {
         Outcome::SectionsChanged { removed, moved, .. } => Ok((removed, moved)),
         _ => fail!("the sections were written but cannot be read back"),
+    }
+}
+
+fn gone(board: &BoardRef, id: &SectionId, typed: &[(&SectionId, &str)]) -> Failure {
+    let text = typed.iter().find(|(named, _)| *named == id);
+    match (text, board.sections()) {
+        (Some((_, text)), Ok(sections)) => missing_section(text, &sections),
+        _ => Failure::from(Error::SectionNotFound {
+            section: SectionRef::Id { id: id.clone() },
+        }),
     }
 }
 
@@ -548,6 +562,7 @@ fn remove(
     let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
+    let named_move_to = move_to;
     let move_to = match move_to {
         Some(text) => Some(found(&sections, text)?),
         None => None,
@@ -556,12 +571,16 @@ fn remove(
         .clone()
         .or_else(|| sections.parent_of(&id).cloned())
         .map(|to| path_text(&sections, &to));
+    let mut typed = vec![(&id, text)];
+    if let (Some(to), Some(named)) = (&move_to, named_move_to) {
+        typed.push((to, named));
+    }
     let change = SectionChange::Remove {
-        section: id,
+        section: id.clone(),
         recursive,
-        move_to,
+        move_to: move_to.clone(),
     };
-    let (removed, moved) = change_sections(&board, change, None)?;
+    let (removed, moved) = change_sections(&board, change, None, &typed)?;
     Ok(SectionsRemoved {
         removed: ids(removed),
         notes: ids(moved.into_iter().map(|moved| moved.note)),
@@ -584,8 +603,9 @@ fn changed(
     from: String,
     change: SectionChange,
     parent: Option<&SectionId>,
+    typed: &[(&SectionId, &str)],
 ) -> Result<Changed> {
-    let (_, moved) = change_sections(board, change, parent)?;
+    let (_, moved) = change_sections(board, change, parent, typed)?;
     Ok(Changed {
         to: path_text(&board.sections()?, id),
         id: id.to_string(),
@@ -607,13 +627,14 @@ fn rename(cx: &Context, text: &str, name: &str) -> Result<Changed> {
         },
     };
     let parent = sections.parent_of(&id).cloned();
-    changed(&board, &id, from, change, parent.as_ref())
+    changed(&board, &id, from, change, parent.as_ref(), &[(&id, text)])
 }
 
 fn move_into(cx: &Context, text: &str, parent: &str) -> Result<Changed> {
     let board = changing(cx)?;
     let sections = board.sections()?;
     let id = found(&sections, text)?;
+    let named_parent = parent;
     let parent = if parent.trim().eq_ignore_ascii_case(NO_SECTION) {
         None
     } else {
@@ -627,7 +648,11 @@ fn move_into(cx: &Context, text: &str, parent: &str) -> Result<Changed> {
             to: parent.clone(),
         },
     };
-    changed(&board, &id, from, change, parent.as_ref())
+    let mut typed = vec![(&id, text)];
+    if let Some(parent) = &parent {
+        typed.push((parent, named_parent));
+    }
+    changed(&board, &id, from, change, parent.as_ref(), &typed)
 }
 
 fn render_changed(changed: &Changed) -> String {
@@ -655,13 +680,18 @@ fn set(
             "nothing to change: pass a layout option such as --arrange grid, or --next <section> or --no-next; see `wb section set --help`"
         )
     }
+    let named_next = next;
     let next = match next {
         Some(text) => Some(Some(found(&sections, text)?)),
         None => no_next.then_some(None),
     };
+    let mut typed = vec![(&id, text)];
+    if let (Some(Some(next)), Some(named)) = (&next, named_next) {
+        typed.push((next, named));
+    }
     let settings = SectionSettings {
         layout: (!layout.is_empty()).then_some(LayoutChange::Adjust { settings: layout }),
-        next: next.map(|to| Change { base: None, to }),
+        next: next.clone().map(|to| Change { base: None, to }),
     };
     change_sections(
         &board,
@@ -670,6 +700,7 @@ fn set(
             settings,
         },
         None,
+        &typed,
     )?;
     let notes = board.board.notes()?;
     rows(&board.board.config()?, &notes)
@@ -709,7 +740,8 @@ fn set_role(cx: &Context, role: Role, text: &str) -> Result<RoleSet> {
             to: id.clone(),
         },
     };
-    change_sections(&board, change, None)?;
+    let typed: Vec<(&SectionId, &str)> = id.iter().map(|id| (id, text)).collect();
+    change_sections(&board, change, None, &typed)?;
     Ok(RoleSet {
         key: match role {
             Role::Default => "defaultSection",

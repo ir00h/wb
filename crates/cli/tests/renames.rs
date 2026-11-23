@@ -422,3 +422,39 @@ fn a_note_command_names_a_section_only_by_what_the_config_calls_it_now() {
         }
     }
 }
+
+#[test]
+fn a_section_removed_while_a_command_waits_is_named_as_the_person_typed_it() {
+    const LOOKED_UP: std::time::Duration = std::time::Duration::from_secs(1);
+    let scratch = Scratch::new("removed-meanwhile");
+    board_with_notes(&scratch, 0, 0);
+    let folder = scratch.workspace().join(BOARD);
+    let config_lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(folder.join(".locks").join("board.config.lock"))
+        .expect("the config's lock");
+    config_lock.lock().expect("the config held");
+    let mut command = scratch.command();
+    command
+        .arg("--workspace")
+        .arg(scratch.workspace())
+        .args(["--board", BOARD, "section", "rename", "Beds", "Plots"]);
+    let rename = thread::spawn(move || common::run(command, None));
+    thread::sleep(LOOKED_UP);
+    let mut written = config(&scratch.workspace());
+    written["sections"]
+        .as_array_mut()
+        .expect("sections")
+        .retain(|entry| entry["name"] == "Shed");
+    fs::write(folder.join(CONFIG), written.to_string()).expect("config");
+    config_lock.unlock().expect("the config let go");
+    let run = rename.join().expect("the rename");
+    assert_eq!(
+        (run.code, run.stderr.as_str()),
+        (
+            1,
+            "There is no section \"Beds\" on this board; sections: Shed.\n"
+        )
+    );
+}
