@@ -2,14 +2,13 @@ use std::fs::File;
 
 use wb_model::{
     Error, Follow, MovedNote, NoteBack, Outcome, Refused, SectionChange, SectionTree, StaleBase,
-    change_sections,
+    change_sections, render,
 };
 
 use super::Board;
 use crate::config;
 use crate::failure::{io_failure, kept_changing};
 use crate::folder::{self, Found};
-use crate::history::NoteHistory;
 use crate::lock::LockKey;
 use crate::replace::Flush;
 
@@ -94,7 +93,6 @@ impl Board {
         }
         let id = found.note.id.clone();
         let held = self.lock(&LockKey::Note(id.clone()), &format!("the note `{id}`"))?;
-        let history = NoteHistory::of(&self.folder, &id);
         let mut found = found;
         for _ in 0..config::ATTEMPTS {
             let (Some(from), Some(to)) = (
@@ -105,9 +103,10 @@ impl Board {
             };
             let mut followed = found.note.clone();
             followed.placement.section = to.path();
-            match self.write_recorded(&held, &history, &found, followed, Flush::Later) {
-                Ok(Some(_)) => return Ok(Some(MovedNote { note: id, from })),
-                Ok(None) => {}
+            let text = render(&followed);
+            match self.replace_note(&held, &found, &followed, &text, Flush::Later) {
+                Ok(true) => return Ok(Some(MovedNote { note: id, from })),
+                Ok(false) => {}
                 Err(Error::NoteNotFound { .. }) => return Ok(None),
                 Err(error) => return Err(error),
             }

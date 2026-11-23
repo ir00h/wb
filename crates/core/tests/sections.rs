@@ -210,3 +210,37 @@ fn a_change_based_on_a_name_that_moved_on_is_a_conflict_and_writes_nothing() {
     );
     assert_eq!(files(&board), before);
 }
+
+#[test]
+fn notes_that_follow_a_section_change_get_no_version_of_their_own() {
+    let scratch = Scratch::new("section-no-version");
+    let board = scratch.garden();
+    let beds = section(&board, "Beds", None);
+    note(&board, "Plant list", "Beds");
+    std::fs::write(
+        board.folder().join("seed-tray-nseed01.md"),
+        "---\nid: nseed01\nsection: Beds\n---\n\n# Seed tray\n\nWritten by an editor.\n",
+    )
+    .expect("a note written by another program");
+    let history = |folder: &std::path::Path| {
+        let mut files: Vec<String> = tree_bytes(folder).into_keys().collect();
+        files.retain(|path| path.starts_with(".history/"));
+        files
+    };
+    let before = history(board.folder());
+    apply(
+        &board,
+        SectionChange::Rename {
+            section: beds,
+            name: Change {
+                base: None,
+                to: "Plots".to_owned(),
+            },
+        },
+    );
+    assert_eq!(history(board.folder()), before);
+    assert_eq!(
+        fs_section_line(&board.folder().join("seed-tray-nseed01.md")).as_deref(),
+        Some("Plots")
+    );
+}

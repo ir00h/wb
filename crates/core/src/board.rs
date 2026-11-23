@@ -442,9 +442,7 @@ impl Board {
                     note: NoteCard::of(&found.note, &sections),
                 });
             }
-            if let Some(written) =
-                self.write_recorded(&held, &history, &found, edited, Flush::Now)?
-            {
+            if let Some(written) = self.write_recorded(&held, &history, &found, edited)? {
                 return Ok(Outcome::Applied {
                     note: NoteCard::of(&written, &sections),
                 });
@@ -584,11 +582,10 @@ impl Board {
         history: &NoteHistory,
         found: &Found,
         edited: Note,
-        flush: Flush,
     ) -> Result<Option<Note>, Error> {
         let versions = self.capture(held, history, found)?;
         let text = render(&edited);
-        if !self.replace_note(held, found, &edited, &text, flush)? {
+        if !self.replace_note(held, found, &edited, &text, Flush::Now)? {
             return Ok(None);
         }
         #[cfg(test)]
