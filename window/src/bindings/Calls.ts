@@ -20,6 +20,6 @@ export type Events = {
   closeRequested: null;
 };
 
-export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "noBoardToOpen"] as const;
+export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen"] as const;
 
 export const TITLE_BAR = { height: 48, buttonsX: 18, buttonsY: 26, contentInset: 94 } as const;

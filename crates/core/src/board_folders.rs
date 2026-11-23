@@ -8,7 +8,7 @@ use wb_model::{
 
 use crate::failure::io_failure;
 use crate::folder::TRASH_FOLDER;
-use crate::replace::{Renamed, move_folder};
+use crate::replace::{Renamed, move_without_replacing};
 use crate::workspace::Workspace;
 
 const TRASHED_SEPARATOR: &str = "--";
@@ -45,6 +45,12 @@ impl Workspace {
                 trashed,
                 card,
             } => self.restore_board(&board, &trashed, card.as_ref()),
+            WorkspaceOp::MoveNote {
+                note,
+                from,
+                to,
+                place,
+            } => self.move_note_between(&note, &from, &to, &place),
         }
     }
 
@@ -89,6 +95,7 @@ impl Workspace {
 
     fn remove_board(&self, id: &BoardId, card: Option<&NoteId>) -> Result<WorkspaceOutcome, Error> {
         let board = self.board(id)?;
+        self.finish_moves_touching(id)?;
         let trash = self.root().join(TRASH_FOLDER);
         fs::create_dir_all(&trash).map_err(io_failure(&trash))?;
         let held = self.structure().exclusive()?;
@@ -96,7 +103,7 @@ impl Workspace {
         let mut at = now_ms();
         let trashed = loop {
             let name = format!("{base}-{at}");
-            match move_folder(board.folder(), &trash.join(&name))
+            match move_without_replacing(board.folder(), &trash.join(&name))
                 .map_err(io_failure(board.folder()))?
             {
                 Renamed::Done => break name,
@@ -129,7 +136,7 @@ impl Workspace {
         let from = self.root().join(TRASH_FOLDER).join(trashed);
         let to = self.folder_of(id);
         let held = self.structure().exclusive()?;
-        match move_folder(&from, &to).map_err(io_failure(&from))? {
+        match move_without_replacing(&from, &to).map_err(io_failure(&from))? {
             Renamed::Done => {}
             Renamed::Taken => {
                 return Err(Error::FileExists {

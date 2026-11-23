@@ -9,7 +9,7 @@ use crate::board::read_board_file;
 use crate::failure::{io_failure, malformed};
 use crate::folder::TRASH_FOLDER;
 use crate::lock::LOCKS_FOLDER;
-use crate::replace::{Renamed, move_folder};
+use crate::replace::{Renamed, move_without_replacing};
 use crate::workspace::{Workspace, child_id, folder_base};
 
 const COPY_SUFFIX: &str = " copy";
@@ -82,6 +82,7 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
 impl Workspace {
     pub(crate) fn copy_board(&self, id: &BoardId) -> Result<WorkspaceOutcome, Error> {
         let board = self.board(id)?;
+        self.finish_moves_touching(id)?;
         let parent = board
             .folder()
             .parent()
@@ -151,7 +152,7 @@ impl Workspace {
                 format!("{base}-{attempt}")
             };
             let target: PathBuf = parent.join(&name);
-            match move_folder(staging, &target).map_err(io_failure(staging))? {
+            match move_without_replacing(staging, &target).map_err(io_failure(staging))? {
                 Renamed::Done => return Ok(name),
                 Renamed::Taken => {}
                 Renamed::Gone => {

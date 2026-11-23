@@ -2,9 +2,10 @@ use alloc::string::String;
 
 use serde::{Deserialize, Serialize};
 
+use crate::edit::NoteState;
 use crate::id::{BoardId, NoteId};
 use crate::sections::SectionRef;
-use crate::wire::{BoardInfo, NoteCard, Op};
+use crate::wire::{BoardInfo, Change, NoteCard, Op, Place};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -31,6 +32,12 @@ pub enum WorkspaceOp {
         trashed: String,
         card: Option<NoteId>,
     },
+    MoveNote {
+        note: NoteId,
+        from: BoardId,
+        to: BoardId,
+        place: Change<Place>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +62,14 @@ pub enum WorkspaceOutcome {
     BoardRestored {
         board: BoardInfo,
     },
+    NoteMoved {
+        note: NoteCard,
+        board: BoardId,
+        attachments: bool,
+    },
+    Conflict {
+        current: NoteCard,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -64,7 +79,12 @@ pub enum Undo {
 }
 
 #[must_use]
-pub fn workspace_inverse(op: &WorkspaceOp, outcome: &WorkspaceOutcome) -> Option<Undo> {
+pub fn workspace_inverse(
+    op: &WorkspaceOp,
+    outcome: &WorkspaceOutcome,
+    before: Option<&NoteState>,
+    after: Option<&NoteState>,
+) -> Option<Undo> {
     match (op, outcome) {
         (WorkspaceOp::AddBoard { .. }, WorkspaceOutcome::BoardAdded { board, card }) => {
             Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
@@ -90,6 +110,17 @@ pub fn workspace_inverse(op: &WorkspaceOp, outcome: &WorkspaceOutcome) -> Option
             Some(Undo::Workspace(WorkspaceOp::RemoveBoard {
                 board: board.id.clone(),
                 card: card.clone(),
+            }))
+        }
+        (WorkspaceOp::MoveNote { note, from, to, .. }, WorkspaceOutcome::NoteMoved { .. }) => {
+            Some(Undo::Workspace(WorkspaceOp::MoveNote {
+                note: note.clone(),
+                from: to.clone(),
+                to: from.clone(),
+                place: Change {
+                    base: Some(Place::of(&after?.note.placement)),
+                    to: Place::of(&before?.note.placement),
+                },
             }))
         }
         _ => None,

@@ -143,9 +143,9 @@ pub enum NoteCommand {
         keys: Vec<String>,
     },
     #[command(
-        about = "Move a note to another section",
-        long_about = "Move a note to another section (`--section none` for none); the app moves its card. A note that changes section leaves its stack and its place in the old section's order.\n\nJSON: {id, board, path, section, rewritten: [board#id], attachments, left_stack}; `rewritten` is empty and `attachments` false for a move inside the board, and `left_stack` names the stack the note left.",
-        after_long_help = "Examples:\n  wb --workspace boards --board garden note mv n3 --section \"Beds / Spring\"\n  wb --workspace boards --board garden note mv n3 --section \"Shed / Pots\" --create"
+        about = "Move a note to another section, or to another board",
+        long_about = "Move a note to another section (`--section none` for none); the app moves its card. A note that changes section leaves its stack and its place in the old section's order. With --to-board the file, and the pictures it shows, move to another board, with its versions and attachments. The source board's app then shows the card as deleted, because its file is gone.\n\nJSON: {id, board, path, section, rewritten: [board#id], attachments, left_stack}; `attachments` is true when files/<id>/ moved too, and `left_stack` names the stack the note left.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note mv n3 --section \"Beds / Spring\"\n  wb --workspace boards --board garden note mv n3 --section \"Shed / Pots\" --create\n  wb --workspace boards --board garden note mv n3 --to-board kitchen/recipes --section Inbox"
     )]
     Mv {
         #[arg(help = "The note: `id`, or `board#id`")]
@@ -153,9 +153,11 @@ pub enum NoteCommand {
         #[arg(
             long,
             value_name = "SECTION|none",
-            help = "The section: a path, an id, or `none`"
+            help = "The section: a path, an id, or `none` [default with --to-board: the board's default section]"
         )]
         section: Option<String>,
+        #[arg(long, value_name = "BOARD", help = "Move the note to this board")]
+        to_board: Option<String>,
         #[arg(
             long,
             help = "Add the section, and the sections above it, when the config lacks them"
@@ -281,12 +283,16 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
         NoteCommand::Mv {
             id,
             section,
+            to_board,
             create,
-        } => emit(
-            cx.json,
-            &mv::move_note(cx, &id, section.as_deref(), create)?,
-            mv::render_moved,
-        ),
+        } => {
+            let to = mv::Destination {
+                section: section.as_deref(),
+                board: to_board.as_deref(),
+                create,
+            };
+            emit(cx.json, &mv::move_note(cx, &id, &to)?, mv::render_moved)
+        }
         NoteCommand::Next { id } => emit(cx.json, &mv::move_next(cx, &id)?, mv::render_moved_on),
         NoteCommand::Rm { id, force } => emit(
             cx.json,

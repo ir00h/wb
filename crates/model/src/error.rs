@@ -61,6 +61,18 @@ pub enum Error {
     Io { path: String, message: String },
     #[error("the window called `{call}` in a way the app does not understand: {message}")]
     BadCall { call: String, message: String },
+    #[error("{note} is the card of a board inside {board}, which cannot move to another board")]
+    BoardCardStays { note: NoteId, board: BoardId },
+    #[error("board {board} already has a note or card with the id {note}")]
+    NoteIdTaken { board: BoardId, note: NoteId },
+    #[error("board {board} has a folder {path} already; move or delete it first")]
+    FolderTaken { board: BoardId, path: String },
+    #[error("board {board} has a history for {note} already ({path}); move or delete it first")]
+    HistoryTaken {
+        board: BoardId,
+        note: NoteId,
+        path: String,
+    },
     #[error("this workspace has no board yet; make one with `wb board add`")]
     NoBoardToOpen,
 }

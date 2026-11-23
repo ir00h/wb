@@ -203,7 +203,7 @@ fn every_board_operation_followed_by_its_inverse_gives_the_workspace_back() {
         assert_ne!(seen(scratch.path()), before, "{op:?} changed nothing");
         undo(
             &workspace,
-            workspace_inverse(&op, &outcome).expect("an inverse"),
+            workspace_inverse(&op, &outcome, None, None).expect("an inverse"),
         );
         assert_eq!(seen(scratch.path()), before, "{op:?}");
     }
@@ -230,7 +230,7 @@ fn every_board_operation_followed_by_its_inverse_gives_the_workspace_back() {
     assert!(garden.note(&card.id).is_err(), "the card stayed");
     undo(
         &workspace,
-        workspace_inverse(&removal, &removed).expect("an inverse"),
+        workspace_inverse(&removal, &removed, None, None).expect("an inverse"),
     );
     assert_eq!(seen(scratch.path()), before);
 }
@@ -270,7 +270,8 @@ fn a_reader_of_the_workspace_sees_a_removed_board_whole_or_not_at_all() {
                     card: None,
                 };
                 let outcome = workspace.apply(op.clone()).expect("removed");
-                let Some(Undo::Workspace(back)) = workspace_inverse(&op, &outcome) else {
+                let Some(Undo::Workspace(back)) = workspace_inverse(&op, &outcome, None, None)
+                else {
                     panic!("no inverse")
                 };
                 workspace.apply(back).expect("restored");
@@ -426,7 +427,8 @@ fn a_reader_of_the_workspace_sees_a_copy_whole_or_not_at_all() {
                     board: garden.clone(),
                 };
                 let outcome = workspace.apply(op.clone()).expect("copied");
-                let Some(Undo::Workspace(back)) = workspace_inverse(&op, &outcome) else {
+                let Some(Undo::Workspace(back)) = workspace_inverse(&op, &outcome, None, None)
+                else {
                     panic!("no inverse")
                 };
                 workspace.apply(back).expect("removed");

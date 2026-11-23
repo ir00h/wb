@@ -4,6 +4,8 @@ mod board_copy;
 mod board_folders;
 mod canvas;
 mod config;
+#[cfg(test)]
+mod crossed_notes;
 mod failure;
 mod folder;
 #[cfg(test)]

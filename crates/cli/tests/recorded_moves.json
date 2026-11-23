@@ -1,0 +1,119 @@
+[
+  {
+    "quietly": ["board", "add", "Kitchen"]
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--to-board", "kitchen"],
+    "answer": "--- stdout\nMoved PLANT to no section in kitchen\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "show", "kitchen#PLANT"],
+    "answer": "--- stdout\nPLANT  Plant list\nboard:    kitchen\nfile:     <tmp>/ws/kitchen/plant-list-PLANT.md\nsection:  -\ntags:     plan\n\nBeans and peas.\n\nBacklinks: none\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "file": "kitchen/plant-list-PLANT.md",
+    "text": "---\nid: PLANT\ntags: [plan]\n---\n\n# Plant list\n\nBeans and peas.\n"
+  },
+  {
+    "run": ["note", "list"],
+    "answer": "--- stdout\nID       TITLE       SECTION        TAGS\nSEED  Seed order  -              -\nHERBS  Herbs       Beds / Spring  -\nCOMPOST  Compost     Seed trays     -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "kitchen#PLANT", "--to-board", "garden", "--section", "Beds", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"PLANT\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/plant-list-PLANT.md\",\n  \"section\": \"Beds\",\n  \"rewritten\": [],\n  \"attachments\": false,\n  \"left_stack\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "COMPOST", "--to-board", "kitchen", "--section", "Shelves"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no section \"Shelves\" on this board (pass --create to add it); the board has no sections yet.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "COMPOST", "--to-board", "kitchen", "--section", "Shelves", "--create"],
+    "answer": "--- stdout\nMoved COMPOST to Shelves in kitchen\nIts attachments moved with it\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "file": "kitchen/files/COMPOST/bed map.txt",
+    "text": "map\n"
+  },
+  {
+    "run": ["note", "mv", "kitchen#COMPOST", "--to-board", "garden", "--section", "none", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"COMPOST\",\n  \"board\": \"garden\",\n  \"path\": \"<tmp>/ws/garden/compost-COMPOST.md\",\n  \"section\": null,\n  \"rewritten\": [],\n  \"attachments\": true,\n  \"left_stack\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "file": "garden/files/COMPOST/bed map.txt",
+    "text": "map\n"
+  },
+  {
+    "run": ["note", "mv", "nrules01", "--to-board", "kitchen"],
+    "answer": "--- stdout\nMoved nrules01 to no section in kitchen\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "then": "write a second rules note"
+  },
+  {
+    "run": ["note", "mv", "kitchen#nrules01", "--to-board", "garden"],
+    "answer": "--- stdout\n\n--- stderr\nThe note nrules01 holds the rules of board kitchen, and board garden has rules already (nrules02); a board has one.\n--- exit 1\n"
+  },
+  {
+    "run": ["board", "add", "Seeds", "--parent", "garden", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"garden/seeds\",\n  \"name\": \"Seeds\",\n  \"path\": \"<tmp>/ws/garden/seeds\",\n  \"card\": {\n    \"board\": \"garden\",\n    \"id\": \"NESTCARD\",\n    \"path\": \"<tmp>/ws/garden/seeds-NESTCARD.md\"\n  }\n}\n--- stderr\n\n--- exit 0\n",
+    "card": "NESTCARD"
+  },
+  {
+    "run": ["note", "mv", "NESTCARD", "--to-board", "kitchen"],
+    "answer": "--- stdout\n\n--- stderr\nNESTCARD is the card of a board inside garden, which cannot move to another board.\n--- exit 1\n"
+  },
+  {
+    "then": "put the herbs id on kitchen"
+  },
+  {
+    "run": ["note", "mv", "HERBS", "--to-board", "kitchen"],
+    "answer": "--- stdout\n\n--- stderr\nBoard kitchen already has a note or card with the id HERBS.\n--- exit 1\n"
+  },
+  {
+    "then": "give kitchen a history for the seed order"
+  },
+  {
+    "run": ["note", "mv", "SEED", "--to-board", "kitchen"],
+    "answer": "--- stdout\n\n--- stderr\nBoard kitchen has a history for SEED already (<tmp>/ws/kitchen/.history/SEED); move or delete it first.\n--- exit 1\n"
+  },
+  {
+    "then": "give kitchen attachments for the plant list"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--to-board", "kitchen"],
+    "answer": "--- stdout\n\n--- stderr\nBoard kitchen has a folder <tmp>/ws/kitchen/files/PLANT already; move or delete it first.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "nope", "--to-board", "kitchen"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no note nope on board garden; `wb note list` shows the notes there are.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--to-board", "nowhere"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board nowhere; boards: garden, garden/seeds, kitchen.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--to-board", "garden"],
+    "answer": "--- stdout\n\n--- stderr\nSay where to: --section <path>, --section none, or --to-board <board>.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "mv", "PLANT", "--to-board", "garden", "--section", "Seed trays"],
+    "answer": "--- stdout\nMoved PLANT to Seed trays in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "add", "--title", "Stacked", "--section", "Beds", "--stack", "Pile", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"STACKED\",\n  \"path\": \"<tmp>/ws/garden/stacked-STACKED.md\",\n  \"board\": \"garden\",\n  \"section\": \"Beds\",\n  \"stack\": \"Pile\",\n  \"order\": null,\n  \"tags\": []\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "STACKED"
+  },
+  {
+    "run": ["note", "mv", "STACKED", "--to-board", "kitchen", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"STACKED\",\n  \"board\": \"kitchen\",\n  \"path\": \"<tmp>/ws/kitchen/stacked-STACKED.md\",\n  \"section\": null,\n  \"rewritten\": [],\n  \"attachments\": false,\n  \"left_stack\": \"Pile\"\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "mv", "kitchen#STACKED", "--to-board", "garden", "--section", "Beds"],
+    "answer": "--- stdout\nMoved STACKED to Beds in garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["board", "list"],
+    "answer": "--- stdout\nID            NAME     NOTES  HUE  REPOS\ngarden        Garden   7      -    -\ngarden/seeds  Seeds    0      -    -\nkitchen       Kitchen  2      -    -\n--- stderr\n\n--- exit 0\n"
+  }
+]

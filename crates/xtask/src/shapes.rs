@@ -9,6 +9,14 @@ use crate::finding::Finding;
 
 pub const NEVER_CROSSES: &[(&str, &str)] = &[
     (
+        "MoveRecord",
+        "the record of a move between boards that is not finished, kept in the workspace's lock folder",
+    ),
+    (
+        "Spot",
+        "a note's place inside the record of a move between boards, which stays on disk",
+    ),
+    (
         "BoardConfig",
         "the board config file stays on disk; the window sees its sections as SectionNode",
     ),

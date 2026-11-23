@@ -14,6 +14,7 @@ const NOTE_EXTENSION: &str = "md";
 const STEPS: &str = include_str!("recorded.json");
 const SECTION_STEPS: &str = include_str!("recorded_sections.json");
 const BOARD_STEPS: &str = include_str!("recorded_boards.json");
+const MOVE_STEPS: &str = include_str!("recorded_moves.json");
 const CONFIG: &str = "board.config.json";
 
 struct Recorded {
@@ -123,6 +124,12 @@ impl Recorded {
         fs::write(path, text).expect("written");
     }
 
+    fn write_in(&self, board: &str, relative: &str, text: &str) {
+        let path = self.scratch.workspace().join(board).join(relative);
+        fs::create_dir_all(path.parent().expect("a folder")).expect("folder");
+        fs::write(path, text).expect("written");
+    }
+
     fn change_config(&self, change: impl FnOnce(&mut Value)) {
         let path = self.board().join("board.config.json");
         let mut config: Value =
@@ -139,10 +146,15 @@ impl Recorded {
         let args: Vec<String> = args
             .iter()
             .map(|arg| {
+                let arg = arg.as_ref();
+                let (board, note) = arg
+                    .rsplit_once('#')
+                    .map_or(("", arg), |(board, note)| (board, note));
+                let hash = if arg.contains('#') { "#" } else { "" };
                 self.names
                     .iter()
-                    .find(|(name, _)| name == arg.as_ref())
-                    .map_or_else(|| arg.as_ref().to_owned(), |(_, id)| id.clone())
+                    .find(|(name, _)| name == note)
+                    .map_or_else(|| arg.to_owned(), |(_, id)| format!("{board}{hash}{id}"))
             })
             .collect();
         let mut all = vec!["--board", BOARD];
@@ -213,6 +225,29 @@ impl Recorded {
                     &format!("herbs-{herbs}.md"),
                     "---\nid: nother1\n---\n\n# Herbs\n",
                 );
+            }
+            "write a second rules note" => self.write(
+                "rules-nrules02.md",
+                "---\nid: nrules02\nkind: rules\n---\n\n# Rules\n\nBe brief.\n",
+            ),
+            "put the herbs id on kitchen" => {
+                let herbs = self.id("HERBS");
+                self.write_in(
+                    "kitchen",
+                    &format!("herbs-{herbs}.md"),
+                    &format!("---\nid: {herbs}\n---\n\n# Herbs\n"),
+                );
+            }
+            "give kitchen a history for the seed order" => {
+                let seed = self.id("SEED");
+                fs::create_dir_all(self.scratch.workspace().join("kitchen/.history").join(seed))
+                    .expect("a history folder");
+            }
+            "give kitchen attachments for the plant list" => {
+                let plant = self.id("PLANT");
+                fs::create_dir_all(self.scratch.workspace().join("kitchen/files").join(&plant))
+                    .expect("an attachment folder");
+                self.write(&format!("files/{plant}/list.txt"), "beans\n");
             }
             other => panic!("no step called {other}"),
         }
@@ -365,14 +400,6 @@ fn the_board_commands_answer_and_write_as_recorded() {
 }
 
 #[test]
-fn a_move_to_another_board_is_not_an_option() {
-    let recorded = Recorded::new("to-board");
-    let run = recorded.wb(&["note", "mv", "PLANT", "--to-board", "kitchen"]);
-    assert_eq!(run.code, 2, "{}", run.stderr);
-    assert!(
-        run.stderr
-            .starts_with("error: unexpected argument '--to-board' found"),
-        "{}",
-        run.stderr
-    );
+fn the_moves_to_another_board_answer_and_write_as_recorded() {
+    replay("recorded-moves", MOVE_STEPS);
 }

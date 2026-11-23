@@ -14,6 +14,7 @@ mod history;
 mod id;
 mod layout;
 pub mod log_line;
+mod move_record;
 mod note;
 mod section_edit;
 mod section_path;
@@ -47,6 +48,7 @@ pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId
 pub use layout::{
     LayoutKey, LayoutSetting, MAX_COLUMNS, MAX_SIZE, adjusted, describe, layout_setting, tidied,
 };
+pub use move_record::{MoveRecord, Spot};
 pub use note::{
     KNOWN_KEYS, Note, NoteKind, Parsed, Placement, clean_body, clean_title, file_name,
     is_plain_key, parse, render, render_content, slug, with_content,

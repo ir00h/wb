@@ -94,6 +94,7 @@ impl Workspace {
             BoardLocks::on_volume(&folder, self.volume),
             self.lock_deadline,
             self.author.clone(),
+            self.clone(),
         ))
     }
 

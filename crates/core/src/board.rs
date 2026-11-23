@@ -22,8 +22,10 @@ use crate::replace::{
     Created, Flush, Renamed, Replaced, Target, create_new, rename_note, replace_if_unchanged,
     restore_note, trash_note,
 };
+use crate::workspace::Workspace;
 use crate::{canvas, config, ids};
 
+mod crossing;
 mod sections;
 mod settings;
 
@@ -52,6 +54,7 @@ pub struct Board {
     locks: BoardLocks,
     lock_deadline: Duration,
     author: Author,
+    workspace: Workspace,
 }
 
 impl Board {
@@ -60,6 +63,7 @@ impl Board {
         locks: BoardLocks,
         lock_deadline: Duration,
         author: Author,
+        workspace: Workspace,
     ) -> Board {
         Board {
             id,
@@ -67,6 +71,7 @@ impl Board {
             locks,
             lock_deadline,
             author,
+            workspace,
         }
     }
 
@@ -210,6 +215,7 @@ impl Board {
     }
 
     pub fn apply(&self, op: Op) -> Result<Outcome, Error> {
+        self.workspace.finish_moves_touching(&self.id)?;
         let swept = self.sweep(None);
         match op {
             Op::AddSection {
@@ -318,7 +324,7 @@ impl Board {
         Err(kept_changing(&self.folder))
     }
 
-    fn sections(&self) -> Result<SectionTree, Error> {
+    pub(crate) fn sections(&self) -> Result<SectionTree, Error> {
         Ok(SectionTree::from_config(&self.config()?))
     }
 
@@ -684,7 +690,7 @@ impl Board {
         }
     }
 
-    fn rewrite(
+    pub(crate) fn rewrite(
         &self,
         held: &Held,
         found: &Found,
@@ -715,7 +721,7 @@ impl Board {
         }
     }
 
-    fn taken_note_ids(&self) -> Result<BTreeSet<String>, Error> {
+    pub(crate) fn taken_note_ids(&self) -> Result<BTreeSet<String>, Error> {
         let mut taken: BTreeSet<String> = folder::scan(&self.folder)?
             .notes
             .into_iter()

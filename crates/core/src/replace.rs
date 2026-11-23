@@ -265,7 +265,7 @@ fn write_temporary(
     }
 }
 
-pub fn move_folder(from: &Path, to: &Path) -> io::Result<Renamed> {
+pub fn move_without_replacing(from: &Path, to: &Path) -> io::Result<Renamed> {
     let moved = match platform::rename_without_replacing(from, to) {
         Err(error) if error.kind() == ErrorKind::Unsupported => rename_after_a_look(from, to),
         other => other,
@@ -280,6 +280,21 @@ pub fn move_folder(from: &Path, to: &Path) -> io::Result<Renamed> {
         Err(error) if error.kind() == ErrorKind::DirectoryNotEmpty => Ok(Renamed::Taken),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Renamed::Gone),
         Err(error) => Err(error),
+    }
+}
+
+pub fn cross_note(from: &Held, to: &Held, id: &NoteId, name: &str) -> io::Result<Renamed> {
+    let key = LockKey::Note(id.clone());
+    from.temporary_file(&key)?;
+    to.temporary_file(&key)?;
+    #[cfg(test)]
+    hook::run(hook::Moment::BeforeTheCrossing, &from.board().join(name));
+    move_without_replacing(&from.board().join(name), &to.board().join(name))
+}
+
+pub fn sync_folder(folder: &Path) {
+    if let Ok(folder) = File::open(folder) {
+        let _ = folder.sync_all();
     }
 }
 
@@ -311,6 +326,11 @@ pub mod hook {
         TheVolumeFlushed,
         BeforeTheRecord,
         TheLogRead,
+        BeforeTheCrossing,
+        AfterTheCrossing,
+        AfterTheHistoryMoved,
+        AfterTheAttachmentsMoved,
+        AfterThePlacement,
     }
 
     thread_local! {

@@ -2,11 +2,13 @@ use std::fmt::Write;
 
 use serde::Serialize;
 use wb_model::{
-    Change, Error, NoteId, Op, Place, SectionId, SectionPath, SectionRef, SectionTree, next_of,
+    Change, Error, NoteId, NoteKind, Op, Place, SectionId, SectionPath, SectionRef, SectionTree,
+    WorkspaceOp, WorkspaceOutcome, next_of,
 };
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
+use crate::notes::is_rules;
 use crate::section;
 
 use super::{live, not_found, note_ref};
@@ -53,8 +55,21 @@ fn apply_move(board: &BoardRef, id: &str, note: &NoteId, to: Place) -> Result<()
     }
 }
 
-pub fn move_note(cx: &Context, text: &str, section: Option<&str>, create: bool) -> Result<Moved> {
+pub struct Destination<'a> {
+    pub section: Option<&'a str>,
+    pub board: Option<&'a str>,
+    pub create: bool,
+}
+
+pub fn move_note(cx: &Context, text: &str, to: &Destination) -> Result<Moved> {
     let (board, id) = note_ref(cx, text)?;
+    if let Some(named) = to.board {
+        let other = cx.board_named(named)?;
+        if other.id != board.id {
+            return move_to_board(cx, &board, &id, &other, to);
+        }
+    }
+    let (section, create) = (to.section, to.create);
     let Some(section) = section else {
         fail!("say where to: --section <path>, --section none, or --to-board <board>")
     };
@@ -86,6 +101,80 @@ pub fn move_note(cx: &Context, text: &str, section: Option<&str>, create: bool) 
     })
 }
 
+pub fn default_target(board: &BoardRef) -> Result<Option<SectionId>> {
+    let config = board.board.config()?;
+    let sections = SectionTree::from_config(&config);
+    Ok(config
+        .default_section
+        .as_deref()
+        .and_then(|id| SectionId::parse(id).ok())
+        .filter(|id| sections.contains(id)))
+}
+
+fn move_to_board(
+    cx: &Context,
+    from: &BoardRef,
+    id: &str,
+    to: &BoardRef,
+    destination: &Destination,
+) -> Result<Moved> {
+    let found = live(from, id)?;
+    if found.note.kind == NoteKind::Board {
+        fail!(
+            "{id} is the card of a board inside {}, which cannot move to another board",
+            from.id
+        )
+    }
+    if is_rules(&found)
+        && let Some(theirs) = to.board.notes()?.into_iter().find(is_rules)
+    {
+        fail!(
+            "the note {id} holds the rules of board {}, and board {} has rules already ({}); a board has one",
+            from.id,
+            to.id,
+            theirs.note.id
+        )
+    }
+    let section = match destination.section {
+        Some(named) => target(to, named, destination.create)?,
+        None => default_target(to)?,
+    };
+    let path = section.as_ref().and_then(|section| {
+        to.sections()
+            .ok()
+            .and_then(|sections| sections.path_of(section))
+    });
+    let op = WorkspaceOp::MoveNote {
+        note: found.note.id.clone(),
+        from: from.id.clone(),
+        to: to.id.clone(),
+        place: Change {
+            base: None,
+            to: Place {
+                section: section.map(|id| SectionRef::Id { id }),
+                stack: None,
+                order: None,
+            },
+        },
+    };
+    let attachments = match cx.workspace()?.apply(op) {
+        Ok(WorkspaceOutcome::NoteMoved { attachments, .. }) => attachments,
+        Ok(_) => fail!("the note {id} changed while it was being moved; nothing was moved"),
+        Err(Error::NoteNotFound { .. }) => return Err(not_found(from, id)),
+        Err(other) => return Err(Failure::from(other)),
+    };
+    let file = live(to, id)?;
+    Ok(Moved {
+        path: file.path.display().to_string(),
+        section: path.map(|path| path.to_string()),
+        board: to.id.to_string(),
+        rewritten: Vec::new(),
+        attachments,
+        left_stack: found.note.placement.stack,
+        id: id.to_owned(),
+    })
+}
+
 pub fn render_moved(moved: &Moved) -> String {
     let mut out = format!(
         "Moved {} to {} in {}",
@@ -93,6 +182,9 @@ pub fn render_moved(moved: &Moved) -> String {
         moved.section.as_deref().unwrap_or("no section"),
         moved.board
     );
+    if moved.attachments {
+        out.push_str("\nIts attachments moved with it");
+    }
     if let Some(stack) = &moved.left_stack {
         let _ = write!(out, "\nIt left the stack \"{stack}\"");
     }
