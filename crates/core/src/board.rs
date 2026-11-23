@@ -224,6 +224,9 @@ impl Board {
         cards: &[CardPosition],
         sections: &[SectionPosition],
     ) -> Result<Outcome, Error> {
+        for card in cards.iter().filter(|card| card.to.is_some()) {
+            self.find(&card.note)?;
+        }
         let tree = self.sections()?;
         if let Some(unknown) = sections
             .iter()

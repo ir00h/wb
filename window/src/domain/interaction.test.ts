@@ -816,6 +816,18 @@ describe("dragging cards", () => {
     expect(drag.grab).toEqual({ x: 120, y: 70 });
   });
 
+  it("drops nothing when a drag ends where it began", () => {
+    const press = grab(b);
+    const { input, effects } = walk(START, [
+      press,
+      by(press, 40, 30),
+      by(press, 0.3, -0.2),
+      by(press, 0.3, -0.2, []),
+    ]);
+    expect(input.interaction).toEqual(IDLE);
+    expect(effects).toEqual([]);
+  });
+
   it("lights the section a card would land in, and none while it stays in its own", () => {
     const press = grab(a);
     expect(dragging(walk(START, [press, by(press, 100, 0)]).input).landing).toEqual([]);
@@ -837,12 +849,11 @@ describe("dragging cards", () => {
         cards: [
           {
             note: a,
-            from: { x: 20, y: 20 },
             to: { x: 520, y: 20 },
             section: { from: beds, to: harvest },
           },
-          { note: b, from: null, to: { x: 520, y: 140 }, section: { from: beds, to: harvest } },
-          { note: c, from: null, to: { x: 1020, y: 20 }, section: { from: harvest, to: null } },
+          { note: b, to: { x: 520, y: 140 }, section: { from: beds, to: harvest } },
+          { note: c, to: { x: 1020, y: 20 }, section: { from: harvest, to: null } },
         ],
       },
     ]);
@@ -854,7 +865,7 @@ describe("dragging cards", () => {
     expect(effects).toEqual([
       {
         type: "dropped",
-        cards: [{ note: a, from: { x: 20, y: 20 }, to: { x: 70, y: 51 }, section: null }],
+        cards: [{ note: a, to: { x: 70, y: 51 }, section: null }],
       },
     ]);
   });
@@ -980,8 +991,8 @@ describe("nudging the selected cards", () => {
       {
         type: "nudged",
         cards: [
-          { note: a, from: { x: 20, y: 40 }, to: { x: 20 + dx, y: 40 + dy }, section: null },
-          { note: b, from: null, to: { x: 300.4 + dx, y: 40 + dy }, section: null },
+          { note: a, to: { x: 20 + dx, y: 40 + dy }, section: null },
+          { note: b, to: { x: 300.4 + dx, y: 40 + dy }, section: null },
         ],
       },
     ]);
@@ -1006,11 +1017,10 @@ describe("nudging the selected cards", () => {
         cards: [
           {
             note: a,
-            from: { x: 20, y: 40 },
             to: { x: 20, y: 50 },
             section: { from: null, to: harvest },
           },
-          { note: b, from: null, to: { x: 300.4, y: 50 }, section: { from: null, to: harvest } },
+          { note: b, to: { x: 300.4, y: 50 }, section: { from: null, to: harvest } },
         ],
       },
     ]);

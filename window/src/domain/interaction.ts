@@ -62,7 +62,6 @@ export type Intent = "pan" | "box" | "select" | "toggle" | "move";
 export type DraggedCard = {
   readonly note: NoteId;
   readonly rect: Rect;
-  readonly stored: Point | null;
   readonly section: SectionId | null;
 };
 
@@ -153,7 +152,6 @@ export type Context = {
 
 export type Dropped = {
   readonly note: NoteId;
-  readonly from: Point | null;
   readonly to: Point;
   readonly section: { readonly from: SectionId | null; readonly to: SectionId | null } | null;
 };
@@ -457,13 +455,12 @@ function dropped(drag: DraggingCards, context: Context): Dropped[] {
     const rect = moved(card.rect, drag.offset);
     const to = { x: Math.round(rect.x), y: Math.round(rect.y) };
     const under = sectionUnder(context.frames, rect);
-    const stays = card.stored !== null && card.stored.x === to.x && card.stored.y === to.y;
+    const stays = Math.round(card.rect.x) === to.x && Math.round(card.rect.y) === to.y;
     if (stays && under === card.section) {
       continue;
     }
     drops.push({
       note: card.note,
-      from: card.stored,
       to,
       section: under === card.section ? null : { from: card.section, to: under },
     });
@@ -486,7 +483,6 @@ function dragCards(
     .map((card) => ({
       note: card.note,
       rect: card.rect,
-      stored: card.stored,
       section: card.section,
     }));
   if (cards.length === 0) {
@@ -672,7 +668,6 @@ function nudged(input: Input, context: Context, dx: number, dy: number): Step {
       const under = sectionUnder(context.frames, rect);
       return {
         note: card.note,
-        from: card.stored,
         to: { x: rect.x, y: rect.y },
         section: under === card.section ? null : { from: card.section, to: under },
       };

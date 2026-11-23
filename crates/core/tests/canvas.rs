@@ -99,8 +99,9 @@ fn a_placement_writes_the_named_card_and_nothing_else() {
 fn a_placement_from_a_position_the_card_no_longer_has_writes_nothing() {
     let scratch = Scratch::new("canvas-stale");
     let board = scratch.garden();
-    with_unknown_keys(&board);
-    let kept = NoteId::parse("nkept01").expect("id");
+    let kept = add_note(&board, "Kept", "").id;
+    let file = UNKNOWN_KEYS.replace("nkept01", kept.as_str());
+    fs::write(board.folder().join(BOARD_FILE), &file).expect("board.json");
 
     let answer = board.apply(place(&kept, Some(at(1.0, 1.0)), at(9.0, 9.0)));
 
@@ -110,7 +111,7 @@ fn a_placement_from_a_position_the_card_no_longer_has_writes_nothing() {
     assert!(at(current.cards[0].x, current.cards[0].y).same_as(&at(5.0, 6.0)));
     assert_eq!(
         fs::read_to_string(board.folder().join(BOARD_FILE)).expect("board.json"),
-        UNKNOWN_KEYS,
+        file,
         "a refused placement rewrote the file"
     );
 }
@@ -414,6 +415,24 @@ fn a_placement_writes_a_section_box_the_config_lists_and_refuses_one_it_does_not
     });
     assert!(
         matches!(&answer, Err(Error::SectionNotFound { section: SectionRef::Id { id } }) if *id == ghost),
+        "{answer:?}"
+    );
+    assert_eq!(
+        fs::read(board.folder().join(BOARD_FILE)).expect("read"),
+        before
+    );
+}
+
+#[test]
+fn a_placement_of_a_note_the_board_does_not_have_is_refused_and_writes_nothing() {
+    let scratch = Scratch::new("canvas-unknown-note");
+    let board = scratch.garden();
+    with_unknown_keys(&board);
+    let before = fs::read(board.folder().join(BOARD_FILE)).expect("read");
+    let ghost = NoteId::parse("nzzzzzz").expect("id");
+    let answer = board.apply(place(&ghost, None, at(10.0, 10.0)));
+    assert!(
+        matches!(&answer, Err(Error::NoteNotFound { note }) if *note == ghost),
         "{answer:?}"
     );
     assert_eq!(
