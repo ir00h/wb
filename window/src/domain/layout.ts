@@ -335,10 +335,27 @@ function columnPlace(
 
 type Extent = { far: number; high: number };
 
-function loosePlace(extent: Extent): Point {
-  return extent.far === Number.NEGATIVE_INFINITY
-    ? BOARD_ORIGIN
-    : { x: extent.far + LOOSE_GAP, y: extent.high };
+class LoosePlaces {
+  private column: { readonly x: number; readonly top: number; next: number } | null = null;
+
+  constructor(private readonly extent: Extent) {}
+
+  next(height: number): Point {
+    const column = this.column;
+    if (column === null) {
+      const start =
+        this.extent.far === Number.NEGATIVE_INFINITY
+          ? BOARD_ORIGIN
+          : { x: this.extent.far + LOOSE_GAP, y: this.extent.high };
+      this.column = { x: start.x, top: start.y, next: start.y };
+    } else if (column.next > column.top && column.next + height - column.top > COLUMN_CAP) {
+      this.column = { x: column.x + CARD_WIDTH + COLUMN_GAP, top: column.top, next: column.top };
+    }
+    const now = this.column as { x: number; next: number };
+    const at = { x: now.x, y: now.next };
+    now.next = at.y + height + CARD_GAP;
+    return at;
+  }
 }
 
 function widen(extent: Extent, rect: Rect): void {
@@ -533,6 +550,7 @@ export function layout(
   for (const rect of [...boxes.values(), ...cards.values()]) {
     widen(extent, rect);
   }
+  const loose = new LoosePlaces(extent);
   for (const note of snapshot.notes) {
     if (cards.has(note.id)) {
       continue;
@@ -540,7 +558,7 @@ export function layout(
     const section = board.sectionOf.get(note.id) ?? LOOSE;
     const height = heightOf(note.id, heights);
     const at =
-      section === LOOSE ? loosePlace(extent) : columnPlace(section, height, boxes, cards, board);
+      section === LOOSE ? loose.next(height) : columnPlace(section, height, boxes, cards, board);
     const rect = { ...at, width: CARD_WIDTH, height };
     cards.set(note.id, rect);
     widen(extent, rect);

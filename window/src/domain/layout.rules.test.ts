@@ -359,3 +359,26 @@ describe("a card dropped across the left edge of a section beside another", () =
     expect(picture.boxes.beds).toEqual([40, 44, 316, 331]);
   });
 });
+
+describe("loose notes without a place", () => {
+  it("go in a column right of everything and start another past the cap", () => {
+    const ids = Array.from({ length: 10 }, (_, index) => `l${index}`);
+    const result = laidOut({
+      sections: {},
+      notes: Object.fromEntries(ids.map((id) => [id, null])),
+      heights: Object.fromEntries(ids.map((id) => [id, 100])),
+    });
+    expect(pictureOf(result).cards).toEqual({
+      l0: [40, 44],
+      l1: [40, 156],
+      l2: [40, 268],
+      l3: [40, 380],
+      l4: [40, 492],
+      l5: [40, 604],
+      l6: [40, 716],
+      l7: [296, 44],
+      l8: [296, 156],
+      l9: [296, 268],
+    });
+  });
+});
