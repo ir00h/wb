@@ -98,8 +98,8 @@ type Item = {
   readonly pinned: boolean;
   x: number;
   y: number;
-  readonly width: number;
-  readonly height: number;
+  width: number;
+  height: number;
 };
 
 type Settled = {
@@ -329,6 +329,16 @@ class Settling {
     return first;
   }
 
+  remove(item: Item): void {
+    this.order.delete(item);
+    for (const [key, traces] of this.cells) {
+      this.cells.set(
+        key,
+        traces.filter((trace) => trace.of !== item),
+      );
+    }
+  }
+
   add(item: Item, path: readonly Rect[]): void {
     this.order.set(item, this.order.size);
     for (const rect of [rectOf(item), ...path]) {
@@ -363,6 +373,8 @@ function* cellsOf(rect: Rect): Generator<string> {
   }
 }
 
+const NO_SHIFT: Point = { x: 0, y: 0 };
+
 const settleOrder = (a: Item, b: Item): number =>
   Number(b.pinned) - Number(a.pinned) ||
   a.before.y - b.before.y ||
@@ -392,11 +404,53 @@ function stepsAside(item: Item, held: Item, settled: Settling): boolean {
   return true;
 }
 
-function settleFree(items: readonly Item[]): void {
+type BoxMover = {
+  readonly shiftOf: (box: Item) => Point;
+  readonly shiftTo: (box: Item, shift: Point) => void;
+};
+
+type Way = { readonly box: Item; readonly by: Point; readonly far: number };
+
+function waysApart(box: Item, other: Item): Way[] {
+  if (box.kind !== "box") {
+    return [];
+  }
+  return [
+    { x: other.x - COLUMN_GAP - right(box), y: 0 },
+    { x: right(other) + COLUMN_GAP - box.x, y: 0 },
+    { x: 0, y: other.y - CARD_GAP - bottom(box) },
+    { x: 0, y: bottom(other) + CARD_GAP - box.y },
+  ].map((by) => ({ box, by, far: Math.abs(by.x) + Math.abs(by.y) }));
+}
+
+function makesWay(item: Item, hit: Item, settled: Settling, boxes: BoxMover): boolean {
+  const ways = [...waysApart(hit, item), ...waysApart(item, hit)].sort((a, b) => a.far - b.far);
+  for (const { box, by } of ways) {
+    const was = boxes.shiftOf(box);
+    settled.remove(box);
+    boxes.shiftTo(box, { x: was.x + by.x, y: was.y + by.y });
+    const clear = !hits(item, hit) && settled.firstHit(box) === null;
+    if (!clear) {
+      boxes.shiftTo(box, was);
+    }
+    if (box === hit) {
+      settled.add(hit, []);
+    }
+    if (clear) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function settleFree(items: readonly Item[], boxes: BoxMover): void {
   const settled = new Settling();
   for (const item of [...items].sort(settleOrder)) {
     const path: Rect[] = [];
     for (let hit = settled.firstHit(item); hit !== null; hit = settled.firstHit(item)) {
+      if (item.pinned && hit.pinned && makesWay(item, hit, settled, boxes)) {
+        continue;
+      }
       if (hit.pinned && stepsAside(item, hit, settled)) {
         path.length = 0;
         continue;
@@ -438,12 +492,27 @@ function settleAll(
   const local = new Map<NoteId | SectionId, Item>();
   const sizes = new Map<SectionId, Settled>();
   const holding = new Set<SectionId>();
-  const settle = (container: Container): void => {
+  const shifts = new Map<SectionId, Point>();
+  const settle = (container: Container, moved: Point = NO_SHIFT): void => {
     const origin =
       container === null ? { x: 0, y: 0, width: 0, height: 0 } : (boxes.get(container) as Rect);
+    const mover: BoxMover = {
+      shiftOf: (box) => shifts.get(box.id as SectionId) ?? NO_SHIFT,
+      shiftTo: (box, shift) => {
+        const section = box.id as SectionId;
+        shifts.set(section, shift);
+        settle(section, { x: moved.x + shift.x, y: moved.y + shift.y });
+        const size = sizes.get(section) as Settled;
+        box.x = box.before.x + shift.x + size.dx;
+        box.y = box.before.y + shift.y + size.dy;
+        box.width = size.width;
+        box.height = size.height;
+      },
+    };
     const items: Item[] = [];
     for (const child of board.boxesIn.get(container) ?? []) {
-      settle(child);
+      shifts.delete(child);
+      settle(child, moved);
       const box = boxes.get(child) as Rect;
       const size = sizes.get(child) as Settled;
       const stored = {
@@ -465,8 +534,9 @@ function settleAll(
     }
     for (const note of board.cardsIn.get(container) ?? []) {
       const card = cards.get(note) as Rect;
-      const x = card.x - origin.x;
-      const y = card.y - origin.y;
+      const stays = pinned.has(note) ? moved : NO_SHIFT;
+      const x = card.x - origin.x - stays.x;
+      const y = card.y - origin.y - stays.y;
       items.push({
         id: note,
         kind: "card",
@@ -478,7 +548,7 @@ function settleAll(
         height: card.height,
       });
     }
-    settleFree(items);
+    settleFree(items, mover);
     for (const item of items) {
       local.set(item.id, item);
     }

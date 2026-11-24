@@ -27,7 +27,7 @@ Where every card and section frame stands on the canvas is decided by one layout
 | The engine        | `window/src/domain/makeRoom*.ts`    | the rules that make room, with their tests and fixtures                                               |
 | The drawing       | `window/src/ui/arrangement/`        | section frames, the place of each card, a drag in progress, the landing section, and their styles     |
 
-To use another engine, write a module that exports a `LayoutEngine` and name it in `layoutEngine.ts`. To draw an arrangement another way, replace the files in `window/src/ui/arrangement/`: the canvas uses only `useArrangement` and `Arrangement` from that folder. `pnpm layers` refuses an import that goes around either.
+To use another engine, write a module that exports a `LayoutEngine` and name it in `layoutEngine.ts`. To draw an arrangement another way, replace the files in `window/src/ui/arrangement/`: the canvas uses only `useArrangement` and `Arrangement` from that folder. `pnpm layers` refuses an import that goes around either. The tests in `window/src/state/drop.test.ts` pin what the engine in use does with a drop, so they are rewritten together with the engine.
 
 ## Build
 

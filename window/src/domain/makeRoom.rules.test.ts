@@ -355,6 +355,23 @@ describe("a card that was let go", () => {
     expect(pictureOf(dropped).cards.peas).toEqual([296, 64]);
   });
 
+  it("stays where it was let go beside a card of the next section let go with it", () => {
+    const dropped = laidOut(
+      {
+        ...NEIGHBOURS,
+        cards: { plants: [0, 64, "beds"], peas: [296, 64, "harvest"] },
+      },
+      ["plants", "peas"],
+    );
+    expect(pictureOf(dropped).cards).toEqual({ plants: [0, 64], peas: [296, 64] });
+    const session = sessionOf(NEIGHBOURS);
+    session.dropAll([
+      { id: noteId("plants"), to: { x: 0, y: 64 } },
+      { id: noteId("peas"), to: { x: 296, y: 64 } },
+    ]);
+    expect(faults(session.draw())).toEqual([]);
+  });
+
   it("moves left with every nudge to the left at the edge of its section", () => {
     const session = sessionOf(NEIGHBOURS);
     const peas = noteId("peas");

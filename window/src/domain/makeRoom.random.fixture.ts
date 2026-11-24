@@ -27,6 +27,13 @@ const SEEN = 0.5;
 const EDGE_REACH = 20;
 const ONTO_REACH = { x: 60, y: 40 } as const;
 const NUDGE = 10;
+const DRAG = 60;
+const DRAGS = [
+  [-DRAG, 0],
+  [DRAG, 0],
+  [0, -DRAG],
+  [0, DRAG],
+] as const;
 const NUDGES = [
   [-NUDGE, 0],
   [NUDGE, 0],
@@ -120,23 +127,38 @@ export class Session {
   }
 
   drop(id: NoteId, to: { x: number; y: number }): void {
+    this.dropAll([{ id, to }]);
+  }
+
+  dropAll(landings: readonly { id: NoteId; to: { x: number; y: number } }[]): void {
     const drawn = this.draw();
-    const height = this.heights.get(id) ?? 0;
-    const under = innermost(drawn.boxes, { x: to.x + CARD_WIDTH / 2, y: to.y + height / 2 });
+    const under = new Map(
+      landings.map(({ id, to }) => [
+        id,
+        innermost(drawn.boxes, {
+          x: to.x + CARD_WIDTH / 2,
+          y: to.y + (this.heights.get(id) ?? 0) / 2,
+        }),
+      ]),
+    );
+    const places = new Map(landings.map(({ id, to }) => [id, to]));
     this.storeAll();
     this.snapshot = {
       ...this.snapshot,
       notes: this.snapshot.notes.map((card) =>
-        card.id === id ? { ...card, section: under } : card,
+        under.has(card.id) ? { ...card, section: under.get(card.id) ?? null } : card,
       ),
       canvas: {
         ...this.snapshot.canvas,
-        cards: this.snapshot.canvas.cards.map((card) =>
-          card.note === id ? { note: id, ...to, section: inSection(under) } : card,
-        ),
+        cards: this.snapshot.canvas.cards.map((card) => {
+          const to = places.get(card.note);
+          return to === undefined
+            ? card
+            : { note: card.note, ...to, section: inSection(under.get(card.note) ?? null) };
+        }),
       },
     };
-    this.storeAll(new Set([id]));
+    this.storeAll(new Set(places.keys()));
   }
 
   add(notes: readonly { id: NoteId; section: SectionId | null; height: number }[]): void {
@@ -523,6 +545,30 @@ export function walkRandomBoards(rounds: number, sizes: Sizes): Report {
         x: under.x + dice.below(2 * ONTO_REACH.x) - ONTO_REACH.x,
         y: under.y + dice.below(2 * ONTO_REACH.y) - ONTO_REACH.y,
       });
+    }
+    if (notes.length > 1) {
+      const one = dice.pick(notes).id;
+      const other = dice.pick(notes.filter((card) => card.id !== one)).id;
+      const stood = session.draw();
+      const [dx, dy] = dice.pick(DRAGS);
+      const landings = [one, other].map((id) => {
+        const from = stood.cards.get(id) as Rect;
+        return { id, to: { x: from.x + dx, y: from.y + dy } };
+      });
+      session.dropAll(landings);
+      const after = session.draw();
+      const bothStayed = landings.every(
+        ({ id }) => after.sectionOf.get(id) === stood.sectionOf.get(id),
+      );
+      record("two cards dragged together", round, [
+        ...faults(after),
+        ...landings.flatMap(({ id, to }) => {
+          const landed = after.cards.get(id) as Rect;
+          return bothStayed && moved(landed, { ...landed, ...to })
+            ? [`${id} is not where it was let go`]
+            : [];
+        }),
+      ]);
     }
     for (const [dx, dy] of NUDGES) {
       const pushed = dice.pick(notes).id;
