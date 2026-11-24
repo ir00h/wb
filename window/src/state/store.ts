@@ -33,6 +33,13 @@ import {
 import { boundsOf, NOTHING_HELD } from "../domain/layout";
 import { layoutEngine } from "../domain/layoutEngine";
 import {
+  type ErrorKind,
+  NOTICE_MS,
+  type Notice,
+  sentenceOf,
+  staysUntilDismissed,
+} from "../domain/notices";
+import {
   joined,
   NOTHING_DROPPED,
   type Placement,
@@ -45,10 +52,6 @@ import { DEFAULT_VIEW, inSight, sameView, opened as usableView } from "../domain
 export const SAVE_PAUSE_MS = 700;
 export const VIEW_SAVE_PAUSE_MS = 500;
 export const NUDGE_REST_MS = 500;
-export const PLACES_CHANGED_ELSEWHERE =
-  "The cards were not kept where you put them, because the board was changed elsewhere at the same time. They are shown where the board has them now.";
-export const PLACES_NOT_WRITTEN =
-  "The cards were not kept where you put them, because the board file could not be written. They are shown where the board has them.";
 const GLIDE_MS = 420;
 const CLOSE_WAIT_MS = 5_000;
 const CLOSE_SEND_ROUNDS = 2;
@@ -65,12 +68,8 @@ export type BoardState =
       readonly snapshot: BoardSnapshot;
       readonly problem: string | null;
     }
-  | { readonly kind: "failed"; readonly message: string }
+  | { readonly kind: "failed"; readonly error: ErrorKind }
   | { readonly kind: "preview" };
-
-export type Notice =
-  | { readonly kind: "message"; readonly text: string }
-  | { readonly kind: "notQuit"; readonly text: string };
 
 export type WindowState = {
   readonly board: BoardState;
@@ -94,6 +93,7 @@ export const useWindow = create<WindowState>(() => ({
 
 const saveTimers = new Map<NoteId, ReturnType<typeof setTimeout>>();
 let glideTimer: ReturnType<typeof setTimeout> | undefined;
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function openSnapshot(): BoardSnapshot | null {
   const board = useWindow.getState().board;
@@ -120,8 +120,16 @@ function cancelSave(note: NoteId): void {
   }
 }
 
-function showNotice(text: string): void {
-  useWindow.setState({ notice: { kind: "message", text } });
+function showNotice(notice: Notice): void {
+  clearTimeout(noticeTimer);
+  useWindow.setState({ notice });
+  if (!staysUntilDismissed(notice)) {
+    noticeTimer = setTimeout(() => {
+      if (useWindow.getState().notice === notice) {
+        useWindow.setState({ notice: null });
+      }
+    }, NOTICE_MS);
+  }
 }
 
 function applyUpdate(update: BoardUpdate): void {
@@ -178,7 +186,7 @@ async function save(note: NoteId, base: string, to: string): Promise<void> {
       settle(snapshot.board.id, note, answer.reply);
       break;
     case "failed":
-      edit(note, { type: "failed", message: answer.failure.message });
+      edit(note, { type: "failed", error: answer.failure.kind });
       break;
     default:
       unreachable(answer);
@@ -322,7 +330,7 @@ async function moveInto(
       if (answer.failure.kind === "noteNotFound") {
         sayRemoved(placement, card.id);
       } else {
-        showNotice(answer.failure.message);
+        showNotice({ kind: "notMoved", error: answer.failure.kind });
       }
       return false;
     default:
@@ -358,13 +366,8 @@ async function placeWhatIsLeft(board: BoardId, placement: Placement, by: PlacedB
 function sayRemoved(placement: Placement, note: NoteId): void {
   const title = placement.dropped.get(note);
   if (title !== undefined) {
-    showNotice(placeOfRemovedNote(title));
+    showNotice({ kind: "placeOfRemoved", title });
   }
-}
-
-export function placeOfRemovedNote(title: string): string {
-  const named = title.trim() === "" ? "A card you moved" : `“${title}”`;
-  return `${named} was removed by another program, so its place was not kept. The other cards are where you put them.`;
 }
 
 function settlePlacement(board: BoardId, answer: Answer<"apply">, by: PlacedBy): void {
@@ -377,7 +380,7 @@ function settlePlacement(board: BoardId, answer: Answer<"apply">, by: PlacedBy):
         case "placeConflict":
           applyUpdate({ board, events: [{ type: "canvasChanged", canvas: answer.reply.current }] });
           if (by === "hand") {
-            showNotice(PLACES_CHANGED_ELSEWHERE);
+            showNotice({ kind: "placesNotKept", why: "changedElsewhere" });
           }
           break;
         default:
@@ -389,7 +392,7 @@ function settlePlacement(board: BoardId, answer: Answer<"apply">, by: PlacedBy):
       break;
     case "failed":
       if (by === "hand") {
-        showNotice(PLACES_NOT_WRITTEN);
+        showNotice({ kind: "placesNotKept", why: "notWritten" });
       } else {
         givenRefusedOn = openSnapshot()?.canvas ?? null;
       }
@@ -467,7 +470,7 @@ async function restore(note: NoteId, card: NoteCard, body: string): Promise<void
       edit(note, { type: "restored" });
       break;
     case "failed":
-      edit(note, { type: "failed", message: answer.failure.message });
+      edit(note, { type: "failed", error: answer.failure.kind });
       break;
     default:
       unreachable(answer);
@@ -507,7 +510,7 @@ function runEditEffect(note: NoteId, effect: EditEffect): void {
       }
       break;
     case "notice":
-      showNotice(effect.text);
+      showNotice(effect.notice);
       break;
     default:
       unreachable(effect);
@@ -604,6 +607,7 @@ export function measured(sizes: readonly (readonly [NoteId, number])[]): void {
 }
 
 export function dismissNotice(): void {
+  clearTimeout(noticeTimer);
   useWindow.setState({ notice: null });
 }
 
@@ -624,9 +628,10 @@ function sessionsChange(until: number): Promise<void> {
 }
 
 function stayOpen(reason: string): Promise<unknown> {
-  const failure = useWindow.getState().notice?.text ?? null;
+  const shown = useWindow.getState().notice;
+  const failure = shown === null ? null : sentenceOf(shown);
   const text = failure === null || failure === reason ? reason : `${reason} ${failure}`;
-  useWindow.setState({ notice: { kind: "notQuit", text } });
+  showNotice({ kind: "notQuit", text });
   return call("answerClose", { type: "stay" });
 }
 
@@ -796,7 +801,7 @@ export async function start(): Promise<void> {
       break;
     }
     case "failed":
-      useWindow.setState({ board: { kind: "failed", message: answer.failure.message } });
+      useWindow.setState({ board: { kind: "failed", error: answer.failure.kind } });
       break;
     default:
       unreachable(answer);

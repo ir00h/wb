@@ -1,6 +1,7 @@
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
 import { unreachable } from "./exhaustive";
+import type { ErrorKind, Notice } from "./notices";
 
 export type EditPhase =
   | { readonly kind: "clean" }
@@ -16,6 +17,7 @@ export type EditSession = {
   readonly draft: string;
   readonly open: boolean;
   readonly phase: EditPhase;
+  readonly failure: ErrorKind | null;
 };
 
 export type EditEvent =
@@ -24,7 +26,7 @@ export type EditEvent =
   | { readonly type: "closed" }
   | { readonly type: "applied"; readonly body: string }
   | { readonly type: "conflict"; readonly current: string }
-  | { readonly type: "failed"; readonly message: string }
+  | { readonly type: "failed"; readonly error: ErrorKind }
   | { readonly type: "changedOutside"; readonly body: string }
   | { readonly type: "removed"; readonly card: NoteCard }
   | { readonly type: "keepMine" }
@@ -40,7 +42,7 @@ export type EditEffect =
   | { readonly type: "cancelSave" }
   | { readonly type: "stayOpen" }
   | { readonly type: "end" }
-  | { readonly type: "notice"; readonly text: string };
+  | { readonly type: "notice"; readonly notice: Notice };
 
 export type EditStep = {
   readonly session: EditSession;
@@ -48,10 +50,12 @@ export type EditStep = {
 };
 
 export function beginEditing(note: NoteId, body: string): EditSession {
-  return { note, base: body, draft: body, open: true, phase: { kind: "clean" } };
+  return { note, base: body, draft: body, open: true, phase: { kind: "clean" }, failure: null };
 }
 
 const CLEAN: EditPhase = { kind: "clean" };
+const CONFLICT: Notice = { kind: "conflict" };
+const REMOVED: Notice = { kind: "removed" };
 const DIRTY: EditPhase = { kind: "dirty" };
 
 const unchanged = (session: EditSession): EditStep => ({ session, effects: [] });
@@ -66,7 +70,7 @@ function send(session: EditSession, base: string): EditStep {
 function conflict(session: EditSession, theirs: string): EditStep {
   return {
     session: { ...session, open: true, phase: { kind: "conflict", theirs } },
-    effects: [{ type: "cancelSave" }, { type: "stayOpen" }],
+    effects: [{ type: "cancelSave" }, { type: "stayOpen" }, { type: "notice", notice: CONFLICT }],
   };
 }
 
@@ -161,21 +165,25 @@ function removed(session: EditSession, card: NoteCard): EditStep {
   }
   return {
     session: { ...session, open: true, phase: { kind: "removed", card } },
-    effects: [{ type: "cancelSave" }, { type: "stayOpen" }],
+    effects: [{ type: "cancelSave" }, { type: "stayOpen" }, { type: "notice", notice: REMOVED }],
   };
 }
 
-function failed(session: EditSession, message: string): EditStep {
-  const notice: EditEffect = { type: "notice", text: message };
+function failed(session: EditSession, error: ErrorKind): EditStep {
+  const notice: EditEffect = { type: "notice", notice: { kind: "notSaved", error } };
   switch (session.phase.kind) {
     case "saving":
       return {
-        session: { ...session, open: true, phase: DIRTY },
+        session: { ...session, open: true, phase: DIRTY, failure: error },
         effects: [{ type: "stayOpen" }, notice],
       };
     case "restoring":
       return {
-        session: { ...session, phase: { kind: "removed", card: session.phase.card } },
+        session: {
+          ...session,
+          phase: { kind: "removed", card: session.phase.card },
+          failure: error,
+        },
         effects: [{ type: "stayOpen" }, notice],
       };
     default:
@@ -183,7 +191,17 @@ function failed(session: EditSession, message: string): EditStep {
   }
 }
 
+function withoutStaleFailure(next: EditStep): EditStep {
+  return next.session.phase.kind === "clean" && next.session.failure !== null
+    ? { ...next, session: { ...next.session, failure: null } }
+    : next;
+}
+
 export function stepEdit(session: EditSession, event: EditEvent): EditStep {
+  return withoutStaleFailure(step(session, event));
+}
+
+function step(session: EditSession, event: EditEvent): EditStep {
   switch (event.type) {
     case "typed":
       return typed(session, event.draft);
@@ -198,7 +216,7 @@ export function stepEdit(session: EditSession, event: EditEvent): EditStep {
         ? conflict(session, event.current)
         : unchanged(session);
     case "failed":
-      return failed(session, event.message);
+      return failed(session, event.error);
     case "changedOutside":
       return changedOutside(session, event.body);
     case "removed":

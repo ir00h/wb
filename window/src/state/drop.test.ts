@@ -8,6 +8,12 @@ import type { Outcome } from "../bindings/Outcome";
 import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
 import type { Button, Context, InputEvent } from "../domain/interaction";
 import { arrange, CARD_GAP } from "../domain/makeRoom";
+import {
+  PLACES_CHANGED_ELSEWHERE,
+  PLACES_NOT_WRITTEN,
+  placeOfRemovedNote,
+  sentenceOf,
+} from "../domain/notices";
 import { DEFAULT_VIEW } from "../domain/view";
 
 type Answer =
@@ -35,16 +41,12 @@ vi.mock("../bridge/desktop", () => ({
   },
 }));
 
-const {
-  input,
-  NUDGE_REST_MS,
-  PLACES_CHANGED_ELSEWHERE,
-  PLACES_NOT_WRITTEN,
-  placeOfRemovedNote,
-  shownBoard,
-  start,
-  useWindow,
-} = await import("./store");
+const { input, NUDGE_REST_MS, shownBoard, start, useWindow } = await import("./store");
+
+const noticeShown = (): string | null => {
+  const notice = useWindow.getState().notice;
+  return notice === null ? null : sentenceOf(notice);
+};
 
 const [plants, tomato, peas] = [noteId("n1"), noteId("n2"), noteId("n3")];
 const [beds, harvest] = [sectionId("s1"), sectionId("s2")];
@@ -361,10 +363,7 @@ describe("a drop", () => {
     ]);
     expect(cardNow(plants).section).toBe(harvest);
     expect(canvasNow()).toEqual(theirs);
-    expect(useWindow.getState().notice).toEqual({
-      kind: "message",
-      text: PLACES_CHANGED_ELSEWHERE,
-    });
+    expect(noticeShown()).toBe(PLACES_CHANGED_ELSEWHERE);
     const shown = context();
     const card = shown.cards.find((entry) => entry.note === plants);
     const frame = shown.frames.find((entry) => entry.section.id === harvest);
@@ -389,7 +388,7 @@ describe("a drop", () => {
     await settle();
     await settle();
     expect(cardNow(plants).section).toBe(harvest);
-    expect(useWindow.getState().notice).toEqual({ kind: "message", text: PLACES_NOT_WRITTEN });
+    expect(noticeShown()).toBe(PLACES_NOT_WRITTEN);
     expect(useWindow.getState().placing).toEqual([]);
     expect(canvasNow()).toEqual(stored);
   });
@@ -436,10 +435,7 @@ describe("a drop", () => {
       const stored = canvasNow().cards.find((card) => card.note === plants);
       expect(stored?.section).toEqual({ type: "section", id: into });
       expect([stored?.x, stored?.y]).toEqual([(before?.x ?? 0) + dx, (before?.y ?? 0) + dy]);
-      expect(useWindow.getState().notice).toEqual({
-        kind: "message",
-        text: placeOfRemovedNote("Tomato plan"),
-      });
+      expect(noticeShown()).toBe(placeOfRemovedNote("Tomato plan"));
       expect(useWindow.getState().placing).toEqual([]);
     },
   );

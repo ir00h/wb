@@ -2,17 +2,20 @@ import {
   type MouseEvent,
   type PointerEvent,
   type RefObject,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
 } from "react";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
+import type { CommandId } from "../domain/commands";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
 import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, useWindow } from "../state/store";
 import { Arrangement, useArrangement } from "./arrangement/Arrangement";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
+import { ViewTools } from "./ViewTools";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
@@ -259,18 +262,6 @@ function Strays({ names }: { names: readonly string[] }) {
   );
 }
 
-function BoardProblem({ problem }: { problem: string | null }) {
-  if (problem === null) {
-    return null;
-  }
-  return (
-    <div className="board-problem" role="alert" data-board-problem>
-      <b>This board cannot be read right now.</b> {problem} The cards shown are the last ones that
-      could be read, and they come back up to date by themselves.
-    </div>
-  );
-}
-
 type Props = {
   readonly snapshot: BoardSnapshot;
   readonly problem: string | null;
@@ -304,6 +295,12 @@ export function Canvas({ snapshot, problem }: Props) {
   );
   const notes = useMemo(() => placed.cards.map((placement) => placement.note), [placed]);
   const layers = useMemo(() => ({ world, scaled, dots, rings }), []);
+  const run = useCallback(
+    (command: CommandId) => {
+      input({ type: "command", command }, context());
+    },
+    [context],
+  );
   useViewPainter(layers);
   useWindowInput(canvas, context);
 
@@ -386,8 +383,8 @@ export function Canvas({ snapshot, problem }: Props) {
       </div>
       <SelectionBox />
       <SelectionBar notes={notes} />
+      <ViewTools notes={notes} run={run} />
       <Strays names={snapshot.strays} />
-      <BoardProblem problem={problem} />
     </main>
   );
 }

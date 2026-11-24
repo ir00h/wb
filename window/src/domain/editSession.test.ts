@@ -119,16 +119,24 @@ describe("edit session", () => {
       open: true,
       phase: { kind: "removed", card: plantCard },
     });
-    expect(removed.effects).toEqual([{ type: "cancelSave" }, { type: "stayOpen" }]);
+    expect(removed.effects).toEqual([
+      { type: "cancelSave" },
+      { type: "stayOpen" },
+      { type: "notice", notice: { kind: "removed" } },
+    ]);
     for (const event of [{ type: "closed" }, { type: "saveDue" }] as const) {
       expect(stepEdit(removed.session, event).effects).not.toContainEqual({ type: "end" });
     }
     const typedOn = stepEdit(removed.session, { type: "typed", draft: "Mine, more" }).session;
     const restoring = stepEdit(typedOn, { type: "restore" });
     expect(restoring.effects).toEqual([{ type: "restore", card: plantCard, body: "Mine, more" }]);
-    const refused = stepEdit(restoring.session, { type: "failed", message: "busy" });
+    const refused = stepEdit(restoring.session, { type: "failed", error: "busy" });
     expect(refused.session.phase).toEqual({ kind: "removed", card: plantCard });
-    expect(refused.effects).toContainEqual({ type: "notice", text: "busy" });
+    expect(refused.session.failure).toBe("busy");
+    expect(refused.effects).toContainEqual({
+      type: "notice",
+      notice: { kind: "notSaved", error: "busy" },
+    });
     expect(stepEdit(restoring.session, { type: "restored" }).effects).toEqual([{ type: "end" }]);
     expect(stepEdit(removed.session, { type: "discard" }).effects).toEqual([{ type: "end" }]);
   });

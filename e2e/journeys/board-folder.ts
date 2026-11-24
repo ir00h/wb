@@ -117,7 +117,9 @@ export const boardFolder: Journey = {
       await eventually(async () => (await problemShown(app)) !== null, EVENT_WAIT_MS),
       "an unreadable board.config.json is shown as if nothing happened",
     );
-    assert.match((await problemShown(app)) ?? "", /board\.config\.json/);
+    const problem = (await problemShown(app)) ?? "";
+    assert.match(problem, /board\.config\.json cannot be read/);
+    assert.doesNotMatch(problem, /\//, "the notice shows a path");
     await app.snapshot(join(artifacts, "board-unreadable.png"));
     assert.equal(
       await app.evaluate(() => document.querySelectorAll("[data-card]").length),

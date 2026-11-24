@@ -1,5 +1,6 @@
 import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
+import { appliesIn, type CommandId, commandFor, releasedBy, type Situation } from "./commands";
 import { unreachable } from "./exhaustive";
 import { enclosing, overlaps, type Rect } from "./geometry";
 import type { CardPlacement, FramePlacement } from "./layout";
@@ -99,6 +100,7 @@ export type Input = {
   readonly view: View;
   readonly space: boolean;
   readonly selection: Selection;
+  readonly list: boolean;
 };
 
 export type InputEvent =
@@ -128,8 +130,8 @@ export type InputEvent =
       readonly repeat: boolean;
     }
   | { readonly type: "keyUp"; readonly code: string }
+  | { readonly type: "command"; readonly command: CommandId }
   | { readonly type: "doubleClicked"; readonly note: NoteId }
-  | { readonly type: "escape" }
   | { readonly type: "blur" }
   | { readonly type: "deselected" }
   | { readonly type: "boardReplaced"; readonly view: View }
@@ -170,22 +172,30 @@ export const START: Input = {
   view: DEFAULT_VIEW,
   space: false,
   selection: NOTHING_SELECTED,
+  list: false,
 };
 
 type Kind = Interaction["kind"];
 
-const EVERY_STATE: readonly Kind[] = [
-  "idle",
-  "pressing",
-  "panning",
-  "marquee",
-  "draggingCards",
-  "editing",
-];
+const SITUATION_OF: Readonly<Record<Kind, Situation>> = {
+  idle: "canvas",
+  editing: "editing",
+  pressing: "pressing",
+  panning: "panning",
+  marquee: "box",
+  draggingCards: "dragging",
+};
+
+export function situationOf(input: Input, focus: Focus): Situation {
+  if (focus === "text") {
+    return "typing";
+  }
+  return input.list ? "list" : SITUATION_OF[input.interaction.kind];
+}
 
 type Press = { readonly button: Button; readonly space: boolean; readonly target: Target };
 
-type PressRow = {
+export type PressRow = {
   readonly button?: Button | "any";
   readonly space?: boolean;
   readonly targets?: readonly Target[];
@@ -193,20 +203,50 @@ type PressRow = {
   readonly meta?: boolean;
   readonly alt?: boolean;
   readonly intent: Intent | null;
+  readonly shown?: {
+    readonly gesture: PressGesture;
+    readonly words: string;
+    readonly rank: number;
+  };
 };
+
+export type PressGesture = "pan" | "selectMore";
 
 export const PRESSES: readonly PressRow[] = [
   { button: "any", targets: ["text", "editingCard", "tool"], intent: null },
-  { button: "secondary", intent: "pan" },
-  { button: "primary", space: true, intent: "pan" },
+  {
+    button: "secondary",
+    intent: "pan",
+    shown: { gesture: "pan", words: "right-drag", rank: 3 },
+  },
+  {
+    button: "primary",
+    space: true,
+    intent: "pan",
+    shown: { gesture: "pan", words: "Space-drag", rank: 2 },
+  },
   { button: "other", intent: null },
   { targets: ["control"], intent: null },
-  { targets: ["card"], shift: true, intent: "toggle" },
+  {
+    targets: ["card"],
+    shift: true,
+    intent: "toggle",
+    shown: { gesture: "selectMore", words: "⇧-click", rank: 1 },
+  },
   { targets: ["card"], meta: true, intent: "select" },
   { targets: ["card"], alt: true, intent: "select" },
   { targets: ["card"], intent: "move" },
-  { targets: ["empty", "sectionTitle"], shift: true, intent: "box" },
-  { targets: ["empty", "sectionTitle"], intent: "pan" },
+  {
+    targets: ["empty", "sectionTitle"],
+    shift: true,
+    intent: "box",
+    shown: { gesture: "selectMore", words: "⇧-drag", rank: 2 },
+  },
+  {
+    targets: ["empty", "sectionTitle"],
+    intent: "pan",
+    shown: { gesture: "pan", words: "Drag empty space", rank: 1 },
+  },
 ];
 
 function fits(row: PressRow, press: Press, mods: Mods): boolean {
@@ -224,94 +264,8 @@ function intentOf(press: Press, mods: Mods): Intent | null {
   return PRESSES.find((row) => fits(row, press, mods))?.intent ?? null;
 }
 
-export type Command =
-  | "zoomIn"
-  | "zoomOut"
-  | "actualSize"
-  | "fitAll"
-  | "fitSelection"
-  | "selectAll"
-  | "holdSpace"
-  | "escape"
-  | "nudgeLeft"
-  | "nudgeRight"
-  | "nudgeUp"
-  | "nudgeDown";
-
-type Chord = {
-  readonly code: string;
-  readonly mod: boolean;
-  readonly shift: boolean | "free";
-  readonly alt?: boolean;
-};
-
-type ChordRow = {
-  readonly chords: readonly Chord[];
-  readonly command: Command;
-  readonly states: readonly Kind[];
-};
-
-const withMod = (code: string, shift: boolean | "free" = false): Chord => ({
-  code,
-  mod: true,
-  shift,
-});
-
-const withShift = (code: string): Chord => ({ code, mod: false, shift: true });
-
-const withAlt = (code: string): Chord => ({ code, mod: false, shift: "free", alt: true });
-
 export const NUDGE_STEP = 1;
 export const LONG_NUDGE_STEP = 10;
-
-export const CHORDS: readonly ChordRow[] = [
-  {
-    chords: [withMod("ArrowUp", "free"), withMod("Equal", "free"), withMod("NumpadAdd", "free")],
-    command: "zoomIn",
-    states: EVERY_STATE,
-  },
-  {
-    chords: [withMod("ArrowDown"), withMod("Minus"), withMod("NumpadSubtract")],
-    command: "zoomOut",
-    states: EVERY_STATE,
-  },
-  { chords: [withMod("Digit0"), withMod("Numpad0")], command: "actualSize", states: EVERY_STATE },
-  { chords: [withShift("Digit1")], command: "fitAll", states: ["idle", "editing"] },
-  { chords: [withShift("Digit2")], command: "fitSelection", states: ["idle", "editing"] },
-  { chords: [withMod("KeyA")], command: "selectAll", states: ["idle", "editing"] },
-  {
-    chords: [{ code: "Space", mod: false, shift: "free" }],
-    command: "holdSpace",
-    states: ["idle", "pressing", "panning"],
-  },
-  {
-    chords: [{ code: "Escape", mod: false, shift: "free" }],
-    command: "escape",
-    states: EVERY_STATE,
-  },
-  { chords: [withAlt("ArrowLeft")], command: "nudgeLeft", states: ["idle"] },
-  { chords: [withAlt("ArrowRight")], command: "nudgeRight", states: ["idle"] },
-  { chords: [withAlt("ArrowUp")], command: "nudgeUp", states: ["idle"] },
-  { chords: [withAlt("ArrowDown")], command: "nudgeDown", states: ["idle"] },
-];
-
-function matches(chord: Chord, code: string, mods: Mods): boolean {
-  return (
-    chord.code === code &&
-    chord.mod === (mods.meta || mods.ctrl) &&
-    (chord.alt === true) === mods.alt &&
-    (chord.shift === "free" || chord.shift === mods.shift)
-  );
-}
-
-function commandOf(code: string, mods: Mods, kind: Kind): Command | null {
-  const row = CHORDS.find(
-    (candidate) =>
-      candidate.states.includes(kind) &&
-      candidate.chords.some((chord) => matches(chord, code, mods)),
-  );
-  return row?.command ?? null;
-}
 
 const unchanged = (input: Input): Step => ({ state: input, effects: [] });
 
@@ -672,9 +626,26 @@ function nudged(input: Input, context: Context, dx: number, dy: number): Step {
     : { state: input, effects: [{ type: "nudged", cards }] };
 }
 
-function run(input: Input, command: Command, context: Context, mods: Mods): Step {
+function stepBack(input: Input, situation: Situation, context: Context): Step {
+  switch (situation) {
+    case "list":
+      return { state: { ...input, list: false }, effects: [] };
+    case "typing":
+      return leave(input);
+    default:
+      return dismiss(input, context);
+  }
+}
+
+function run(
+  input: Input,
+  command: CommandId,
+  context: Context,
+  situation: Situation,
+  shift: boolean,
+): Step {
   const centre = centreOf(context.viewport);
-  const step = mods.shift ? LONG_NUDGE_STEP : NUDGE_STEP;
+  const step = shift ? LONG_NUDGE_STEP : NUDGE_STEP;
   switch (command) {
     case "zoomIn":
       return withView(input, zoomAt(input.view, centre, ZOOM_IN));
@@ -699,7 +670,9 @@ function run(input: Input, command: Command, context: Context, mods: Mods): Step
     case "holdSpace":
       return { state: { ...input, space: true }, effects: [] };
     case "escape":
-      return dismiss(input, context);
+      return stepBack(input, situation, context);
+    case "shortcuts":
+      return { state: { ...input, list: !input.list }, effects: [] };
     case "nudgeLeft":
       return nudged(input, context, -step, 0);
     case "nudgeRight":
@@ -722,14 +695,23 @@ function keyDown(
   event: Extract<InputEvent, { type: "keyDown" }>,
   context: Context,
 ): Step {
-  if (event.focus === "text") {
-    return unchanged(input);
-  }
-  const command = commandOf(event.code, event.mods, input.interaction.kind);
+  const situation = situationOf(input, event.focus);
+  const command = commandFor(event.code, event.mods, situation)?.id ?? null;
   if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
     return unchanged(input);
   }
-  return run(input, command, context, event.mods);
+  return run(input, command, context, situation, event.mods.shift);
+}
+
+function command(input: Input, id: CommandId, context: Context): Step {
+  const situation = situationOf(input, "control");
+  return appliesIn(id, situation) ? run(input, id, context, situation, false) : unchanged(input);
+}
+
+function keyUp(input: Input, code: string): Step {
+  return releasedBy(code).includes("holdSpace")
+    ? { state: { ...input, space: false }, effects: [] }
+    : unchanged(input);
 }
 
 function withoutBase(state: Interaction, note: NoteId): Interaction {
@@ -771,16 +753,15 @@ function stepped(input: Input, event: InputEvent, context: Context): Step {
     case "keyDown":
       return keyDown(input, event, context);
     case "keyUp":
-      return event.code === "Space"
-        ? { state: { ...input, space: false }, effects: [] }
-        : unchanged(input);
+      return keyUp(input, event.code);
+    case "command":
+      return command(input, event.command, context);
     case "doubleClicked":
       return edit(input, event.note);
     case "editorKept":
       return state.kind === "editing" && state.note === event.note
         ? unchanged(input)
         : rest(input, { kind: "editing", note: event.note });
-    case "escape":
     case "cancelled":
       return leave(input);
     case "blur": {

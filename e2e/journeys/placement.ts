@@ -449,7 +449,7 @@ export const placesNotWritten: Journey = {
         y: harvest.y + 40 - card.y,
       });
       const notice = await app.waitFor(
-        () => document.querySelector(".notice,[role=status]")?.textContent ?? null,
+        () => document.querySelector(".toast[data-notice]")?.textContent ?? null,
         { timeout: 5_000 },
       );
       assert.ok(

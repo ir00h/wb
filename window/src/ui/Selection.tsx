@@ -5,6 +5,7 @@ import { draggedBy } from "../domain/interaction";
 import type { CardPlacement } from "../domain/layout";
 import { isSelected, selectedIn } from "../domain/selection";
 import { input, useWindow } from "../state/store";
+import { CloseIcon } from "./icons";
 
 const BAR_SHOWN_FROM = 2;
 
@@ -45,25 +46,6 @@ const Ring = memo(function Ring({ note, rect }: { readonly note: NoteId; readonl
   return <div className="selection-ring" data-ring={note} style={place} />;
 });
 
-function ClearIcon() {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </svg>
-  );
-}
-
 export function SelectionBar({ notes }: { readonly notes: readonly NoteId[] }) {
   const selection = useWindow((state) => state.input.selection);
   const count = useMemo(() => selectedIn(selection, notes).length, [selection, notes]);
@@ -82,7 +64,7 @@ export function SelectionBar({ notes }: { readonly notes: readonly NoteId[] }) {
         data-clear-selection
         onClick={() => input({ type: "deselected" })}
       >
-        <ClearIcon />
+        <CloseIcon size={15} />
       </button>
     </div>
   );

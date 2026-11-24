@@ -111,6 +111,10 @@ const PAGE_FACTS = `return {
   sections: Array.from(document.querySelectorAll(".section-title"), (title) => title.textContent),
   notice: document.querySelector(".notice")?.textContent ?? null,
   editor: document.querySelector("[data-editor]")?.getAttribute("data-editor") ?? null,
+  zoom: document.querySelector("[data-zoom-level]")?.textContent ?? null,
+  save: document.querySelector("[data-save]")?.getAttribute("data-save") ?? null,
+  line: document.querySelector(".toast")?.textContent ?? null,
+  list: document.querySelector("[data-shortcut-list]") !== null,
   visibility: document.visibilityState,
 };`;
 

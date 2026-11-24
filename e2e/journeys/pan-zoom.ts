@@ -103,7 +103,10 @@ async function emptyPoint(app: RunningApp): Promise<Point> {
     for (let y = canvas.bottom - 40; y > canvas.top + 40; y -= 20) {
       for (let x = canvas.right - 40; x > canvas.left + 40; x -= 20) {
         const under = document.elementFromPoint(x, y);
-        if (under !== null && under.closest("[data-card], [data-strays], button") === null) {
+        if (
+          under !== null &&
+          under.closest('[data-card], [data-strays], button, [role="toolbar"]') === null
+        ) {
           return { x, y };
         }
       }

@@ -13,6 +13,9 @@ type Spec = {
   readonly elements: Elements;
   readonly dragging: { readonly elements: Elements };
   readonly zoomedOut: { readonly zoom: number; readonly elements: Elements };
+  readonly list: Elements;
+  readonly tooltip: Elements;
+  readonly notice: Elements;
 };
 
 function isElements(value: unknown): value is Elements {
@@ -48,8 +51,37 @@ function isSpec(value: unknown): value is Spec {
     "zoom" in value.zoomedOut &&
     typeof value.zoomedOut.zoom === "number" &&
     "elements" in value.zoomedOut &&
-    isElements(value.zoomedOut.elements)
+    isElements(value.zoomedOut.elements) &&
+    "list" in value &&
+    isElements(value.list) &&
+    "tooltip" in value &&
+    isElements(value.tooltip) &&
+    "notice" in value &&
+    isElements(value.notice)
   );
+}
+
+export async function lookSpec(): Promise<Spec> {
+  const spec: unknown = JSON.parse(await readFile(SPEC, "utf8"));
+  if (!isSpec(spec)) {
+    throw new Error("e2e/look-spec.json is not a look specification");
+  }
+  return spec;
+}
+
+export async function compareLook(
+  app: RunningApp,
+  elements: Elements,
+  selectors: Readonly<Record<string, string>>,
+): Promise<readonly Difference[]> {
+  await app.waitFor(
+    () =>
+      document
+        .getAnimations()
+        .every((animation) => animation.effect?.getComputedTiming().iterations === Infinity),
+    { timeout: 3_000 },
+  );
+  return compare(app, elements, selectors, []);
 }
 
 export type Difference = {
@@ -141,17 +173,18 @@ async function showSelection(app: RunningApp, first: string, second: string): Pr
     if (canvas === undefined) {
       throw new Error("the page has no canvas");
     }
-    const point = { x: canvas.right - inset, y: canvas.bottom - inset };
-    return document.elementFromPoint(point.x, point.y)?.closest("[data-card]") === null
+    const point = { x: canvas.left + inset, y: canvas.bottom - inset };
+    return document.elementFromPoint(point.x, point.y)?.closest('[data-card], [role="toolbar"]') ===
+      null
       ? point
       : null;
   }, FROM_THE_CORNER);
   if (corner === null) {
-    throw new Error("a card covers the corner where the selection box is drawn");
+    throw new Error("a card or a toolbar covers the corner where the selection box is drawn");
   }
-  const end = { x: corner.x - BOX_SIZE, y: corner.y - BOX_SIZE };
+  const end = { x: corner.x + BOX_SIZE, y: corner.y - BOX_SIZE };
   await app.pointer(corner, "down", { modifiers: ["Shift"] });
-  await app.pointer({ x: corner.x - BOX_SIZE / 2, y: corner.y - BOX_SIZE / 2 }, "drag", {
+  await app.pointer({ x: corner.x + BOX_SIZE / 2, y: corner.y - BOX_SIZE / 2 }, "drag", {
     modifiers: ["Shift"],
   });
   await app.pointer(end, "drag", { modifiers: ["Shift"] });
@@ -190,10 +223,7 @@ async function dragOverSection(app: RunningApp, card: string, section: string): 
 export const look: Journey = {
   name: "the window looks like the product",
   async run(driver, artifacts) {
-    const spec: unknown = JSON.parse(await readFile(SPEC, "utf8"));
-    if (!isSpec(spec)) {
-      throw new Error("e2e/look-spec.json is not a look specification");
-    }
+    const spec = await lookSpec();
     const { app, garden } = await launchGarden(driver);
     const { tomato, plants, peas } = garden.notes;
     const { beds, raised, harvest } = garden.sections;
@@ -226,6 +256,12 @@ export const look: Journey = {
       selectionBox: "[data-selection-box]",
       sectionDropTarget: `[data-section-body="${harvest}"]`,
       cardDragged: card,
+      saveStatus: "[data-save]",
+      viewTools: ".view-tools",
+      zoomLevel: ".view-tools .zoom-level",
+      zoomButton: '.view-tools [data-command="zoomIn"]',
+      zoomGroup: ".view-tools .zoom-group",
+      titleBarButton: '.title-bar [data-command="shortcuts"]',
     };
     const boxEnd = await showSelection(app, plants, peas);
     const table: string[] = ["| element | property | expected | actual |", "|---|---|---|---|"];

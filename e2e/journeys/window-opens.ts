@@ -58,8 +58,8 @@ export const windowOpens: Journey = {
     );
     assert.deepEqual(
       lines,
-      [PRODUCT_NAME, "this workspace has no board yet; make one with `wb board add`"],
-      "the window did not show the shell's answer for a workspace without a board",
+      [PRODUCT_NAME, "This workspace has no board yet. Make one with wb board add."],
+      "the window did not say that the workspace has no board yet",
     );
 
     const heading = await app.evaluate(() => {

@@ -1,4 +1,4 @@
-import { type FocusEvent, type KeyboardEvent, type MouseEvent, useCallback } from "react";
+import { type FocusEvent, type MouseEvent, useCallback } from "react";
 import type { NoteId } from "../bindings/NoteId";
 import { edit, input, useWindow } from "../state/store";
 
@@ -23,12 +23,6 @@ export function CardEditor({ note }: { note: NoteId }) {
   if (session === undefined) {
     return null;
   }
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      input({ type: "escape" });
-    }
-  };
   const onBlur = (event: FocusEvent<HTMLElement>) => {
     if (leftTheCard(event)) {
       input({ type: "editorBlurred", note });
@@ -44,7 +38,6 @@ export function CardEditor({ note }: { note: NoteId }) {
         value={session.draft}
         spellCheck={false}
         onChange={(event) => edit(note, { type: "typed", draft: event.target.value })}
-        onKeyDown={onKeyDown}
         onBlur={onBlur}
       />
       {phase.kind === "conflict" && (

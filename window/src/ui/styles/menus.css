@@ -1,0 +1,219 @@
+.keys {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  font: 500 11px / 1 var(--font);
+}
+.chord {
+  display: inline-flex;
+  gap: 3px;
+}
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--kbd-bg);
+  color: var(--kbd-text);
+}
+.keys.strong .key {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  background: var(--kbd-strong-bg);
+  color: var(--kbd-strong-text);
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+  padding: 5px 6px 5px 9px;
+  border: 1px solid var(--menu-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  box-shadow: 0 8px 24px -6px #000e;
+  color: #ececec;
+  font: 500 12px / 1.35 var(--font);
+  pointer-events: none;
+  animation: fade-in var(--motion-fast) ease-out;
+}
+.tooltip > span {
+  padding: 1px 0;
+}
+.tooltip:not(:has(.keys)) {
+  padding-right: 9px;
+}
+.tooltip .keys .key {
+  background: #ffffff14;
+  color: #d0d0d0;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  background: var(--backdrop);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: fade-in var(--motion) ease-out;
+}
+.dialog {
+  position: fixed;
+  z-index: 801;
+  left: 50%;
+  top: max(56px, 11vh);
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100vh - max(56px, 11vh) - 24px);
+  border: 1px solid var(--dialog-line);
+  border-radius: var(--radius-xl);
+  background: var(--dialog-bg);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: var(--dialog-shadow);
+  color: var(--text);
+  transform: translateX(-50%);
+  outline: none;
+  animation: dialog-in var(--motion) var(--ease-out);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.98);
+  }
+}
+
+.shortcuts-dialog {
+  width: min(780px, calc(100vw - 32px));
+}
+.shortcuts-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 54px;
+  padding: 0 10px 0 18px;
+  border-bottom: 1px solid #ffffff10;
+  color: var(--muted);
+}
+.shortcuts-head h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.shortcuts-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 18px 16px;
+  overflow-y: auto;
+  columns: 2 300px;
+  column-gap: 32px;
+}
+.shortcuts-group {
+  break-inside: avoid;
+  padding-top: 8px;
+}
+.shortcuts-group h3 {
+  margin: 0 0 4px;
+  color: var(--group-label);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+  border-bottom: 1px solid #ffffff08;
+  color: #d4d4d4;
+  font-size: 13px;
+}
+.shortcut-row em {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 12px;
+  font-style: normal;
+  text-align: right;
+}
+.shortcuts-footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 16px;
+  border-top: 1px solid #ffffff12;
+  border-radius: 0 0 calc(var(--radius-xl) - 1px) calc(var(--radius-xl) - 1px);
+  background: #ffffff06;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.shortcuts-footer .hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.shortcuts-footer .keys {
+  margin: 0;
+}
+
+.toast {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 64px;
+  z-index: 60;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: fit-content;
+  max-width: min(520px, 80%);
+  margin: 0 auto;
+  padding: 9px 14px 9px 11px;
+  border: 1px solid var(--menu-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  box-shadow: var(--menu-shadow);
+  color: #e8e8e8;
+  font-size: 13px;
+  line-height: 1.4;
+  animation: toast-in var(--motion) var(--ease-out);
+}
+.toast svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.toast button {
+  flex: none;
+  color: var(--muted);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip,
+  .backdrop,
+  .dialog,
+  .toast {
+    animation: none;
+  }
+}

@@ -141,7 +141,7 @@ describe("a pan", () => {
     ["the button is up", lift(140, 90)],
     ["only another button is held", move(140, 90, ["secondary"])],
     ["the pointer is cancelled", { type: "cancelled" }],
-    ["Escape is pressed in the editor", { type: "escape" }],
+    ["Escape is pressed in the editor", key("Escape", NONE, "text")],
     ["Escape is pressed on the canvas", key("Escape")],
     ["the window loses focus", { type: "blur" }],
     ["the board is replaced", { type: "boardReplaced", view: DEFAULT_VIEW }],
@@ -345,8 +345,18 @@ describe("keys", () => {
     expect(step(START, key("Digit1", SHIFT), empty).state).toBe(START);
   });
 
-  it("does nothing while typing in the editor", () => {
-    for (const code of ["Equal", "Minus", "Digit0", "Digit1", "Space", "Escape", "ArrowUp"]) {
+  it("does nothing while typing in the editor but close it with Escape", () => {
+    expect(step(editing, key("Escape", NONE, "text"), CONTEXT).state.interaction).toEqual(IDLE);
+    for (const code of [
+      "Equal",
+      "Minus",
+      "Digit0",
+      "Digit1",
+      "Space",
+      "ArrowUp",
+      "KeyA",
+      "Slash",
+    ]) {
       for (const mods of [NONE, CMD, SHIFT]) {
         expect(step(editing, key(code, mods, "text"), CONTEXT).state).toBe(editing);
       }
@@ -383,7 +393,7 @@ describe("editing", () => {
   });
 
   it.each<InputEvent>([
-    { type: "escape" },
+    key("Escape", NONE, "text"),
     { type: "blur" },
     { type: "boardReplaced", view: DEFAULT_VIEW },
     { type: "noteRemoved", note: plantList },

@@ -1,15 +1,21 @@
-import { type CSSProperties, useEffect } from "react";
+import { type CSSProperties, useEffect, useMemo } from "react";
 import { TITLE_BAR } from "../bindings/Calls";
 import { unreachable } from "../domain/exhaustive";
+import { CAUSES } from "../domain/notices";
 import { PRODUCT_NAME, windowTitle } from "../domain/product";
-import { start, useWindow } from "../state/store";
+import { saveStateOf, saveWords } from "../domain/saving";
+import { input, start, useWindow } from "../state/store";
 import { Canvas } from "./Canvas";
+import { KeyboardIcon } from "./icons";
+import { ShortcutList } from "./ShortcutList";
 import { Toast } from "./Toast";
+import { Tooltip } from "./Tooltip";
 import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/chrome.css";
 import "./styles/canvas.css";
 import "./styles/markdown.css";
+import "./styles/menus.css";
 
 const CHROME: CSSProperties = {
   ["--bar-height" as string]: `${TITLE_BAR.height}px`,
@@ -24,12 +30,43 @@ function Body() {
     case "preview":
       return <p className="notice">This page shows a board only inside the desktop app.</p>;
     case "failed":
-      return <p className="notice">{board.message}</p>;
+      return <p className="notice">{CAUSES[board.error]}</p>;
     case "open":
       return <Canvas snapshot={board.snapshot} problem={board.problem} />;
     default:
       return unreachable(board);
   }
+}
+
+function SaveStatus() {
+  const sessions = useWindow((state) => state.sessions);
+  const saving = useMemo(() => saveStateOf(sessions.values()), [sessions]);
+  const { word, tip } = saveWords(saving);
+  const shown = saving.kind === "saved" || saving.kind === "saving" ? saving.kind : "error";
+  return (
+    <span className={`save-status ${shown}`} role="status" data-save={saving.kind} data-tip={tip}>
+      {shown === "error" ? (
+        <span className="save-word">{word}</span>
+      ) : (
+        <span className="sr-only">{word}</span>
+      )}
+    </span>
+  );
+}
+
+function ShortcutsButton() {
+  return (
+    <button
+      type="button"
+      className="icon-button tip-end"
+      data-tip="Keyboard shortcuts"
+      data-command="shortcuts"
+      aria-label="Keyboard shortcuts"
+      onClick={() => input({ type: "command", command: "shortcuts" })}
+    >
+      <KeyboardIcon />
+    </button>
+  );
 }
 
 function TitleBar() {
@@ -42,11 +79,14 @@ function TitleBar() {
   return (
     <header className="title-bar" data-tauri-drag-region>
       <h1 data-tauri-drag-region>{name}</h1>
+      {count !== null && <SaveStatus />}
       {count !== null && (
         <span className="card-count" data-tauri-drag-region>
           {count === 1 ? "1 card" : `${count} cards`}
         </span>
       )}
+      <span className="spacer" data-tauri-drag-region />
+      <ShortcutsButton />
     </header>
   );
 }
@@ -60,6 +100,8 @@ export function App() {
       <TitleBar />
       <Body />
       <Toast />
+      <ShortcutList />
+      <Tooltip />
     </div>
   );
 }
