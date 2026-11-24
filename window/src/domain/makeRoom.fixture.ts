@@ -3,7 +3,9 @@ import type { NoteId } from "../bindings/NoteId";
 import type { SectionNode } from "../bindings/SectionNode";
 import type { StoredIn } from "../bindings/StoredIn";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import { type Heights, type Layout, layout, type Rect } from "./layout";
+import type { Rect } from "./geometry";
+import type { Heights, Layout } from "./layout";
+import { arrange } from "./makeRoom";
 
 export type Tree = { readonly [id: string]: Tree };
 
@@ -104,7 +106,7 @@ export function storedWithGiven(snapshot: BoardSnapshot, laidOut: Layout): Board
 }
 
 export const laidOut = (plan: Plan, pinned: readonly string[] = []): Layout =>
-  layout(planned(plan), heightsOf(plan), new Set<NoteId>(pinned.map(noteId)));
+  arrange(planned(plan), heightsOf(plan), new Set<NoteId>(pinned.map(noteId)));
 
 export const rectOf = (laidOut: Layout, id: string): Rect => {
   const card = laidOut.cards.find((entry) => entry.note === id);

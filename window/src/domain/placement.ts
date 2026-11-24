@@ -7,7 +7,8 @@ import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import type { SectionPosition } from "../bindings/SectionPosition";
 import type { StoredIn } from "../bindings/StoredIn";
-import { type Heights, layout, NOTHING_PINNED } from "./layout";
+import { type Heights, NOTHING_HELD } from "./layout";
+import { layoutEngine } from "./layoutEngine";
 import type { Point } from "./view";
 
 export type Landing = {
@@ -41,9 +42,9 @@ const sameFrame = (a: Frame, b: Frame): boolean =>
 function drawnCanvas(
   snapshot: BoardSnapshot,
   heights: Heights,
-  pinned: ReadonlySet<NoteId> = NOTHING_PINNED,
+  held: ReadonlySet<NoteId> = NOTHING_HELD,
 ): Canvas {
-  const drawn = layout(snapshot, heights, pinned);
+  const drawn = layoutEngine.arrange(snapshot, heights, held);
   return {
     cards: drawn.cards.map((card) => ({
       note: card.note,

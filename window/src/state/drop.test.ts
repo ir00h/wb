@@ -7,7 +7,7 @@ import type { Op } from "../bindings/Op";
 import type { Outcome } from "../bindings/Outcome";
 import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
 import type { Button, Context, InputEvent } from "../domain/interaction";
-import { CARD_GAP, layout } from "../domain/layout";
+import { arrange, CARD_GAP } from "../domain/makeRoom";
 import { DEFAULT_VIEW } from "../domain/view";
 
 type Answer =
@@ -73,7 +73,7 @@ function context(): Context {
     throw new Error("the board is not open");
   }
   const { sessions, placing } = useWindow.getState();
-  const placed = layout(shownBoard(state.snapshot, sessions, placing), HEIGHTS);
+  const placed = arrange(shownBoard(state.snapshot, sessions, placing), HEIGHTS);
   return {
     viewport: { width: 1400, height: 900 },
     bounds: null,

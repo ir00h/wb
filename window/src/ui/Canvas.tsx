@@ -9,7 +9,8 @@ import {
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
-import { boundsOf, type Layout, layout } from "../domain/layout";
+import { boundsOf, type Layout, NOTHING_HELD } from "../domain/layout";
+import { layoutEngine } from "../domain/layoutEngine";
 import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, shownBoard, useWindow } from "../state/store";
 import { CardView } from "./CardView";
@@ -292,7 +293,10 @@ export function Canvas({ snapshot, problem }: Props) {
   );
   const lastDrawn = useRef<Layout | null>(null);
   const placed = useMemo(
-    () => (moving && lastDrawn.current !== null ? lastDrawn.current : layout(shown, heights)),
+    () =>
+      moving && lastDrawn.current !== null
+        ? lastDrawn.current
+        : layoutEngine.arrange(shown, heights, NOTHING_HELD),
     [shown, heights, moving],
   );
   lastDrawn.current = placed;

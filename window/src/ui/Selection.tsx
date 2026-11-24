@@ -1,7 +1,8 @@
 import { type CSSProperties, memo, useMemo } from "react";
 import type { NoteId } from "../bindings/NoteId";
+import type { Rect } from "../domain/geometry";
 import { draggedBy } from "../domain/interaction";
-import type { CardPlacement, Rect } from "../domain/layout";
+import type { CardPlacement } from "../domain/layout";
 import { isSelected, selectedIn } from "../domain/selection";
 import { input, useWindow } from "../state/store";
 

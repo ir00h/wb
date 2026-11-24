@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noteId, sectionId } from "./boards.fixture";
-import { layout, type Rect } from "./layout";
+import type { Rect } from "./geometry";
+import { arrange } from "./makeRoom";
 import {
   heightsOf,
   laidOut,
@@ -9,7 +10,7 @@ import {
   pictureOf,
   planned,
   storedAsDrawn,
-} from "./layout.fixture";
+} from "./makeRoom.fixture";
 import {
   differences,
   faults,
@@ -18,7 +19,7 @@ import {
   Session,
   SMALL,
   walkRandomBoards,
-} from "./layout.random.fixture";
+} from "./makeRoom.random.fixture";
 
 const RANDOM_ROUNDS = 400;
 const PARAGRAPH = 34;
@@ -200,8 +201,8 @@ describe("the layout of a board", () => {
   it.each(PINNED)("draws $name again the same once it is stored as drawn", ({ plan, pinned }) => {
     const snapshot = planned(plan);
     const heights = heightsOf(plan);
-    const first = layout(snapshot, heights, new Set(pinned?.map(noteId)));
-    const again = layout(storedAsDrawn(snapshot, first), heights);
+    const first = arrange(snapshot, heights, new Set(pinned?.map(noteId)));
+    const again = arrange(storedAsDrawn(snapshot, first), heights);
     expect(pictureOf(again)).toEqual(pictureOf(first));
     expect(again.given).toEqual({ cards: [], sections: [] });
   });
@@ -309,7 +310,7 @@ describe("a board whose entries do not say their section", () => {
         })),
       },
     };
-    const drawn = layout(
+    const drawn = arrange(
       unrecorded,
       heightsOf({
         sections: {},

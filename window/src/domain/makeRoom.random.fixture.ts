@@ -3,8 +3,9 @@ import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import type { SectionNode } from "../bindings/SectionNode";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import { CARD_WIDTH, layout, type Rect } from "./layout";
-import { inSection, storedAsDrawn, storedWithGiven } from "./layout.fixture";
+import type { Rect } from "./geometry";
+import { arrange, CARD_WIDTH } from "./makeRoom";
+import { inSection, storedAsDrawn, storedWithGiven } from "./makeRoom.fixture";
 
 const LCG_MULTIPLIER = 1103515245;
 const LCG_INCREMENT = 12345;
@@ -84,7 +85,7 @@ export class Session {
   }
 
   draw(pinned: ReadonlySet<NoteId> = new Set()): Drawn {
-    const laid = layout(this.snapshot, this.heights, pinned);
+    const laid = arrange(this.snapshot, this.heights, pinned);
     const parentOf = new Map<SectionId, SectionId | null>();
     const walk = (nodes: readonly SectionNode[], parent: SectionId | null) => {
       for (const node of nodes) {
@@ -102,11 +103,11 @@ export class Session {
   }
 
   keepGiven(): void {
-    this.snapshot = storedWithGiven(this.snapshot, layout(this.snapshot, this.heights));
+    this.snapshot = storedWithGiven(this.snapshot, arrange(this.snapshot, this.heights));
   }
 
   storeAll(pinned: ReadonlySet<NoteId> = new Set()): void {
-    this.snapshot = storedAsDrawn(this.snapshot, layout(this.snapshot, this.heights, pinned));
+    this.snapshot = storedAsDrawn(this.snapshot, arrange(this.snapshot, this.heights, pinned));
   }
 
   drop(id: NoteId, to: { x: number; y: number }): void {
@@ -470,7 +471,7 @@ export function walkRandomBoards(rounds: number, sizes: Sizes): Report {
     }
     const last = session.draw();
     const again = new Session(
-      storedAsDrawn(session.snapshot, layout(session.snapshot, session.heights)),
+      storedAsDrawn(session.snapshot, arrange(session.snapshot, session.heights)),
       session.heights,
     );
     record("drawn again from what it stores", round, differences(last, again.draw()));

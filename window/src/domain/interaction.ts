@@ -1,14 +1,9 @@
 import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import { unreachable } from "./exhaustive";
-import {
-  type CardPlacement,
-  enclosing,
-  type FramePlacement,
-  overlaps,
-  type Rect,
-  sectionUnder,
-} from "./layout";
+import { enclosing, overlaps, type Rect } from "./geometry";
+import type { CardPlacement, FramePlacement } from "./layout";
+import { layoutEngine } from "./layoutEngine";
 import {
   isSelected,
   NOTHING_SELECTED,
@@ -441,7 +436,7 @@ const moved = (rect: Rect, offset: Point): Rect => ({
 function landingOf(cards: readonly DraggedCard[], offset: Point, context: Context): SectionId[] {
   const landing = new Set<SectionId>();
   for (const card of cards) {
-    const under = sectionUnder(context.frames, moved(card.rect, offset));
+    const under = layoutEngine.sectionUnder(context.frames, moved(card.rect, offset));
     if (under !== null && under !== card.section) {
       landing.add(under);
     }
@@ -454,7 +449,7 @@ function dropped(drag: DraggingCards, context: Context): Dropped[] {
   for (const card of drag.cards) {
     const rect = moved(card.rect, drag.offset);
     const to = { x: Math.round(rect.x), y: Math.round(rect.y) };
-    const under = sectionUnder(context.frames, rect);
+    const under = layoutEngine.sectionUnder(context.frames, rect);
     const stays = Math.round(card.rect.x) === to.x && Math.round(card.rect.y) === to.y;
     if (stays && under === card.section) {
       continue;
@@ -665,7 +660,7 @@ function nudged(input: Input, context: Context, dx: number, dy: number): Step {
     .filter((card) => isSelected(input.selection, card.note))
     .map((card) => {
       const rect = moved(card.rect, { x: dx, y: dy });
-      const under = sectionUnder(context.frames, rect);
+      const under = layoutEngine.sectionUnder(context.frames, rect);
       return {
         note: card.note,
         to: { x: rect.x, y: rect.y },

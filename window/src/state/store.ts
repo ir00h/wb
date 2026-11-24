@@ -30,7 +30,8 @@ import {
   START,
   step,
 } from "../domain/interaction";
-import { boundsOf, layout } from "../domain/layout";
+import { boundsOf, NOTHING_HELD } from "../domain/layout";
+import { layoutEngine } from "../domain/layoutEngine";
 import {
   joined,
   NOTHING_DROPPED,
@@ -728,7 +729,11 @@ function storeGivenPlaces(): void {
   if (!snapshot.notes.every((note) => state.heights.has(note.id))) {
     return;
   }
-  const drawn = layout(shownBoard(snapshot, state.sessions, state.placing), state.heights);
+  const drawn = layoutEngine.arrange(
+    shownBoard(snapshot, state.sessions, state.placing),
+    state.heights,
+    NOTHING_HELD,
+  );
   if (!drawn.settled || (drawn.given.cards.length === 0 && drawn.given.sections.length === 0)) {
     return;
   }
@@ -773,7 +778,7 @@ export async function start(): Promise<void> {
         .flatMap((update) => update.events);
       const view = inSight(
         usableView(snapshot.view ?? DEFAULT_VIEW),
-        boundsOf(layout(snapshot, new Map())),
+        boundsOf(layoutEngine.arrange(snapshot, new Map(), NOTHING_HELD)),
         windowSize(),
       );
       input({ type: "boardReplaced", view });

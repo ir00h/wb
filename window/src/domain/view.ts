@@ -1,4 +1,4 @@
-import { overlaps, type Rect } from "./layout";
+import { overlaps, type Rect } from "./geometry";
 
 export type Point = { readonly x: number; readonly y: number };
 

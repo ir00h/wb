@@ -57,6 +57,20 @@
       }
     },
     {
+      "name": "only-the-layout-engine-choice-imports-a-layout-engine",
+      "severity": "error",
+      "from": {
+        "pathNot": [
+          "^window/src/domain/layoutEngine\\.ts$",
+          "^window/src/domain/makeRoom\\.",
+          "\\.test\\.tsx?$"
+        ]
+      },
+      "to": {
+        "path": "^window/src/domain/makeRoom\\."
+      }
+    },
+    {
       "name": "only-bridge-imports-tauri",
       "severity": "error",
       "from": {

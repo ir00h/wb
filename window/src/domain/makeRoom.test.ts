@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import { CARD_WIDTH, contains, type Layout, layout, overlaps, sectionUnder } from "./layout";
+import { contains, overlaps } from "./geometry";
+import type { Layout } from "./layout";
+import { arrange, CARD_WIDTH, sectionUnder } from "./makeRoom";
 
 const garden = board(
   [section("s1", "Beds", [section("s2", "Raised beds")]), section("s3", "Harvest")],
@@ -32,7 +34,7 @@ function cardOf(placed: Layout, id: string) {
 }
 
 describe("layout", () => {
-  const placed = layout(garden, new Map([[noteId("n1"), 300]]));
+  const placed = arrange(garden, new Map([[noteId("n1"), 300]]));
 
   it("places frames in config order, a nested frame inside its parent", () => {
     expect(placed.frames.map((frame) => frame.section.name)).toEqual([
@@ -81,10 +83,10 @@ describe("layout", () => {
     const every = new Map(garden.notes.map((entry) => [entry.id, 140]));
     const allButLost = new Map(every);
     allButLost.delete(noteId("n6"));
-    expect(layout(garden, new Map()).settled).toBe(false);
+    expect(arrange(garden, new Map()).settled).toBe(false);
     expect(placed.settled).toBe(false);
-    expect(layout(garden, allButLost).settled).toBe(false);
-    expect(layout(garden, every).settled).toBe(true);
+    expect(arrange(garden, allButLost).settled).toBe(false);
+    expect(arrange(garden, every).settled).toBe(true);
   });
 });
 
@@ -153,7 +155,7 @@ describe("a board with something stored", () => {
   const heights = new Map(garden.notes.map((entry) => [entry.id, 100]));
 
   it("draws every card and section exactly where they are stored", () => {
-    const placed = layout(stored(garden, FULL_CARDS, FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, FULL_CARDS, FULL_FRAMES), heights);
     for (const [id, [x, y]] of Object.entries(FULL_CARDS)) {
       expect(at(placed, id), id).toEqual([x, y]);
     }
@@ -164,7 +166,7 @@ describe("a board with something stored", () => {
   });
 
   it("gives a card without a stored place a free place under the column of its section", () => {
-    const placed = layout(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), heights);
     expect(at(placed, "n5")).toEqual([1000, 90 + 100 + 12]);
     expect(overlapping(placed)).toEqual([]);
     expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n5").rect)).toBe(true);
@@ -172,7 +174,7 @@ describe("a board with something stored", () => {
   });
 
   it("moves a card whose stored place lies in another section's box into its own", () => {
-    const placed = layout(stored(garden, { ...FULL_CARDS, n5: [470, 250] }, FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, { ...FULL_CARDS, n5: [470, 250] }, FULL_FRAMES), heights);
     expect(sectionUnder(placed.frames, cardOf(placed, "n5").rect)).toBe("s3");
     expect(overlapping(placed)).toEqual([]);
     expect(cardOf(placed, "n5").stored).toEqual({ x: 470, y: 250 });
@@ -180,19 +182,19 @@ describe("a board with something stored", () => {
 
   it("starts a new column when the column would grow taller than the cap", () => {
     const tall = new Map(heights).set(noteId("n3"), 700);
-    const placed = layout(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), tall);
+    const placed = arrange(stored(garden, without(FULL_CARDS, "n5"), FULL_FRAMES), tall);
     expect(at(placed, "n5")).toEqual([1000 + CARD_WIDTH + 20, 60]);
     expect(overlapping(placed)).toEqual([]);
   });
 
   it("puts the first card of an empty section at its inner corner, below its nested boxes", () => {
-    const placed = layout(stored(garden, without(FULL_CARDS, "n1"), FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, without(FULL_CARDS, "n1"), FULL_FRAMES), heights);
     expect(at(placed, "n1")).toEqual([60, 380 + 12]);
     expect(sectionUnder(placed.frames, cardOf(placed, "n1").rect)).toBe("s1");
   });
 
   it("puts a loose card without a place right of everything, outside every frame", () => {
-    const placed = layout(stored(garden, without(FULL_CARDS, "n6"), FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, without(FULL_CARDS, "n6"), FULL_FRAMES), heights);
     const lost = cardOf(placed, "n6");
     expect(lost.section).toBeNull();
     expect(at(placed, "n6")).toEqual([1500 + CARD_WIDTH + 140, 40]);
@@ -200,7 +202,7 @@ describe("a board with something stored", () => {
   });
 
   it("gives a section without a stored box a place right of the board or inside its parent", () => {
-    const placed = layout(stored(garden, FULL_CARDS, without(FULL_FRAMES, "s3", "s2")), heights);
+    const placed = arrange(stored(garden, FULL_CARDS, without(FULL_FRAMES, "s3", "s2")), heights);
     const beds = frameOf(placed, "s1").rect;
     expect(frameOf(placed, "s3").rect.x).toBeGreaterThan(1500 + CARD_WIDTH);
     expect(contains(beds, frameOf(placed, "s2").rect)).toBe(true);
@@ -208,7 +210,7 @@ describe("a board with something stored", () => {
   });
 
   it("grows a stored box on every side to hold a card dropped at its edge, and nothing else", () => {
-    const placed = layout(stored(garden, { ...FULL_CARDS, n3: [960, 20] }, FULL_FRAMES), heights);
+    const placed = arrange(stored(garden, { ...FULL_CARDS, n3: [960, 20] }, FULL_FRAMES), heights);
     expect(at(placed, "n3")).toEqual([960, 20]);
     expect(contains(frameOf(placed, "s3").rect, cardOf(placed, "n3").rect)).toBe(true);
     expect(frameOf(placed, "s1").rect).toEqual({ x: 40, y: 40, width: 700, height: 500 });
@@ -227,7 +229,7 @@ describe("a board with something stored", () => {
           .map((entry) => [entry.id, [next() * 1600, next() * 700] as const]),
       );
       const frames = next() < 0.5 ? FULL_FRAMES : without(FULL_FRAMES, "s2");
-      const placed = layout(stored(garden, cards, frames), heights);
+      const placed = arrange(stored(garden, cards, frames), heights);
       for (const card of placed.cards) {
         const kept =
           card.stored !== null && card.rect.x === card.stored.x && card.rect.y === card.stored.y;
