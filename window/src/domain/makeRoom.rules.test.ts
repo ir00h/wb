@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noteId, sectionId } from "./boards.fixture";
 import type { Rect } from "./geometry";
-import { arrange } from "./makeRoom";
+import { arrange, CARD_GAP } from "./makeRoom";
 import {
   heightsOf,
   laidOut,
@@ -277,6 +277,64 @@ describe("the cases that broke drawing a stored board, by number", () => {
     expect(pictureOf(long).cards).toEqual({ first: [60, 64], second: [60, 476], third: [60, 588] });
     const back = laidOut({ ...plan, heights: { ...plan.heights, first: 100 } });
     expect(pictureOf(back).cards).toEqual({ first: [60, 64], second: [60, 176], third: [60, 289] });
+  });
+});
+
+const STAGGERED: Plan = {
+  sections: {},
+  notes: { alpha: null, middle: null, beta: null },
+  cards: { alpha: [40, 44, null], middle: [240, 124, null], beta: [290, 204, null] },
+  heights: { alpha: 60, middle: 60, beta: 60 },
+};
+
+describe("a card that grows", () => {
+  it("keeps its place below a card that was pushed past it", () => {
+    const long = laidOut({ ...STAGGERED, heights: { alpha: 220, middle: 60, beta: 60 } });
+    expect(pictureOf(long).cards).toMatchObject({ alpha: [40, 44], middle: [240, 276] });
+    const opened = laidOut({ ...STAGGERED, heights: { alpha: 220, middle: 60, beta: 100 } });
+    expect(pictureOf(opened).cards.beta).toEqual(pictureOf(long).cards.beta);
+    expect(pictureOf(opened).cards.middle).toEqual(pictureOf(long).cards.middle);
+  });
+
+  it("gives the room back to every card it pushed, also to one pushed along", () => {
+    const back = laidOut(STAGGERED);
+    expect(pictureOf(back).cards).toEqual({
+      alpha: [40, 44],
+      middle: [240, 124],
+      beta: [290, 204],
+    });
+  });
+
+  it("moves no card beside it that stands clear of it, also after both were pushed to the right", () => {
+    const widened: Plan = {
+      sections: { beds: {} },
+      notes: { wide: "beds", near: null, far: null, below: null },
+      cards: {
+        wide: [200, 64, "beds"],
+        near: [336, 44, null],
+        far: [600, 44, null],
+        below: [336, 160, null],
+      },
+      boxes: { beds: [40, 44, 276, 300] },
+      heights: { wide: 100, near: 100, far: 200, below: 100 },
+    };
+    const before = pictureOf(laidOut(widened)).cards;
+    expect(before).toMatchObject({ near: [476, 44], far: [732, 44], below: [476, 160] });
+    const grown = laidOut({ ...widened, heights: { ...widened.heights, far: 300 } });
+    expect(pictureOf(grown).cards).toEqual(before);
+  });
+
+  it("keeps the cards of a column in their order however far the first one grows", () => {
+    for (let grown = 0; grown <= 400; grown += 1) {
+      const drawn = laidOut({ ...COLUMN, heights: { a: 100 + grown, b: 100, c: 100 } });
+      const pushed = grown > CARD_GAP ? grown : 0;
+      const { a, b, c } = pictureOf(drawn).cards as Record<string, readonly [number, number]>;
+      expect([a, b, c]).toEqual([
+        [60, 64],
+        [60, 176 + pushed],
+        [60, 288 + pushed],
+      ]);
+    }
   });
 });
 

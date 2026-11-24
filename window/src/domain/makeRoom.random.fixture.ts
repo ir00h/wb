@@ -3,7 +3,7 @@ import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
 import type { SectionNode } from "../bindings/SectionNode";
 import { board, note, noteId, section, sectionId } from "./boards.fixture";
-import type { Rect } from "./geometry";
+import { enclosing, type Rect } from "./geometry";
 import { arrange, CARD_WIDTH } from "./makeRoom";
 import { inSection, storedAsDrawn, storedWithGiven } from "./makeRoom.fixture";
 
@@ -287,6 +287,15 @@ export function needless(before: Drawn, after: Drawn, sources: ReadonlySet<NoteI
     (key.startsWith("c:")
       ? after.cards.get(key.slice(2) as NoteId)
       : after.boxes.get(key.slice(2) as SectionId)) as Rect;
+  const rectBefore = (key: string): Rect | undefined =>
+    key.startsWith("c:")
+      ? before.cards.get(key.slice(2) as NoteId)
+      : before.boxes.get(key.slice(2) as SectionId);
+  const pathOf = (key: string): Rect => {
+    const from = rectBefore(key);
+    const to = rectNow(key);
+    return from === undefined ? to : (enclosing([from, to]) as Rect);
+  };
   const why = (thing: Thing): boolean => {
     const ownerBefore = thing.owner === null ? undefined : before.boxes.get(thing.owner);
     const ownerAfter = thing.owner === null ? undefined : after.boxes.get(thing.owner);
@@ -311,7 +320,7 @@ export function needless(before: Drawn, after: Drawn, sources: ReadonlySet<NoteI
       if (key.startsWith("b:") && mine.has(key.slice(2) as SectionId)) {
         continue;
       }
-      if (seenHit(thing.before, rectNow(key))) {
+      if (seenHit(thing.before, pathOf(key))) {
         return true;
       }
     }
@@ -469,6 +478,18 @@ export function walkRandomBoards(rounds: number, sizes: Sizes): Report {
         ...needless(beforeMove, afterMove, new Set([mover])),
       ]);
     }
+    const longer = dice.pick(notes).id;
+    const typedInto = dice.pick(notes).id;
+    session.heights.set(longer, (session.heights.get(longer) as number) + GROWTH);
+    const beforeSecond = session.draw();
+    session.heights.set(typedInto, (session.heights.get(typedInto) as number) + GROWTH);
+    const afterSecond = session.draw();
+    record("a second card grown", round, [
+      ...faults(afterSecond),
+      ...(moved(beforeSecond.cards.get(typedInto) as Rect, afterSecond.cards.get(typedInto) as Rect)
+        ? [`${typedInto} jumped as it grew`]
+        : []),
+    ]);
     const last = session.draw();
     const again = new Session(
       storedAsDrawn(session.snapshot, arrange(session.snapshot, session.heights)),

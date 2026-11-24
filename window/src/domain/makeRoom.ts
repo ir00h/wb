@@ -6,7 +6,7 @@ import type { SectionNode } from "../bindings/SectionNode";
 import type { SectionPosition } from "../bindings/SectionPosition";
 import type { StoredCard } from "../bindings/StoredCard";
 import { unreachable } from "./exhaustive";
-import { bottom, type Rect, right } from "./geometry";
+import { bottom, enclosing, type Rect, right } from "./geometry";
 import {
   type CardPlacement,
   type FramePlacement,
@@ -308,18 +308,20 @@ const hits = (a: Rect, b: Rect): boolean =>
   a.y < bottom(b) - TOUCHING &&
   b.y < bottom(a) - TOUCHING;
 
+type Trace = { readonly of: Item; readonly rect: Rect };
+
 class Settling {
-  private readonly cells = new Map<string, Item[]>();
+  private readonly cells = new Map<string, Trace[]>();
   private readonly order = new Map<Item, number>();
 
   firstHit(item: Rect): Item | null {
     let first: Item | null = null;
     let firstAt = Number.POSITIVE_INFINITY;
     for (const key of cellsOf(item)) {
-      for (const other of this.cells.get(key) ?? []) {
-        const at = this.order.get(other) as number;
-        if (at < firstAt && hits(item, other)) {
-          first = other;
+      for (const trace of this.cells.get(key) ?? []) {
+        const at = this.order.get(trace.of) as number;
+        if (at < firstAt && hits(item, trace.rect)) {
+          first = trace.of;
           firstAt = at;
         }
       }
@@ -327,13 +329,23 @@ class Settling {
     return first;
   }
 
-  add(item: Item): void {
+  add(item: Item, path: readonly Rect[]): void {
     this.order.set(item, this.order.size);
-    for (const key of cellsOf(item)) {
-      pushTo(this.cells, key, item);
+    for (const rect of [rectOf(item), ...path]) {
+      const trace = { of: item, rect };
+      for (const key of cellsOf(rect)) {
+        pushTo(this.cells, key, trace);
+      }
     }
   }
 }
+
+const rectOf = (item: Item): Rect => ({
+  x: item.x,
+  y: item.y,
+  width: item.width,
+  height: item.height,
+});
 
 function* cellsOf(rect: Rect): Generator<string> {
   for (
@@ -360,14 +372,18 @@ const settleOrder = (a: Item, b: Item): number =>
 function settleFree(items: readonly Item[]): void {
   const settled = new Settling();
   for (const item of [...items].sort(settleOrder)) {
+    const path: Rect[] = [];
     for (let hit = settled.firstHit(item); hit !== null; hit = settled.firstHit(item)) {
       if (right(hit.before) <= item.before.x + TOUCHING) {
         item.x = right(hit) + COLUMN_GAP;
+        path.length = 0;
       } else {
+        const from = rectOf(item);
         item.y = bottom(hit) + CARD_GAP;
+        path.push(enclosing([from, item]) as Rect);
       }
     }
-    settled.add(item);
+    settled.add(item, path);
   }
 }
 
