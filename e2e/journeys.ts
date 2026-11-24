@@ -7,6 +7,7 @@ import { conflictKeepMine, conflictTakeTheirs } from "./journeys/conflict.ts";
 import { dragDrop } from "./journeys/drag-drop.ts";
 import { editOneOperation } from "./journeys/edit-one-operation.ts";
 import { floating } from "./journeys/floating.ts";
+import { keyReadsOnlyInTheTable } from "./journeys/key-reads.ts";
 import { keyboards } from "./journeys/keyboards.ts";
 import { look } from "./journeys/look.ts";
 import { noteIntoAFullSection, typingInPlace } from "./journeys/making-room.ts";
@@ -19,6 +20,7 @@ import { savedView } from "./journeys/saved-view.ts";
 import { ringFollowsZoom, sectionTitleKeepsSelection, selection } from "./journeys/selection.ts";
 import { windowOpens } from "./journeys/window-opens.ts";
 export const JOURNEYS: readonly Journey[] = [
+  keyReadsOnlyInTheTable,
   windowOpens,
   channelToken,
   cardsInSections,

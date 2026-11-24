@@ -7,6 +7,7 @@ import type { Op } from "../bindings/Op";
 import type { Outcome } from "../bindings/Outcome";
 import { board, note, noteId, section, sectionId } from "../domain/boards.fixture";
 import type { Button, Context, InputEvent } from "../domain/interaction";
+import { keyEvent, US } from "../domain/keyboardLayouts.fixture";
 import { arrange, CARD_GAP } from "../domain/makeRoom";
 import {
   PLACES_CHANGED_ELSEWHERE,
@@ -483,9 +484,7 @@ describe("nudges", () => {
   const nudgeDown = () =>
     send({
       type: "keyDown",
-      key: "ArrowDown",
-      code: "ArrowDown",
-      mods: { ...NONE, alt: true },
+      pressed: keyEvent(US, "ArrowDown", { ...NONE, alt: true }),
       focus: "canvas",
       repeat: true,
     });

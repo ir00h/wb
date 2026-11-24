@@ -1,15 +1,7 @@
 import { useEffect } from "react";
-import type { Focus, Mods } from "../domain/interaction";
+import { pressedOf } from "../domain/commands";
+import type { Focus } from "../domain/interaction";
 import { input } from "../state/store";
-
-export function modsOf(event: {
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}): Mods {
-  return { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
-}
 
 function focusOf(element: EventTarget | null): Focus {
   if (!(element instanceof HTMLElement)) {
@@ -26,9 +18,7 @@ export function useWindowKeys(): void {
     const onKeyDown = (event: KeyboardEvent) => {
       const handled = input({
         type: "keyDown",
-        key: event.key,
-        code: event.code,
-        mods: modsOf(event),
+        pressed: pressedOf(event),
         focus: focusOf(event.target),
         repeat: event.repeat,
       });
@@ -37,7 +27,7 @@ export function useWindowKeys(): void {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      input({ type: "keyUp", code: event.code });
+      input({ type: "keyUp", pressed: pressedOf(event) });
     };
     const onBlur = () => {
       input({ type: "blur" });

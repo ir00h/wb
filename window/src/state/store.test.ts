@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { keyEvent, US } from "../domain/keyboardLayouts.fixture";
 
 type Handler = (payload: unknown) => void;
 
@@ -93,9 +94,7 @@ describe("a press during a glide", () => {
     input(
       {
         type: "keyDown",
-        key: "!",
-        code: "Digit1",
-        mods: { ...none, shift: true },
+        pressed: keyEvent(US, "Digit1", { ...none, shift: true }),
         focus: "canvas",
         repeat: false,
       },

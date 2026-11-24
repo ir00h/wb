@@ -35,47 +35,6 @@ import {
 import { selectionOf } from "./selection";
 import { listedCommands, SHORTCUT_LIST, shownRow } from "./shortcuts";
 
-type Files = {
-  readdirSync(path: string, options: { readonly recursive: true }): string[];
-  readFileSync(path: string, encoding: "utf8"): string;
-};
-
-const files = (
-  globalThis as unknown as { process: { getBuiltinModule(name: "node:fs"): Files } }
-).process.getBuiltinModule("node:fs");
-
-const WINDOW_SOURCES = decodeURIComponent(new URL("..", import.meta.url).pathname);
-
-const TABLE = "/src/domain/commands.ts";
-
-function windowSources(): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    files
-      .readdirSync(WINDOW_SOURCES, { recursive: true })
-      .filter((path) => /\.tsx?$/.test(path))
-      .map((path) => [`/src/${path}`, files.readFileSync(`${WINDOW_SOURCES}${path}`, "utf8")]),
-  );
-}
-
-const KEY_CODE =
-  /["'`](Key[A-Z]|Digit\d|Numpad\w+|Arrow(Up|Down|Left|Right)|Escape|Space|Enter|Tab|Backspace|Delete|Equal|Minus|Slash|Backslash|Bracket(Left|Right)|Comma|Period|Semicolon|Quote|Backquote|F\d+|Home|End|PageUp|PageDown)["'`]/;
-const KEY_READ =
-  /\.(key|code|keyCode|which)\s*(===|!==|==|!=)|switch\s*\(\s*[\w.]*\.(key|code)\s*\)/;
-
-function keysBoundOutsideTheTable(sources: Readonly<Record<string, string>>): string[] {
-  return Object.entries(sources)
-    .filter(
-      ([path]) => path !== TABLE && !path.endsWith(".test.ts") && !path.endsWith(".fixture.ts"),
-    )
-    .flatMap(([path, text]) =>
-      text
-        .split("\n")
-        .map((line, index) => ({ line, number: index + 1 }))
-        .filter(({ line }) => KEY_CODE.test(line) || KEY_READ.test(line))
-        .map(({ line, number }) => `${path.slice("/src/".length)}:${number}: ${line.trim()}`),
-    );
-}
-
 const sameKey = (a: Chord, b: Chord): boolean =>
   a.by === "position"
     ? b.by === "position" && a.code === b.code
@@ -286,15 +245,15 @@ describe("the command table", () => {
           for (const event of everyKeyEvent(layout)) {
             const answered = step(
               input,
-              { type: "keyDown", ...event, focus, repeat: false },
+              { type: "keyDown", pressed: event, focus, repeat: false },
               CONTEXT,
             );
             const changed = answered.state !== input || answered.effects.length > 0;
             if (changed && commandFor(event, situation) === null) {
               unlisted.push(`${named(event)} on ${layout.name} in ${name}, focus ${focus}`);
             }
-            const released = step(input, { type: "keyUp", code: event.code }, CONTEXT);
-            if (released.state !== input && releasedBy(event.code).length === 0) {
+            const released = step(input, { type: "keyUp", pressed: event }, CONTEXT);
+            if (released.state !== input && releasedBy(event).length === 0) {
               unlisted.push(`letting go of ${event.code} in ${name}`);
             }
           }
@@ -302,29 +261,6 @@ describe("the command table", () => {
       }
     }
     expect(unlisted).toEqual([]);
-  });
-
-  it("binds no key anywhere else in the window", () => {
-    const sources = windowSources();
-    expect(Object.keys(sources)).toContain(TABLE);
-    expect(Object.keys(sources)).toContain("/src/ui/Canvas.tsx");
-    expect(keysBoundOutsideTheTable(sources)).toEqual([]);
-  });
-
-  it("finds a key bound outside the table", () => {
-    expect(
-      keysBoundOutsideTheTable({
-        "/src/ui/Card.tsx": 'if (event.key === "Escape") {\n  close();\n}',
-        "/src/ui/Other.tsx": 'switch (event.code) {\n  case "KeyT":\n}',
-        "/src/ui/Third.tsx": 'if (event.key === "t") {',
-        "/src/ui/Fine.tsx": 'input({ type: "keyDown", code: event.code });',
-      }),
-    ).toEqual([
-      'ui/Card.tsx:1: if (event.key === "Escape") {',
-      "ui/Other.tsx:1: switch (event.code) {",
-      'ui/Other.tsx:2: case "KeyT":',
-      'ui/Third.tsx:1: if (event.key === "t") {',
-    ]);
   });
 
   it("reaches every command on every layout by the key its label shows", () => {
@@ -452,7 +388,7 @@ describe("the list of shortcuts", () => {
           const found = commandFor(pressed, situation)?.id;
           const ran = step(
             input,
-            { type: "keyDown", ...pressed, focus: "canvas", repeat: false },
+            { type: "keyDown", pressed: pressed, focus: "canvas", repeat: false },
             CONTEXT,
           );
           if (found !== id || (ran.state === input && ran.effects.length === 0)) {
@@ -496,7 +432,7 @@ describe("commands run from a button", () => {
       editing,
       {
         type: "keyDown",
-        ...keyEvent(US, "Equal", { meta: true, ctrl: false, alt: false, shift: false }),
+        pressed: keyEvent(US, "Equal", { meta: true, ctrl: false, alt: false, shift: false }),
         focus: "control",
         repeat: false,
       },
@@ -518,7 +454,7 @@ describe("commands run from a button", () => {
       { ...opened, selection: selectionOf([plantList]) },
       {
         type: "keyDown",
-        ...keyEvent(US, "Escape", { meta: false, ctrl: false, alt: false, shift: false }),
+        pressed: keyEvent(US, "Escape", { meta: false, ctrl: false, alt: false, shift: false }),
         focus: "canvas",
         repeat: false,
       },
@@ -535,7 +471,11 @@ describe("commands run from a button", () => {
     for (const layout of LAYOUTS) {
       for (const event of everyKeyEvent(layout)) {
         for (const focus of ["canvas", "control"] as const) {
-          const ran = step(START, { type: "keyDown", ...event, focus, repeat: false }, noBoard);
+          const ran = step(
+            START,
+            { type: "keyDown", pressed: event, focus, repeat: false },
+            noBoard,
+          );
           if (ran.state !== START || ran.effects.length > 0) {
             answered.push(`${named(event)}: ${commandFor(event, "noBoard")?.id ?? "no row"}`);
           }
@@ -546,7 +486,7 @@ describe("commands run from a button", () => {
     const question = pressOf(byCharacterChord("?"));
     const opened = step(
       START,
-      { type: "keyDown", ...question, focus: "canvas", repeat: false },
+      { type: "keyDown", pressed: question, focus: "canvas", repeat: false },
       noBoard,
     ).state;
     expect(opened.list).toBe(true);
@@ -557,12 +497,12 @@ describe("commands run from a button", () => {
       shift: false,
     });
     expect(
-      step(opened, { type: "keyDown", ...escapeKey, focus: "canvas", repeat: false }, noBoard).state
-        .list,
+      step(opened, { type: "keyDown", pressed: escapeKey, focus: "canvas", repeat: false }, noBoard)
+        .state.list,
     ).toBe(false);
     expect(
-      step(opened, { type: "keyDown", ...question, focus: "canvas", repeat: false }, noBoard).state
-        .list,
+      step(opened, { type: "keyDown", pressed: question, focus: "canvas", repeat: false }, noBoard)
+        .state.list,
     ).toBe(false);
   });
 
@@ -572,8 +512,11 @@ describe("commands run from a button", () => {
       for (const event of everyKeyEvent(layout)) {
         if (commandFor(event, "list") === null) {
           expect(
-            step(opened, { type: "keyDown", ...event, focus: "canvas", repeat: false }, CONTEXT)
-              .state,
+            step(
+              opened,
+              { type: "keyDown", pressed: event, focus: "canvas", repeat: false },
+              CONTEXT,
+            ).state,
           ).toBe(opened);
         }
       }

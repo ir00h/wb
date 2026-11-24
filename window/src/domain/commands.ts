@@ -97,6 +97,23 @@ export type Pressed = {
   readonly mods: KeyMods;
 };
 
+export type KeyboardLike = {
+  readonly key: string;
+  readonly code: string;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly shiftKey: boolean;
+};
+
+export function pressedOf(event: KeyboardLike): Pressed {
+  return {
+    key: event.key,
+    code: event.code,
+    mods: { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey },
+  };
+}
+
 const byPosition = (code: KeyCode, held: Held, shift: Shift = "up"): Chord => ({
   by: "position",
   code,
@@ -288,11 +305,11 @@ export function commandFor(pressed: Pressed, situation: Situation): CommandRow |
   );
 }
 
-export function releasedBy(code: string): readonly CommandId[] {
+export function releasedBy(pressed: Pressed): readonly CommandId[] {
   return COMMANDS.filter(
     (row) =>
       row.held === true &&
-      chordsOf(row).some((chord) => chord.by === "position" && chord.code === code),
+      chordsOf(row).some((chord) => chord.by === "position" && chord.code === pressed.code),
   ).map((row) => row.id);
 }
 

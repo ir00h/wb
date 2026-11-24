@@ -1,6 +1,13 @@
 import type { NoteId } from "../bindings/NoteId";
 import type { SectionId } from "../bindings/SectionId";
-import { appliesIn, type CommandId, commandFor, releasedBy, type Situation } from "./commands";
+import {
+  appliesIn,
+  type CommandId,
+  commandFor,
+  type Pressed,
+  releasedBy,
+  type Situation,
+} from "./commands";
 import { unreachable } from "./exhaustive";
 import { enclosing, overlaps, type Rect } from "./geometry";
 import type { CardPlacement, FramePlacement } from "./layout";
@@ -124,13 +131,11 @@ export type InputEvent =
     }
   | {
       readonly type: "keyDown";
-      readonly key: string;
-      readonly code: string;
-      readonly mods: Mods;
+      readonly pressed: Pressed;
       readonly focus: Focus;
       readonly repeat: boolean;
     }
-  | { readonly type: "keyUp"; readonly code: string }
+  | { readonly type: "keyUp"; readonly pressed: Pressed }
   | { readonly type: "command"; readonly command: CommandId }
   | { readonly type: "doubleClicked"; readonly note: NoteId }
   | { readonly type: "blur" }
@@ -701,11 +706,11 @@ function keyDown(
   context: Context,
 ): Step {
   const situation = situationOf(input, event.focus, context);
-  const command = commandFor(event, situation)?.id ?? null;
+  const command = commandFor(event.pressed, situation)?.id ?? null;
   if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
     return unchanged(input);
   }
-  return run(input, command, context, situation, event.mods.shift);
+  return run(input, command, context, situation, event.pressed.mods.shift);
 }
 
 function command(input: Input, id: CommandId, context: Context): Step {
@@ -713,8 +718,8 @@ function command(input: Input, id: CommandId, context: Context): Step {
   return appliesIn(id, situation) ? run(input, id, context, situation, false) : unchanged(input);
 }
 
-function keyUp(input: Input, code: string): Step {
-  return releasedBy(code).includes("holdSpace")
+function keyUp(input: Input, pressed: Pressed): Step {
+  return releasedBy(pressed).includes("holdSpace")
     ? { state: { ...input, space: false }, effects: [] }
     : unchanged(input);
 }
@@ -758,7 +763,7 @@ function stepped(input: Input, event: InputEvent, context: Context): Step {
     case "keyDown":
       return keyDown(input, event, context);
     case "keyUp":
-      return keyUp(input, event.code);
+      return keyUp(input, event.pressed);
     case "command":
       return command(input, event.command, context);
     case "doubleClicked":

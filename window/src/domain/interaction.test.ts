@@ -60,7 +60,7 @@ const key = (
   mods: Mods = NONE,
   focus: Focus = "canvas",
   repeat = false,
-): InputEvent => ({ type: "keyDown", ...keyEvent(US, code, mods), focus, repeat });
+): InputEvent => ({ type: "keyDown", pressed: keyEvent(US, code, mods), focus, repeat });
 
 const pressing = run([press(100, 100)]);
 const panning = run([press(100, 100), move(130, 90)]);
@@ -205,7 +205,7 @@ describe("no state stays in a drag after the button is up", () => {
             target: pick(targets),
           },
           key(pick(["Space", "Escape", "Equal", "Digit0"]), pick([NONE, CMD])),
-          { type: "keyUp", code: "Space" },
+          { type: "keyUp", pressed: keyEvent(US, "Space", NONE) },
           { type: "doubleClicked", note: plantList },
           { type: "blur" },
           { type: "cancelled" },
@@ -380,7 +380,9 @@ describe("keys", () => {
 
   it("Space is held until it is let go or the window loses focus", () => {
     expect(spaceHeld.space).toBe(true);
-    expect(run([{ type: "keyUp", code: "Space" }], spaceHeld).space).toBe(false);
+    expect(run([{ type: "keyUp", pressed: keyEvent(US, "Space", NONE) }], spaceHeld).space).toBe(
+      false,
+    );
     expect(run([{ type: "blur" }], spaceHeld).space).toBe(false);
     expect(run([key("Space")], editing).space).toBe(false);
   });

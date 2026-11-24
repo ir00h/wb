@@ -10,7 +10,7 @@ import {
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
 import type { CommandId } from "../domain/commands";
-import type { Button, Context, Target } from "../domain/interaction";
+import type { Button, Context, Mods, Target } from "../domain/interaction";
 import { between, glideShare, type Point, type View } from "../domain/view";
 import { input, showCanvas, useWindow } from "../state/store";
 import { Arrangement, useArrangement } from "./arrangement/Arrangement";
@@ -18,7 +18,6 @@ import { Floating } from "./Floating";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
 import { Toast } from "./Toast";
 import { ViewTools } from "./ViewTools";
-import { modsOf } from "./windowKeys";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
@@ -40,6 +39,10 @@ function buttonOf(code: number): Button {
 
 function buttonsOf(bits: number): readonly Button[] {
   return BUTTON_BITS.filter(([, bit]) => (bits & bit) !== 0).map(([button]) => button);
+}
+
+function modsOf(event: PointerEvent | MouseEvent | WheelEvent): Mods {
+  return { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
 }
 
 function targetOf(element: EventTarget | null): Target {
