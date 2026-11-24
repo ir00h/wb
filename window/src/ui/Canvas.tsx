@@ -9,12 +9,9 @@ import {
 import type { BoardSnapshot } from "../bindings/BoardSnapshot";
 import type { NoteId } from "../bindings/NoteId";
 import type { Button, Context, Focus, Mods, Target } from "../domain/interaction";
-import { boundsOf, type Layout, NOTHING_HELD } from "../domain/layout";
-import { layoutEngine } from "../domain/layoutEngine";
 import { between, glideShare, type Point, type View } from "../domain/view";
-import { input, shownBoard, useWindow } from "../state/store";
-import { CardView } from "./CardView";
-import { SectionFrame } from "./SectionFrame";
+import { input, useWindow } from "../state/store";
+import { Arrangement, useArrangement } from "./arrangement/Arrangement";
 import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
 
 const DOT_STEP = 26;
@@ -280,28 +277,11 @@ type Props = {
 };
 
 export function Canvas({ snapshot, problem }: Props) {
-  const heights = useWindow((state) => state.heights);
-  const sessions = useWindow((state) => state.sessions);
-  const placing = useWindow((state) => state.placing);
   const panning = useWindow((state) => state.input.interaction.kind === "panning");
   const moving = useWindow((state) => state.input.interaction.kind === "draggingCards");
   const space = useWindow((state) => state.input.space);
   const gliding = useWindow((state) => state.gliding);
-  const shown = useMemo(
-    () => shownBoard(snapshot, sessions, placing),
-    [snapshot, sessions, placing],
-  );
-  const lastDrawn = useRef<Layout | null>(null);
-  const placed = useMemo(
-    () =>
-      moving && lastDrawn.current !== null
-        ? lastDrawn.current
-        : layoutEngine.arrange(shown, heights, NOTHING_HELD),
-    [shown, heights, moving],
-  );
-  lastDrawn.current = placed;
-  const bounds = useMemo(() => boundsOf(placed), [placed]);
-  const cards = useMemo(() => new Map(shown.notes.map((note) => [note.id, note])), [shown]);
+  const { shown, placed, bounds } = useArrangement(snapshot);
 
   const canvas = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -398,15 +378,7 @@ export function Canvas({ snapshot, problem }: Props) {
       <div ref={dots} className="dots" />
       <div ref={world} className="world" data-layout={placed.settled ? "settled" : "estimated"}>
         <div ref={scaled} className="world-scale">
-          {placed.frames.map((frame) => (
-            <SectionFrame key={frame.section.id} frame={frame} />
-          ))}
-          {placed.cards.map((placement) => {
-            const card = cards.get(placement.note);
-            return card === undefined ? null : (
-              <CardView key={card.id} card={card} placement={placement} hues={snapshot.tags} />
-            );
-          })}
+          <Arrangement placed={placed} notes={shown.notes} hues={snapshot.tags} />
         </div>
       </div>
       <div ref={rings} className="selection-rings">

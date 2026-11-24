@@ -71,6 +71,17 @@
       }
     },
     {
+      "name": "only-the-arrangement-asks-the-layout-engine-in-the-ui",
+      "severity": "error",
+      "from": {
+        "path": "^window/src/ui/",
+        "pathNot": "^window/src/ui/arrangement/"
+      },
+      "to": {
+        "path": "^window/src/domain/layoutEngine\\.ts$"
+      }
+    },
+    {
       "name": "only-bridge-imports-tauri",
       "severity": "error",
       "from": {

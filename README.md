@@ -16,6 +16,19 @@ Whiteboard is a desktop app that shows a folder of Markdown notes as cards on a 
 
 The TypeScript types in `window/src/bindings` are generated from the Rust types. Change the Rust type, then run `cargo xtask bindings`.
 
+## The layout engine
+
+Where every card and section frame stands on the canvas is decided by one layout engine and drawn by one component. Each can be replaced without touching the other.
+
+| Part              | Path                                | Holds                                                                                                 |
+| ----------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| The contract      | `window/src/domain/layout.ts`       | what an engine is given (the board, the measured heights, the cards a hand holds) and what it returns |
+| The engine in use | `window/src/domain/layoutEngine.ts` | the one line that names it                                                                            |
+| The engine        | `window/src/domain/makeRoom*.ts`    | the rules that make room, with their tests and fixtures                                               |
+| The drawing       | `window/src/ui/arrangement/`        | section frames, the place of each card, a drag in progress, the landing section, and their styles     |
+
+To use another engine, write a module that exports a `LayoutEngine` and name it in `layoutEngine.ts`. To draw an arrangement another way, replace the files in `window/src/ui/arrangement/`: the canvas uses only `useArrangement` and `Arrangement` from that folder. `pnpm layers` refuses an import that goes around either.
+
 ## Build
 
 You need Rust (the version in `rust-toolchain.toml` is installed on first use), Node (the version in `.node-version`) and pnpm (the version in `package.json`).

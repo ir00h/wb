@@ -2,8 +2,6 @@ import { type CSSProperties, memo, useCallback, useRef } from "react";
 import type { NoteCard } from "../bindings/NoteCard";
 import type { NoteId } from "../bindings/NoteId";
 import type { TagHue } from "../bindings/TagHue";
-import { draggedBy } from "../domain/interaction";
-import type { CardPlacement } from "../domain/layout";
 import { cardLook } from "../domain/look";
 import { isSelected } from "../domain/selection";
 import { measured, useWindow } from "../state/store";
@@ -12,8 +10,11 @@ import { Markdown } from "./Markdown";
 
 type Props = {
   readonly card: NoteCard;
-  readonly placement: CardPlacement;
   readonly hues: readonly TagHue[];
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly dragging: boolean;
 };
 
 const cardOf = new Map<Element, NoteId>();
@@ -39,13 +40,12 @@ function stopMeasuring(element: HTMLDivElement): void {
   cardSizes?.unobserve(element);
 }
 
-export const CardView = memo(function CardView({ card, placement, hues }: Props) {
+export const CardView = memo(function CardView({ card, hues, x, y, width, dragging }: Props) {
   const editing = useWindow(
     (state) =>
       state.input.interaction.kind === "editing" && state.input.interaction.note === card.id,
   );
   const selected = useWindow((state) => isSelected(state.input.selection, card.id));
-  const offset = useWindow((state) => draggedBy(state.input.interaction, card.id));
   const watched = useRef<HTMLDivElement | null>(null);
   const measure = useCallback(
     (element: HTMLDivElement | null) => {
@@ -61,9 +61,9 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
   );
   const look = cardLook(card, hues);
   const style: CSSProperties = {
-    left: placement.rect.x + (offset?.x ?? 0),
-    top: placement.rect.y + (offset?.y ?? 0),
-    width: placement.rect.width,
+    left: x,
+    top: y,
+    width,
     ...(look.kind === "tinted" ? { ["--hue" as string]: look.hue } : {}),
   };
   const classes = [
@@ -71,7 +71,7 @@ export const CardView = memo(function CardView({ card, placement, hues }: Props)
     look.kind === "tinted" ? "tinted" : "",
     selected ? "selected" : "",
     editing ? "editing" : "",
-    offset === null ? "" : "dragging",
+    dragging ? "dragging" : "",
   ]
     .filter((name) => name !== "")
     .join(" ");

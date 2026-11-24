@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
-import { isLanding } from "../domain/interaction";
-import type { FramePlacement } from "../domain/layout";
-import { useWindow } from "../state/store";
+import { isLanding } from "../../domain/interaction";
+import type { FramePlacement } from "../../domain/layout";
+import { useWindow } from "../../state/store";
 
 const MAX_DEPTH = 4;
 const UNCOLOURED_HUE = 210;
