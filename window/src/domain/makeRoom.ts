@@ -369,11 +369,38 @@ const settleOrder = (a: Item, b: Item): number =>
   a.before.x - b.before.x ||
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+function asideOf(item: Item, held: Item): Point | null {
+  if (right(item.before) <= held.before.x + TOUCHING) {
+    return { x: held.x - COLUMN_GAP - item.width, y: item.y };
+  }
+  if (bottom(item.before) <= held.before.y + TOUCHING) {
+    return { x: item.x, y: held.y - CARD_GAP - item.height };
+  }
+  return null;
+}
+
+function stepsAside(item: Item, held: Item, settled: Settling): boolean {
+  const aside = asideOf(item, held);
+  if (
+    aside === null ||
+    settled.firstHit({ ...aside, width: item.width, height: item.height }) !== null
+  ) {
+    return false;
+  }
+  item.x = aside.x;
+  item.y = aside.y;
+  return true;
+}
+
 function settleFree(items: readonly Item[]): void {
   const settled = new Settling();
   for (const item of [...items].sort(settleOrder)) {
     const path: Rect[] = [];
     for (let hit = settled.firstHit(item); hit !== null; hit = settled.firstHit(item)) {
+      if (hit.pinned && stepsAside(item, hit, settled)) {
+        path.length = 0;
+        continue;
+      }
       if (right(hit.before) <= item.before.x + TOUCHING) {
         item.x = right(hit) + COLUMN_GAP;
         path.length = 0;
@@ -410,6 +437,7 @@ function settleAll(
 ): Map<NoteId | SectionId, Item> {
   const local = new Map<NoteId | SectionId, Item>();
   const sizes = new Map<SectionId, Settled>();
+  const holding = new Set<SectionId>();
   const settle = (container: Container): void => {
     const origin =
       container === null ? { x: 0, y: 0, width: 0, height: 0 } : (boxes.get(container) as Rect);
@@ -428,7 +456,7 @@ function settleAll(
         id: child,
         kind: "box",
         before: stored,
-        pinned: false,
+        pinned: holding.has(child),
         x: stored.x + size.dx,
         y: stored.y + size.dy,
         width: size.width,
@@ -459,6 +487,9 @@ function settleAll(
     }
     const size = grownBox(origin, items);
     sizes.set(container, size);
+    if (items.some((item) => item.pinned)) {
+      holding.add(container);
+    }
     for (const item of items) {
       item.x -= size.dx;
       item.y -= size.dy;

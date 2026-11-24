@@ -338,6 +338,36 @@ describe("a card that grows", () => {
   });
 });
 
+const NEIGHBOURS: Plan = {
+  sections: { beds: {}, harvest: {} },
+  notes: { plants: "beds", peas: "harvest" },
+  cards: { plants: [60, 64, "beds"], peas: [356, 64, "harvest"] },
+  boxes: { beds: [40, 44, 276, 140], harvest: [336, 44, 276, 140] },
+  heights: { plants: 100, peas: 100 },
+};
+
+describe("a card that was let go", () => {
+  it("stays where it was let go when its section has to grow into a neighbour", () => {
+    const dropped = laidOut(
+      { ...NEIGHBOURS, cards: { ...NEIGHBOURS.cards, peas: [296, 64, "harvest"] } },
+      ["peas"],
+    );
+    expect(pictureOf(dropped).cards.peas).toEqual([296, 64]);
+  });
+
+  it("moves left with every nudge to the left at the edge of its section", () => {
+    const session = sessionOf(NEIGHBOURS);
+    const peas = noteId("peas");
+    for (let nudges = 1; nudges <= 8; nudges += 1) {
+      const at = session.draw().cards.get(peas) as Rect;
+      session.drop(peas, { x: at.x - 10, y: at.y });
+      const drawn = session.draw();
+      expect(drawn.cards.get(peas)).toMatchObject({ x: 356 - 10 * nudges, y: 64 });
+      expect(faults(drawn)).toEqual([]);
+    }
+  });
+});
+
 describe("a board whose entries do not say their section", () => {
   it("keeps every card at its place while the point below its top lies in its own section", () => {
     const snapshot = planned({
@@ -401,7 +431,7 @@ describe("a section without a stored box", () => {
 });
 
 describe("a card dropped across the left edge of a section beside another", () => {
-  it("grows that section to the left and moves it right of its neighbour, never below it", () => {
+  it("grows that section to the left and moves its neighbour left, never below it", () => {
     const result = laidOut(
       {
         sections: { beds: {}, harvest: {} },
@@ -413,9 +443,9 @@ describe("a card dropped across the left edge of a section beside another", () =
       ["c"],
     );
     const picture = pictureOf(result);
-    expect(picture.boxes.harvest?.[1]).toBe(44);
-    expect(picture.boxes.harvest?.[0]).toBe(376);
-    expect(picture.boxes.beds).toEqual([40, 44, 316, 331]);
+    expect(picture.cards.c).toEqual([362, 100]);
+    expect(picture.boxes.harvest).toEqual([342, 44, 298, 268]);
+    expect(picture.boxes.beds).toEqual([6, 44, 316, 331]);
   });
 });
 

@@ -24,6 +24,15 @@ const TALL_EXTRA = 900;
 const GROWTH = 300;
 const SHRINK = 30;
 const SEEN = 0.5;
+const EDGE_REACH = 20;
+const ONTO_REACH = { x: 60, y: 40 } as const;
+const NUDGE = 10;
+const NUDGES = [
+  [-NUDGE, 0],
+  [NUDGE, 0],
+  [0, -NUDGE],
+  [0, NUDGE],
+] as const;
 
 export type Sizes = {
   readonly sections: number;
@@ -490,6 +499,36 @@ export function walkRandomBoards(rounds: number, sizes: Sizes): Report {
         ? [`${typedInto} jumped as it grew`]
         : []),
     ]);
+    const letGo = (step: string, id: NoteId, to: { x: number; y: number }) => {
+      session.drop(id, to);
+      const after = session.draw();
+      const landed = after.cards.get(id) as Rect;
+      record(step, round, [
+        ...faults(after),
+        ...(moved(landed, { ...landed, ...to }) ? [`${id} is not where it was let go`] : []),
+      ]);
+    };
+    const boxes = [...session.draw().boxes.values()];
+    if (boxes.length > 0) {
+      const box = dice.pick(boxes);
+      letGo("a drop at the edge of a box", dice.pick(notes).id, {
+        x: box.x + dice.below(Math.max(1, box.width)) - CARD_WIDTH / 2,
+        y: box.y + dice.below(Math.max(1, box.height)) - EDGE_REACH,
+      });
+    }
+    if (notes.length > 1) {
+      const onto = dice.pick(notes).id;
+      const under = session.draw().cards.get(onto) as Rect;
+      letGo("a drop onto another card", dice.pick(notes.filter((card) => card.id !== onto)).id, {
+        x: under.x + dice.below(2 * ONTO_REACH.x) - ONTO_REACH.x,
+        y: under.y + dice.below(2 * ONTO_REACH.y) - ONTO_REACH.y,
+      });
+    }
+    for (const [dx, dy] of NUDGES) {
+      const pushed = dice.pick(notes).id;
+      const from = session.draw().cards.get(pushed) as Rect;
+      letGo("a nudge to each side", pushed, { x: from.x + dx, y: from.y + dy });
+    }
     const last = session.draw();
     const again = new Session(
       storedAsDrawn(session.snapshot, arrange(session.snapshot, session.heights)),
