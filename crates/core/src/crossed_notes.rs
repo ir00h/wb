@@ -3,10 +3,11 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Duration;
 
 use wb_model::{
-    BoardId, BodyChange, Change, DraftSection, NoteDraft, NoteEdit, NoteId, Op, Outcome, Place,
-    SectionPath, SectionRef, WorkspaceOp, WorkspaceOutcome,
+    BoardId, BodyChange, Change, DraftSection, Error, NoteDraft, NoteEdit, NoteId, Op, Outcome,
+    Place, SectionPath, SectionRef, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::folder;
@@ -24,6 +25,7 @@ const STEPS: [Moment; 6] = [
 const VERSIONS: usize = 3;
 const ATTACHED: [&str; 2] = ["map.txt", "seed list.txt"];
 const PICTURE: &str = "0123456789abcdef.png";
+const SHORT_WAIT: Duration = Duration::from_millis(200);
 
 struct Two {
     root: PathBuf,
@@ -52,11 +54,19 @@ fn section(board: &Board, name: &str) {
 
 impl Two {
     fn new(name: &str) -> Two {
+        Two::opened(name, |workspace| workspace)
+    }
+
+    fn waiting(name: &str, deadline: Duration) -> Two {
+        Two::opened(name, |workspace| workspace.with_lock_deadline(deadline))
+    }
+
+    fn opened(name: &str, open: impl FnOnce(Workspace) -> Workspace) -> Two {
         let root =
             std::env::temp_dir().join(format!("wb-core-crossed-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         fs::create_dir_all(&root).expect("scratch folder");
-        let workspace = Workspace::open(&root).expect("workspace");
+        let workspace = open(Workspace::open(&root).expect("workspace"));
         let [garden, kitchen] = ["Garden", "Kitchen"].map(|name| {
             let info = workspace.add_board(name, None).expect("a board");
             workspace.board(&info.id).expect("its handle")
@@ -206,6 +216,24 @@ impl Two {
         );
         assert!(note.body.contains("Row 2."), "{when}: text");
         assert_eq!(self.records(), 0, "{when}: a record was left");
+    }
+
+    fn killed_after_the_crossing(&self) {
+        at_the_next(Moment::AfterTheCrossing, |_: &Path| panic!("killed"));
+        let killed = catch_unwind(AssertUnwindSafe(|| self.workspace.apply(self.to_kitchen())));
+        assert!(killed.is_err(), "the move was not killed");
+    }
+
+    fn edit_on_kitchen(&self) -> Result<Outcome, Error> {
+        self.kitchen.apply(Op::EditNote {
+            note: self.note.clone(),
+            edit: NoteEdit {
+                title: None,
+                body: Some(BodyChange::Append {
+                    text: "Row 3.".to_owned(),
+                }),
+            },
+        })
     }
 
     fn next_command_on(board: &Board) {
@@ -361,4 +389,58 @@ fn a_copy_killed_before_its_note_is_written_shows_no_copy_and_leaves_the_origina
             .count(),
         ATTACHED.len()
     );
+}
+
+#[test]
+fn a_note_whose_move_cannot_be_finished_while_the_workspace_is_busy_is_not_written() {
+    let two = Two::waiting("unfinished-busy", SHORT_WAIT);
+    two.killed_after_the_crossing();
+    let path = two.kitchen.note_file(&two.note).expect("crossed").path;
+    let before = fs::read(&path).expect("bytes");
+    let holder = two.workspace.structure().exclusive().expect("held");
+    let answer = two.edit_on_kitchen();
+    assert!(matches!(answer, Err(Error::Busy { .. })), "{answer:?}");
+    assert_eq!(
+        fs::read(&path).expect("bytes"),
+        before,
+        "the note was written"
+    );
+    assert_eq!(two.versions_on(&two.kitchen), 0, "a history was started");
+    assert_eq!(two.versions_on(&two.garden), VERSIONS);
+    assert_eq!(two.records(), 1);
+    drop(holder);
+    two.edit_on_kitchen()
+        .expect("edited once the move is finished");
+    assert_eq!(two.versions_on(&two.kitchen), VERSIONS + 1);
+    assert_eq!(two.versions_on(&two.garden), 0);
+    assert_eq!(two.attached_on(&two.kitchen), ATTACHED.len());
+    assert_eq!(two.records(), 0);
+}
+
+#[test]
+fn a_move_that_finds_a_history_or_attachments_on_both_boards_keeps_its_record_and_says_so() {
+    for folder in [".history", "files"] {
+        let two = Two::new(&format!("on-both-{}", folder.trim_start_matches('.')));
+        two.killed_after_the_crossing();
+        let theirs = two.kitchen.folder().join(folder).join(two.note.as_str());
+        fs::create_dir_all(&theirs).expect("a folder of another writer");
+        fs::write(theirs.join("log.jsonl"), "").expect("its file");
+        let answer = two.edit_on_kitchen();
+        assert!(
+            matches!(
+                (folder, &answer),
+                (".history", Err(Error::HistoryTaken { .. }))
+                    | ("files", Err(Error::FolderTaken { .. }))
+            ),
+            "{folder}: {answer:?}"
+        );
+        Two::next_command_on(&two.kitchen);
+        assert_eq!(two.records(), 1, "{folder}: the record was dropped");
+        assert_eq!(two.versions_on(&two.garden), VERSIONS, "{folder}: versions");
+        assert_eq!(
+            two.attached_on(&two.garden),
+            ATTACHED.len(),
+            "{folder}: attachments"
+        );
+    }
 }

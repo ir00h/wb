@@ -101,7 +101,7 @@ impl Workspace {
 
     fn remove_board(&self, id: &BoardId, card: Option<&NoteId>) -> Result<WorkspaceOutcome, Error> {
         let board = self.board(id)?;
-        self.finish_moves_touching(id)?;
+        self.finish_moves_touching(id)?.leaves_none()?;
         let trash = self.root().join(TRASH_FOLDER);
         fs::create_dir_all(&trash).map_err(io_failure(&trash))?;
         let held = self.structure().exclusive()?;

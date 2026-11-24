@@ -102,6 +102,25 @@ struct Ends {
     to: Held,
 }
 
+#[derive(Default)]
+pub(crate) struct Unfinished(Vec<(NoteId, Error)>);
+
+impl Unfinished {
+    pub(crate) fn leaves(self, note: &NoteId) -> Result<(), Error> {
+        match self.0.into_iter().find(|(named, _)| named == note) {
+            Some((_, why)) => Err(why),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn leaves_none(self) -> Result<(), Error> {
+        match self.0.into_iter().next() {
+            Some((_, why)) => Err(why),
+            None => Ok(()),
+        }
+    }
+}
+
 fn hold_both(from: &Board, to: &Board, note: &NoteId) -> Result<Ends, LockError> {
     let take_from = || {
         from.locks.acquire(
@@ -205,8 +224,8 @@ impl Workspace {
             });
         }
         let (source, target) = (self.board(from)?, self.board(to)?);
-        self.finish_moves_touching(from)?;
-        self.finish_moves_touching(to)?;
+        self.finish_moves_touching(from)?.leaves(note)?;
+        self.finish_moves_touching(to)?.leaves(note)?;
         let _structure = self.structure().exclusive()?;
         let ends = hold_both(&source, &target, note)
             .map_err(lock_failure(source.folder(), &format!("the note `{note}`")))?;
@@ -286,16 +305,25 @@ impl Workspace {
         })
     }
 
-    pub(crate) fn finish_moves_touching(&self, board: &BoardId) -> Result<(), Error> {
+    pub(crate) fn finish_moves_touching(&self, board: &BoardId) -> Result<Unfinished, Error> {
         let records = Records::of(self.root());
-        if records.touching(board).is_empty() {
-            return Ok(());
+        let touching = records.touching(board);
+        if touching.is_empty() {
+            return Ok(Unfinished::default());
         }
         let _structure = match self.structure().exclusive() {
             Ok(held) => held,
-            Err(Error::Busy { .. }) => return Ok(()),
+            Err(busy @ Error::Busy { .. }) => {
+                return Ok(Unfinished(
+                    touching
+                        .into_iter()
+                        .map(|record| (record.note, busy.clone()))
+                        .collect(),
+                ));
+            }
             Err(error) => return Err(error),
         };
+        let mut unfinished = Vec::new();
         for record in records.touching(board) {
             let (Ok(source), Ok(target)) = (self.board(&record.from), self.board(&record.to))
             else {
@@ -304,7 +332,14 @@ impl Workspace {
             };
             let ends = match hold_both(&source, &target, &record.note) {
                 Ok(ends) => ends,
-                Err(LockError::Busy { .. }) => continue,
+                Err(busy @ LockError::Busy { .. }) => {
+                    let what = format!("the note `{}`", record.note);
+                    unfinished.push((
+                        record.note.clone(),
+                        lock_failure(source.folder(), &what)(busy),
+                    ));
+                    continue;
+                }
                 Err(error) => {
                     return Err(lock_failure(source.folder(), "a note being moved")(error));
                 }
@@ -321,12 +356,15 @@ impl Workspace {
                 Err(error) => return Err(error),
             }
             match target.find(&record.note) {
-                Ok(_) => follow(&source, &target, &ends, &record, &records)?,
+                Ok(_) => match nothing_on_both(&source, &target, &record.note) {
+                    Ok(_) => follow(&source, &target, &ends, &record, &records)?,
+                    Err(taken) => unfinished.push((record.note.clone(), taken)),
+                },
                 Err(Error::NoteNotFound { .. }) => records.remove(&record)?,
                 Err(error) => return Err(error),
             }
         }
-        Ok(())
+        Ok(Unfinished(unfinished))
     }
 }
 
@@ -337,6 +375,10 @@ fn room_on(source: &Board, target: &Board, note: &NoteId) -> Result<bool, Error>
             note: note.clone(),
         });
     }
+    nothing_on_both(source, target, note)
+}
+
+fn nothing_on_both(source: &Board, target: &Board, note: &NoteId) -> Result<bool, Error> {
     let has_attachments = attachments::on_the_board(source.folder(), note).is_dir();
     let their_attachments = attachments::on_the_board(target.folder(), note);
     if has_attachments && their_attachments.exists() {
@@ -515,8 +557,8 @@ impl Workspace {
         } else {
             self.board(to)?
         };
-        self.finish_moves_touching(from)?;
-        self.finish_moves_touching(to)?;
+        self.finish_moves_touching(from)?.leaves(note)?;
+        self.finish_moves_touching(to)?.leaves(note)?;
         for _ in 0..config::ATTEMPTS {
             let mut taken = target.taken_note_ids()?;
             taken.extend(names_in(&target.folder().join(ATTACHMENTS_FOLDER)));

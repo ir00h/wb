@@ -82,7 +82,7 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
 impl Workspace {
     pub(crate) fn copy_board(&self, id: &BoardId) -> Result<WorkspaceOutcome, Error> {
         let board = self.board(id)?;
-        self.finish_moves_touching(id)?;
+        self.finish_moves_touching(id)?.leaves_none()?;
         let parent = board
             .folder()
             .parent()

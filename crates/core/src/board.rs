@@ -215,7 +215,10 @@ impl Board {
     }
 
     pub fn apply(&self, op: Op) -> Result<Outcome, Error> {
-        self.workspace.finish_moves_touching(&self.id)?;
+        let unfinished = self.workspace.finish_moves_touching(&self.id)?;
+        if let Some(note) = written_note(&op) {
+            unfinished.leaves(note)?;
+        }
         let swept = self.sweep(None);
         match op {
             Op::AddSection {
@@ -753,4 +756,21 @@ fn section_named(sections: &SectionTree, reference: &SectionRef) -> Result<Secti
         .ok_or_else(|| Error::SectionNotFound {
             section: reference.clone(),
         })
+}
+
+fn written_note(op: &Op) -> Option<&NoteId> {
+    match op {
+        Op::EditNote { note, .. }
+        | Op::SetKeys { note, .. }
+        | Op::MoveNote { note, .. }
+        | Op::RemoveNote { note }
+        | Op::RestoreNote { note }
+        | Op::SetHead { note, .. } => Some(note),
+        Op::AddSection { .. }
+        | Op::AddNote { .. }
+        | Op::PlaceCards { .. }
+        | Op::SaveView { .. }
+        | Op::ChangeSection { .. }
+        | Op::SetBoard { .. } => None,
+    }
 }
