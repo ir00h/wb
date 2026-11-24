@@ -13,8 +13,8 @@ import {
 import {
   differences,
   faults,
+  LARGE,
   needless,
-  REVIEWED,
   Session,
   SMALL,
   walkRandomBoards,
@@ -209,7 +209,7 @@ describe("the layout of a board", () => {
 
 describe("the layout over random boards", () => {
   it.each([
-    ["the boards of the review", REVIEWED],
+    ["large boards", LARGE],
     ["small boards", SMALL],
   ] as const)("draws %s without a fault after every change", (_, sizes) => {
     expect(Object.fromEntries(walkRandomBoards(RANDOM_ROUNDS, sizes))).toEqual({});

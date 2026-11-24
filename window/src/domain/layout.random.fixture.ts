@@ -31,7 +31,7 @@ export type Sizes = {
   readonly tall: number;
 };
 
-export const REVIEWED: Sizes = { sections: 6, notes: 30, added: 12, tall: 0.05 };
+export const LARGE: Sizes = { sections: 6, notes: 30, added: 12, tall: 0.05 };
 export const SMALL: Sizes = { sections: 3, notes: 5, added: 1, tall: 0 };
 
 export type Drawn = {
