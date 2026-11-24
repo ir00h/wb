@@ -124,6 +124,7 @@ export type InputEvent =
     }
   | {
       readonly type: "keyDown";
+      readonly key: string;
       readonly code: string;
       readonly mods: Mods;
       readonly focus: Focus;
@@ -696,7 +697,7 @@ function keyDown(
   context: Context,
 ): Step {
   const situation = situationOf(input, event.focus);
-  const command = commandFor(event.code, event.mods, situation)?.id ?? null;
+  const command = commandFor(event, situation)?.id ?? null;
   if (command === null || (command === "holdSpace" && !spaceIsFree(event))) {
     return unchanged(input);
   }

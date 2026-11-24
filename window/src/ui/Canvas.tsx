@@ -198,6 +198,7 @@ function useWindowInput(canvas: RefObject<HTMLElement | null>, context: () => Co
       const handled = input(
         {
           type: "keyDown",
+          key: event.key,
           code: event.code,
           mods: modsOf(event),
           focus: focusOf(event.target),

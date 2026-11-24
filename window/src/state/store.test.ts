@@ -92,6 +92,7 @@ describe("a press during a glide", () => {
     input(
       {
         type: "keyDown",
+        key: "!",
         code: "Digit1",
         mods: { ...none, shift: true },
         focus: "canvas",

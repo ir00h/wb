@@ -217,7 +217,8 @@ unsafe extern "C" {
 
 pub struct Key {
     pub code: u16,
-    pub characters: &'static str,
+    pub plain: &'static str,
+    pub shifted: &'static str,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -287,15 +288,22 @@ pub fn type_text(platform: &PlatformWebview, text: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub struct Typed<'a> {
+    pub characters: &'a str,
+    pub unmodified: &'a str,
+}
+
 pub fn press(
     platform: &PlatformWebview,
     key: &Key,
+    typed: &Typed<'_>,
     modifiers: usize,
     phase: KeyPhase,
 ) -> Result<(), String> {
     let view = view_of(platform)?;
     let number = window_number(platform)?;
-    let characters = NSString::from_str(key.characters);
+    let characters = NSString::from_str(typed.characters);
+    let unmodified = NSString::from_str(typed.unmodified);
     let kinds: &[usize] = match phase {
         KeyPhase::Press => &[KEY_DOWN, KEY_UP],
         KeyPhase::Down => &[KEY_DOWN],
@@ -312,7 +320,7 @@ pub fn press(
                 windowNumber: number,
                 context: ptr::null::<AnyObject>(),
                 characters: &*characters,
-                charactersIgnoringModifiers: &*characters,
+                charactersIgnoringModifiers: &*unmodified,
                 isARepeat: false,
                 keyCode: key.code
             ];

@@ -22,13 +22,17 @@ export type Key =
   | "Digit1"
   | "Digit2"
   | "KeyA"
-  | "Slash";
+  | "Slash"
+  | "BracketRight"
+  | "KeyQ";
 
 export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
 
 export type KeyOptions = {
   readonly modifiers?: readonly Modifier[];
   readonly phase?: "press" | "down" | "up";
+  readonly characters?: string;
+  readonly unmodified?: string;
 };
 
 export type PointerPhase = "down" | "drag" | "up" | "move";

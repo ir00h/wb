@@ -1,3 +1,5 @@
+import { unreachable } from "./exhaustive";
+
 export type Situation =
   | "canvas"
   | "editing"
@@ -19,36 +21,40 @@ export const SITUATIONS: readonly Situation[] = [
   "typing",
 ];
 
-const KEY_NAMES = {
+const POSITION_NAMES = {
   ArrowUp: "↑",
   ArrowDown: "↓",
   ArrowLeft: "←",
   ArrowRight: "→",
-  Equal: "=",
-  Minus: "-",
-  NumpadAdd: "+",
-  NumpadSubtract: "-",
   Digit0: "0",
   Numpad0: "0",
   Digit1: "1",
   Digit2: "2",
-  KeyA: "A",
-  Slash: "/",
   Space: "Space",
   Escape: "Esc",
 } as const;
 
-export type KeyCode = keyof typeof KEY_NAMES;
+export type KeyCode = keyof typeof POSITION_NAMES;
+
+export type Character = "?" | "+" | "-" | "=" | "a";
 
 export type Shift = "up" | "down" | "either";
 
-export type Chord = {
-  readonly code: KeyCode;
-  readonly mod: boolean;
-  readonly shift: Shift;
-  readonly alt?: true;
-  readonly shown?: string;
-};
+export type Held = "nothing" | "command" | "option";
+
+export type Chord =
+  | {
+      readonly by: "character";
+      readonly character: Character;
+      readonly held: Held;
+      readonly shift: Shift;
+    }
+  | {
+      readonly by: "position";
+      readonly code: KeyCode;
+      readonly held: Held;
+      readonly shift: Shift;
+    };
 
 export type CommandId =
   | "zoomIn"
@@ -82,12 +88,25 @@ export type KeyMods = {
   readonly shift: boolean;
 };
 
-const withMod = (code: KeyCode, shift: Shift = "up"): Chord => ({ code, mod: true, shift });
+export type Pressed = {
+  readonly key: string;
+  readonly code: string;
+  readonly mods: KeyMods;
+};
 
-const plain = (code: KeyCode, shift: Shift = "up", shown?: string): Chord =>
-  shown === undefined ? { code, mod: false, shift } : { code, mod: false, shift, shown };
+const byPosition = (code: KeyCode, held: Held, shift: Shift = "up"): Chord => ({
+  by: "position",
+  code,
+  held,
+  shift,
+});
 
-const withAlt = (code: KeyCode): Chord => ({ code, mod: false, shift: "either", alt: true });
+const byCharacter = (character: Character, held: Held, shift: Shift = "either"): Chord => ({
+  by: "character",
+  character,
+  held,
+  shift,
+});
 
 const VIEWING: readonly Situation[] = [
   "canvas",
@@ -103,31 +122,31 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "zoomIn",
     label: "Zoom in",
-    keys: [withMod("ArrowUp", "either")],
-    alsoKeys: [withMod("Equal", "either"), withMod("NumpadAdd", "either")],
+    keys: [byPosition("ArrowUp", "command", "either")],
+    alsoKeys: [byCharacter("+", "command"), byCharacter("=", "command")],
     situations: VIEWING,
     listed: true,
   },
   {
     id: "zoomOut",
     label: "Zoom out",
-    keys: [withMod("ArrowDown")],
-    alsoKeys: [withMod("Minus"), withMod("NumpadSubtract")],
+    keys: [byPosition("ArrowDown", "command")],
+    alsoKeys: [byCharacter("-", "command")],
     situations: VIEWING,
     listed: true,
   },
   {
     id: "actualSize",
     label: "Zoom to 100%",
-    keys: [withMod("Digit0")],
-    alsoKeys: [withMod("Numpad0")],
+    keys: [byPosition("Digit0", "command")],
+    alsoKeys: [byPosition("Numpad0", "command")],
     situations: VIEWING,
     listed: true,
   },
   {
     id: "fitAll",
     label: "Fit everything",
-    keys: [plain("Digit1", "down")],
+    keys: [byPosition("Digit1", "nothing", "down")],
     alsoKeys: [],
     situations: AT_REST,
     listed: true,
@@ -135,7 +154,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "fitSelection",
     label: "Zoom to the selection",
-    keys: [plain("Digit2", "down")],
+    keys: [byPosition("Digit2", "nothing", "down")],
     alsoKeys: [],
     situations: AT_REST,
     listed: true,
@@ -143,7 +162,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "selectAll",
     label: "Select all",
-    keys: [withMod("KeyA")],
+    keys: [byCharacter("a", "command", "up")],
     alsoKeys: [],
     situations: AT_REST,
     listed: true,
@@ -151,7 +170,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "holdSpace",
     label: "Pan while held",
-    keys: [plain("Space", "either")],
+    keys: [byPosition("Space", "nothing", "either")],
     alsoKeys: [],
     situations: ["canvas", "pressing", "panning"],
     listed: false,
@@ -160,7 +179,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "escape",
     label: "Close the list or the editor, then clear the selection",
-    keys: [plain("Escape", "either")],
+    keys: [byPosition("Escape", "nothing", "either")],
     alsoKeys: [],
     situations: [...VIEWING, "list", "typing"],
     listed: true,
@@ -168,7 +187,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "shortcuts",
     label: "This list of keys",
-    keys: [plain("Slash", "down", "?")],
+    keys: [byCharacter("?", "nothing")],
     alsoKeys: [],
     situations: [...AT_REST, "list"],
     listed: true,
@@ -176,7 +195,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "nudgeLeft",
     label: "Move the selection left",
-    keys: [withAlt("ArrowLeft")],
+    keys: [byPosition("ArrowLeft", "option", "either")],
     alsoKeys: [],
     situations: ["canvas"],
     listed: true,
@@ -184,7 +203,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "nudgeRight",
     label: "Move the selection right",
-    keys: [withAlt("ArrowRight")],
+    keys: [byPosition("ArrowRight", "option", "either")],
     alsoKeys: [],
     situations: ["canvas"],
     listed: true,
@@ -192,7 +211,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "nudgeUp",
     label: "Move the selection up",
-    keys: [withAlt("ArrowUp")],
+    keys: [byPosition("ArrowUp", "option", "either")],
     alsoKeys: [],
     situations: ["canvas"],
     listed: true,
@@ -200,7 +219,7 @@ export const COMMANDS: readonly CommandRow[] = [
   {
     id: "nudgeDown",
     label: "Move the selection down",
-    keys: [withAlt("ArrowDown")],
+    keys: [byPosition("ArrowDown", "option", "either")],
     alsoKeys: [],
     situations: ["canvas"],
     listed: true,
@@ -219,28 +238,48 @@ export function commandRow(id: CommandId): CommandRow {
 
 export const chordsOf = (row: CommandRow): readonly Chord[] => [...row.keys, ...row.alsoKeys];
 
-export function matches(chord: Chord, code: string, mods: KeyMods): boolean {
+function holds(held: Held, mods: KeyMods): boolean {
+  switch (held) {
+    case "nothing":
+      return !mods.meta && !mods.ctrl && !mods.alt;
+    case "command":
+      return (mods.meta || mods.ctrl) && !mods.alt;
+    case "option":
+      return mods.alt && !mods.meta && !mods.ctrl;
+    default:
+      return unreachable(held);
+  }
+}
+
+function sameKey(chord: Chord, pressed: Pressed): boolean {
+  return chord.by === "position"
+    ? chord.code === pressed.code
+    : chord.character === pressed.key.toLowerCase();
+}
+
+export function matches(chord: Chord, pressed: Pressed): boolean {
   return (
-    chord.code === code &&
-    chord.mod === (mods.meta || mods.ctrl) &&
-    (chord.alt === true) === mods.alt &&
-    (chord.shift === "either" || (chord.shift === "down") === mods.shift)
+    sameKey(chord, pressed) &&
+    holds(chord.held, pressed.mods) &&
+    (chord.shift === "either" || (chord.shift === "down") === pressed.mods.shift)
   );
 }
 
-export function commandFor(code: string, mods: KeyMods, situation: Situation): CommandRow | null {
+export function commandFor(pressed: Pressed, situation: Situation): CommandRow | null {
   return (
     COMMANDS.find(
       (row) =>
         row.situations.includes(situation) &&
-        chordsOf(row).some((chord) => matches(chord, code, mods)),
+        chordsOf(row).some((chord) => matches(chord, pressed)),
     ) ?? null
   );
 }
 
 export function releasedBy(code: string): readonly CommandId[] {
   return COMMANDS.filter(
-    (row) => row.held === true && chordsOf(row).some((chord) => chord.code === code),
+    (row) =>
+      row.held === true &&
+      chordsOf(row).some((chord) => chord.by === "position" && chord.code === code),
   ).map((row) => row.id);
 }
 
@@ -249,14 +288,11 @@ export function appliesIn(id: CommandId, situation: Situation): boolean {
 }
 
 export function capsOf(chord: Chord): readonly string[] {
-  if (chord.shown !== undefined) {
-    return [chord.shown];
-  }
   return [
     ...(chord.shift === "down" ? ["⇧"] : []),
-    ...(chord.alt === true ? ["⌥"] : []),
-    ...(chord.mod ? ["⌘"] : []),
-    KEY_NAMES[chord.code],
+    ...(chord.held === "option" ? ["⌥"] : []),
+    ...(chord.held === "command" ? ["⌘"] : []),
+    chord.by === "position" ? POSITION_NAMES[chord.code] : chord.character.toUpperCase(),
   ];
 }
 

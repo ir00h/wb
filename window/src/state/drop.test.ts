@@ -482,6 +482,7 @@ describe("nudges", () => {
   const nudgeDown = () =>
     send({
       type: "keyDown",
+      key: "ArrowDown",
       code: "ArrowDown",
       mods: { ...NONE, alt: true },
       focus: "canvas",

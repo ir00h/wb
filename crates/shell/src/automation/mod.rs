@@ -724,28 +724,34 @@ struct ClickRequest {
 }
 
 #[cfg(target_os = "macos")]
-const KEYS: [(&str, macos::Key); 16] = [
-    ("Escape", key(53, "\u{1b}")),
-    ("Enter", key(36, "\r")),
-    ("Tab", key(48, "\t")),
-    ("Backspace", key(51, "\u{7f}")),
-    ("Space", key(49, " ")),
-    ("ArrowUp", key(126, "\u{f700}")),
-    ("ArrowDown", key(125, "\u{f701}")),
-    ("ArrowLeft", key(123, "\u{f702}")),
-    ("ArrowRight", key(124, "\u{f703}")),
-    ("Equal", key(24, "=")),
-    ("Minus", key(27, "-")),
-    ("Digit0", key(29, "0")),
-    ("Digit1", key(18, "1")),
-    ("Digit2", key(19, "2")),
-    ("KeyA", key(0, "a")),
-    ("Slash", key(44, "/")),
+const KEYS: [(&str, macos::Key); 18] = [
+    ("Escape", key(53, "\u{1b}", "\u{1b}")),
+    ("Enter", key(36, "\r", "\r")),
+    ("Tab", key(48, "\t", "\t")),
+    ("Backspace", key(51, "\u{7f}", "\u{7f}")),
+    ("Space", key(49, " ", " ")),
+    ("ArrowUp", key(126, "\u{f700}", "\u{f700}")),
+    ("ArrowDown", key(125, "\u{f701}", "\u{f701}")),
+    ("ArrowLeft", key(123, "\u{f702}", "\u{f702}")),
+    ("ArrowRight", key(124, "\u{f703}", "\u{f703}")),
+    ("Equal", key(24, "=", "+")),
+    ("Minus", key(27, "-", "_")),
+    ("Digit0", key(29, "0", ")")),
+    ("Digit1", key(18, "1", "!")),
+    ("Digit2", key(19, "2", "@")),
+    ("KeyA", key(0, "a", "A")),
+    ("Slash", key(44, "/", "?")),
+    ("BracketRight", key(30, "]", "}")),
+    ("KeyQ", key(12, "q", "Q")),
 ];
 
 #[cfg(target_os = "macos")]
-const fn key(code: u16, characters: &'static str) -> macos::Key {
-    macos::Key { code, characters }
+const fn key(code: u16, plain: &'static str, shifted: &'static str) -> macos::Key {
+    macos::Key {
+        code,
+        plain,
+        shifted,
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -794,6 +800,8 @@ struct KeyRequest {
     modifiers: Vec<Modifier>,
     #[serde(default)]
     phase: KeyPhase,
+    characters: Option<String>,
+    unmodified: Option<String>,
 }
 
 #[cfg(target_os = "macos")]
@@ -802,7 +810,7 @@ fn key_request(body: &str) -> Result<KeyRequest, String> {
     if body.starts_with('{') {
         serde_json::from_str(body).map_err(|error| {
             format!(
-                "a key is a name or {{\"key\": <name>, \"modifiers\": [\"Meta\" | \"Control\" | \"Alt\" | \"Shift\"], \"phase\": \"press\" | \"down\" | \"up\"}}: {error}"
+                "a key is a name or {{\"key\": <name>, \"modifiers\": [\"Meta\" | \"Control\" | \"Alt\" | \"Shift\"], \"phase\": \"press\" | \"down\" | \"up\", \"characters\": <what the layout types>, \"unmodified\": <what it types without modifiers>}}: {error}"
             )
         })
     } else {
@@ -810,6 +818,8 @@ fn key_request(body: &str) -> Result<KeyRequest, String> {
             key: body.to_owned(),
             modifiers: Vec::new(),
             phase: KeyPhase::Press,
+            characters: None,
+            unmodified: None,
         })
     }
 }
@@ -893,8 +903,21 @@ fn press(window: &WebviewWindow, body: &str) -> Reply {
         KeyPhase::Down => macos::KeyPhase::Down,
         KeyPhase::Up => macos::KeyPhase::Up,
     };
+    let key = &KEYS[index].1;
+    let characters = request.characters.unwrap_or_else(|| {
+        if request.modifiers.contains(&Modifier::Shift) {
+            key.shifted.to_owned()
+        } else {
+            key.plain.to_owned()
+        }
+    });
+    let unmodified = request.unmodified.unwrap_or_else(|| characters.clone());
     done(on_main_thread(window, move |webview, reply| {
-        let _ = reply.send(macos::press(webview, &KEYS[index].1, modifiers, phase));
+        let typed = macos::Typed {
+            characters: &characters,
+            unmodified: &unmodified,
+        };
+        let _ = reply.send(macos::press(webview, key, &typed, modifiers, phase));
     }))
 }
 
@@ -1068,6 +1091,8 @@ mod input_tests {
                 key: "Escape".to_owned(),
                 modifiers: Vec::new(),
                 phase: KeyPhase::Press,
+                characters: None,
+                unmodified: None,
             })
         );
         assert_eq!(
@@ -1076,6 +1101,8 @@ mod input_tests {
                 key: "Space".to_owned(),
                 modifiers: Vec::new(),
                 phase: KeyPhase::Down,
+                characters: None,
+                unmodified: None,
             })
         );
         assert_eq!(
@@ -1084,6 +1111,20 @@ mod input_tests {
                 key: "Digit0".to_owned(),
                 modifiers: vec![Modifier::Meta, Modifier::Shift],
                 phase: KeyPhase::Press,
+                characters: None,
+                unmodified: None,
+            })
+        );
+        assert_eq!(
+            key_request(
+                r#"{"key": "Minus", "modifiers": ["Shift"], "characters": "?", "unmodified": "?"}"#
+            ),
+            Ok(KeyRequest {
+                key: "Minus".to_owned(),
+                modifiers: vec![Modifier::Shift],
+                phase: KeyPhase::Press,
+                characters: Some("?".to_owned()),
+                unmodified: Some("?".to_owned()),
             })
         );
         assert!(key_request(r#"{"key": "Space", "phase": "held"}"#).is_err());

@@ -7,20 +7,31 @@ import {
   capsOf,
   chordsOf,
   commandFor,
-  type KeyMods,
+  type Held,
+  matches,
+  type Pressed,
   releasedBy,
   SITUATIONS,
+  type Situation,
 } from "./commands";
 import {
   type Context,
   type Focus,
   type Input,
   type InputEvent,
-  type Mods,
   START,
   situationOf,
   step,
 } from "./interaction";
+import {
+  everyKeyEvent,
+  type KeyEvent,
+  keyEvent,
+  LAYOUTS,
+  type Layout,
+  POSITIONS,
+  US,
+} from "./keyboardLayouts.fixture";
 import { selectionOf } from "./selection";
 import { listedCommands, SHORTCUT_LIST, shownRow } from "./shortcuts";
 
@@ -53,7 +64,9 @@ const KEY_READ =
 
 function keysBoundOutsideTheTable(sources: Readonly<Record<string, string>>): string[] {
   return Object.entries(sources)
-    .filter(([path]) => path !== TABLE && !path.endsWith(".test.ts"))
+    .filter(
+      ([path]) => path !== TABLE && !path.endsWith(".test.ts") && !path.endsWith(".fixture.ts"),
+    )
     .flatMap(([path, text]) =>
       text
         .split("\n")
@@ -63,11 +76,17 @@ function keysBoundOutsideTheTable(sources: Readonly<Record<string, string>>): st
     );
 }
 
+const sameKey = (a: Chord, b: Chord): boolean =>
+  a.by === "position"
+    ? b.by === "position" && a.code === b.code
+    : b.by === "character" && a.character === b.character;
+
+const heldTogether = (a: Held, b: Held): boolean => a === b;
+
 function overlap(a: Chord, b: Chord): boolean {
   return (
-    a.code === b.code &&
-    a.mod === b.mod &&
-    a.alt === b.alt &&
+    sameKey(a, b) &&
+    heldTogether(a.held, b.held) &&
     (a.shift === "either" || b.shift === "either" || a.shift === b.shift)
   );
 }
@@ -92,24 +111,6 @@ function sharedKeys(rows: readonly CommandRow[]): string[] {
   });
   return clashes;
 }
-
-const ALL_CODES = [
-  ...Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (letter) => `Key${letter}`),
-  ...Array.from("0123456789", (digit) => `Digit${digit}`),
-  ...Array.from("0123456789", (digit) => `Numpad${digit}`),
-  ..."NumpadAdd NumpadSubtract NumpadEnter ArrowUp ArrowDown ArrowLeft ArrowRight Escape Space Enter Tab Backspace Delete Equal Minus Slash Backslash BracketLeft BracketRight Comma Period Semicolon Quote Backquote F1 Home End PageUp PageDown".split(
-    " ",
-  ),
-];
-
-const ALL_MODS: readonly Mods[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(
-  (bits) => ({
-    meta: (bits & 1) !== 0,
-    ctrl: (bits & 2) !== 0,
-    alt: (bits & 4) !== 0,
-    shift: (bits & 8) !== 0,
-  }),
-);
 
 const FOCUSES: readonly Focus[] = ["canvas", "control", "text"];
 
@@ -170,10 +171,87 @@ const STATES: Readonly<Record<string, Input>> = {
   spaceHeld: { ...zoomedWithOneSelected, space: true },
 };
 
-const pressOf = (chord: Chord): { code: string; mods: KeyMods } => ({
-  code: chord.code,
-  mods: { meta: chord.mod, ctrl: false, alt: chord.alt === true, shift: chord.shift === "down" },
-});
+const modifierCount = (event: KeyEvent): number =>
+  [event.mods.meta, event.mods.ctrl, event.mods.alt, event.mods.shift].filter(Boolean).length;
+
+function pressesOf(chord: Chord, layout = US): readonly KeyEvent[] {
+  return everyKeyEvent(layout)
+    .filter((event) => matches(chord, event))
+    .slice()
+    .sort((a, b) => modifierCount(a) - modifierCount(b));
+}
+
+function pressOf(chord: Chord): Pressed {
+  const [first] = pressesOf(chord);
+  if (first === undefined) {
+    throw new Error(`no key of the US layout is ${capsOf(chord).join("")}`);
+  }
+  return first;
+}
+
+const answering = (
+  event: Pressed,
+  situation: Situation,
+  rows: readonly CommandRow[] = COMMANDS,
+): readonly CommandRow[] =>
+  rows.filter(
+    (row) =>
+      row.situations.includes(situation) && chordsOf(row).some((chord) => matches(chord, event)),
+  );
+
+const named = (event: KeyEvent): string =>
+  `${event.mods.ctrl ? "⌃" : ""}${event.mods.alt ? "⌥" : ""}${event.mods.shift ? "⇧" : ""}${event.mods.meta ? "⌘" : ""}${event.code} (${JSON.stringify(event.key)})`;
+
+const NAMED_CAPS: Readonly<Record<string, string>> = {
+  "↑": "ArrowUp",
+  "↓": "ArrowDown",
+  "←": "ArrowLeft",
+  "→": "ArrowRight",
+  Esc: "Escape",
+  Space: "Space",
+};
+
+function printedOn(layout: Layout, glyph: string): { code: string; shifted: boolean } | null {
+  const named = NAMED_CAPS[glyph];
+  if (named !== undefined) {
+    return { code: named, shifted: false };
+  }
+  const legends = (layer: string) => Array.from(layer).map((key) => key.toUpperCase());
+  const plain = legends(layout.layers.plain).indexOf(glyph);
+  if (plain >= 0) {
+    return { code: POSITIONS[plain] ?? "", shifted: false };
+  }
+  const shifted = legends(layout.layers.shift).indexOf(glyph);
+  return shifted >= 0 ? { code: POSITIONS[shifted] ?? "", shifted: true } : null;
+}
+
+function labelPresses(layout: Layout, caps: readonly string[]): readonly KeyEvent[] {
+  const glyph = caps[caps.length - 1] ?? "";
+  const printed = printedOn(layout, glyph);
+  if (printed === null) {
+    return [];
+  }
+  const meta = caps.includes("⌘");
+  const alt = caps.includes("⌥");
+  const shiftShown = caps.includes("⇧");
+  const shifts = shiftShown ? [true] : !printed.shifted ? [false] : meta ? [true, false] : [true];
+  return shifts.map((shift) => keyEvent(layout, printed.code, { meta, ctrl: false, alt, shift }));
+}
+
+function layoutClashes(rows: readonly CommandRow[]): string[] {
+  return LAYOUTS.flatMap((layout) =>
+    everyKeyEvent(layout).flatMap((event) =>
+      SITUATIONS.flatMap((situation) => {
+        const found = answering(event, situation, rows);
+        return found.length > 1
+          ? [
+              `${named(event)} on ${layout.name} in ${situation}: ${found.map((row) => row.id).join(", ")}`,
+            ]
+          : [];
+      }),
+    ),
+  );
+}
 
 describe("the command table", () => {
   it("gives no key to two commands in any situation", () => {
@@ -196,21 +274,21 @@ describe("the command table", () => {
     for (const [name, input] of Object.entries(STATES)) {
       for (const focus of FOCUSES) {
         const situation = situationOf(input, focus);
-        for (const code of ALL_CODES) {
-          for (const mods of ALL_MODS) {
+        for (const layout of LAYOUTS) {
+          for (const event of everyKeyEvent(layout)) {
             const answered = step(
               input,
-              { type: "keyDown", code, mods, focus, repeat: false },
+              { type: "keyDown", ...event, focus, repeat: false },
               CONTEXT,
             );
             const changed = answered.state !== input || answered.effects.length > 0;
-            if (changed && commandFor(code, mods, situation) === null) {
-              unlisted.push(`${code} ${JSON.stringify(mods)} in ${name}, focus ${focus}`);
+            if (changed && commandFor(event, situation) === null) {
+              unlisted.push(`${named(event)} on ${layout.name} in ${name}, focus ${focus}`);
             }
-          }
-          const released = step(input, { type: "keyUp", code }, CONTEXT);
-          if (released.state !== input && releasedBy(code).length === 0) {
-            unlisted.push(`letting go of ${code} in ${name}`);
+            const released = step(input, { type: "keyUp", code: event.code }, CONTEXT);
+            if (released.state !== input && releasedBy(event.code).length === 0) {
+              unlisted.push(`letting go of ${event.code} in ${name}`);
+            }
           }
         }
       }
@@ -241,6 +319,98 @@ describe("the command table", () => {
     ]);
   });
 
+  it("reaches every command on every layout by the key its label shows", () => {
+    const missed: string[] = [];
+    for (const layout of LAYOUTS) {
+      for (const row of COMMANDS) {
+        for (const chord of row.keys) {
+          const caps = capsOf(chord);
+          const presses = labelPresses(layout, caps);
+          const reached = presses.filter((event) =>
+            row.situations.every((situation) => commandFor(event, situation)?.id === row.id),
+          );
+          const elsewhere = presses.filter((event) =>
+            row.situations.some((situation) => {
+              const found = commandFor(event, situation);
+              return found !== null && found.id !== row.id;
+            }),
+          );
+          if (reached.length === 0 || elsewhere.length > 0) {
+            missed.push(
+              `${caps.join("")} on ${layout.name}: ${presses.map(named).join(", ")} ${reached.length === 0 ? `does not run ${row.id}` : `runs another command than ${row.id}`}`,
+            );
+          }
+        }
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("zooms in and out with the character keys of every layout", () => {
+    const reached = LAYOUTS.map((layout) => ({
+      layout: layout.name,
+      zoomIn: everyKeyEvent(layout)
+        .filter((event) => commandFor(event, "canvas")?.id === "zoomIn" && event.code !== "ArrowUp")
+        .filter((event) => !event.mods.ctrl)
+        .map(named),
+      zoomOut: everyKeyEvent(layout)
+        .filter(
+          (event) => commandFor(event, "canvas")?.id === "zoomOut" && event.code !== "ArrowDown",
+        )
+        .filter((event) => !event.mods.ctrl)
+        .map(named),
+    }));
+    expect(reached).toEqual([
+      {
+        layout: "US",
+        zoomIn: ['⌘Equal ("=")', '⇧⌘Equal ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
+        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+      },
+      {
+        layout: "German",
+        zoomIn: ['⌘BracketRight ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
+        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+      },
+      {
+        layout: "French",
+        zoomIn: ['⌘Slash ("=")', '⇧⌘Slash ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
+        zoomOut: ['⌘Equal ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+      },
+      {
+        layout: "Spanish",
+        zoomIn: ['⌘Equal ("=")', '⇧⌘Equal ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
+        zoomOut: ['⌘Minus ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+      },
+      {
+        layout: "Swedish",
+        zoomIn: ['⇧⌘Digit0 ("=")', '⌘Minus ("+")', '⌘NumpadAdd ("+")', '⇧⌘NumpadAdd ("+")'],
+        zoomOut: ['⌘Slash ("-")', '⌘NumpadSubtract ("-")', '⇧⌘NumpadSubtract ("-")'],
+      },
+    ]);
+  });
+
+  it("answers each key of every layout with one command at most", () => {
+    expect(layoutClashes(COMMANDS)).toEqual([]);
+  });
+
+  it("finds a key of a layout that reaches two commands", () => {
+    const shiftMinus = {
+      by: "position",
+      code: "Minus",
+      held: "nothing",
+      shift: "down",
+    } as unknown as Chord;
+    const seeded = COMMANDS.map((row) =>
+      row.id === "fitAll"
+        ? {
+            ...row,
+            alsoKeys: [shiftMinus],
+          }
+        : row,
+    );
+    expect(layoutClashes(seeded)).toContain('⇧Minus ("?") on German in canvas: fitAll, shortcuts');
+  });
+
   it("names every situation a row applies in, and every row applies somewhere", () => {
     for (const row of COMMANDS) {
       expect(row.situations.length).toBeGreaterThan(0);
@@ -265,16 +435,16 @@ describe("the list of shortcuts", () => {
     for (const id of listedCommands()) {
       const row = COMMANDS.find((candidate) => candidate.id === id);
       for (const chord of row?.keys ?? []) {
-        const { code, mods } = pressOf(chord);
+        const pressed = pressOf(chord);
         for (const [name, input] of Object.entries(STATES)) {
           const situation = situationOf(input, "canvas");
           if (!row?.situations.includes(situation)) {
             continue;
           }
-          const found = commandFor(code, mods, situation)?.id;
+          const found = commandFor(pressed, situation)?.id;
           const ran = step(
             input,
-            { type: "keyDown", code, mods, focus: "canvas", repeat: false },
+            { type: "keyDown", ...pressed, focus: "canvas", repeat: false },
             CONTEXT,
           );
           if (found !== id || (ran.state === input && ran.effects.length === 0)) {
@@ -318,8 +488,7 @@ describe("commands run from a button", () => {
       editing,
       {
         type: "keyDown",
-        code: "Equal",
-        mods: { meta: true, ctrl: false, alt: false, shift: false },
+        ...keyEvent(US, "Equal", { meta: true, ctrl: false, alt: false, shift: false }),
         focus: "control",
         repeat: false,
       },
@@ -341,8 +510,7 @@ describe("commands run from a button", () => {
       { ...opened, selection: selectionOf([plantList]) },
       {
         type: "keyDown",
-        code: "Escape",
-        mods: { meta: false, ctrl: false, alt: false, shift: false },
+        ...keyEvent(US, "Escape", { meta: false, ctrl: false, alt: false, shift: false }),
         focus: "canvas",
         repeat: false,
       },
@@ -355,11 +523,11 @@ describe("commands run from a button", () => {
 
   it("leave the canvas alone while the list is open", () => {
     const opened: Input = { ...zoomedWithOneSelected, list: true };
-    for (const code of ["Equal", "Digit0", "KeyA", "Space"]) {
-      for (const mods of ALL_MODS) {
-        if (commandFor(code, mods, "list") === null) {
+    for (const layout of LAYOUTS) {
+      for (const event of everyKeyEvent(layout)) {
+        if (commandFor(event, "list") === null) {
           expect(
-            step(opened, { type: "keyDown", code, mods, focus: "canvas", repeat: false }, CONTEXT)
+            step(opened, { type: "keyDown", ...event, focus: "canvas", repeat: false }, CONTEXT)
               .state,
           ).toBe(opened);
         }

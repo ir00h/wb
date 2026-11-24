@@ -17,6 +17,7 @@ import {
   step,
   type Target,
 } from "./interaction";
+import { keyEvent, US } from "./keyboardLayouts.fixture";
 import type { CardPlacement, FramePlacement } from "./layout";
 import { type Selection, selectedIn, selectionOf } from "./selection";
 import { DEFAULT_VIEW, fitView, MAX_ZOOM, MIN_ZOOM, type Point, toWorld, type View } from "./view";
@@ -58,7 +59,7 @@ const key = (
   mods: Mods = NONE,
   focus: Focus = "canvas",
   repeat = false,
-): InputEvent => ({ type: "keyDown", code, mods, focus, repeat });
+): InputEvent => ({ type: "keyDown", ...keyEvent(US, code, mods), focus, repeat });
 
 const pressing = run([press(100, 100)]);
 const panning = run([press(100, 100), move(130, 90)]);
