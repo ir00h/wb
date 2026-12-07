@@ -393,14 +393,14 @@ fn read_stdin() -> Result<String> {
     Ok(text)
 }
 
-fn note_ref(cx: &Context, text: &str) -> Result<(BoardRef, String)> {
+pub(crate) fn note_ref(cx: &Context, text: &str) -> Result<(BoardRef, String)> {
     match text.trim().rsplit_once('#') {
         Some((board, id)) => Ok((cx.board_named(board)?, id.trim().to_owned())),
         None => Ok((cx.board()?, text.trim().to_owned())),
     }
 }
 
-fn not_found(board: &BoardRef, id: &str) -> Failure {
+pub(crate) fn not_found(board: &BoardRef, id: &str) -> Failure {
     let in_the_trash = board
         .board
         .trashed()

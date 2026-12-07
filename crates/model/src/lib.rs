@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+mod attachment;
 mod base64;
 mod board_calls;
 mod board_edit;
@@ -34,6 +35,10 @@ pub mod text;
 mod wire;
 mod workspace_edit;
 
+pub use attachment::{
+    ATTACHMENTS_FOLDER, ATTACHMENTS_HEADING, NotAnAttachment, attachment_entry, attachment_link,
+    attachment_parts, with_attachments_listed,
+};
 pub use base64::Base64Bytes;
 pub use board_calls::{
     CopyNotes, CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard,
@@ -43,8 +48,8 @@ pub use board_calls::{
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
 pub use board_files::{
-    ASSETS_FOLDER, FileKind, FileOpening, NotAnAttachment, attachment_parts, is_picture_name,
-    picture_extension, picture_media_type, picture_name, runs_when_opened,
+    ASSETS_FOLDER, FileKind, FileOpening, is_picture_name, picture_extension, picture_media_type,
+    picture_name, runs_when_opened,
 };
 pub use calls::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardUpdate, Boards, CALLS,

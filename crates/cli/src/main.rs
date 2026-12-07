@@ -1,3 +1,4 @@
+mod attach;
 mod board;
 mod context;
 mod error;
@@ -137,6 +138,12 @@ enum Command {
         after_long_help = CONTEXT_EXAMPLES
     )]
     Context(ContextArgs),
+    #[command(
+        about = attach::ABOUT,
+        long_about = attach::LONG_ABOUT,
+        after_long_help = attach::EXAMPLES
+    )]
+    Attach(attach::AttachArgs),
 }
 
 fn main() -> ExitCode {
@@ -148,6 +155,7 @@ fn main() -> ExitCode {
                 Command::Section(command) => section::run(&cx, command),
                 Command::Note(command) => note::run(&cx, command),
                 Command::Context(args) => return overview::run(&cx, &args),
+                Command::Attach(args) => attach::run(&cx, &args),
             }
             .map(|()| ExitCode::SUCCESS)
         });

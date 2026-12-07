@@ -25,6 +25,7 @@ use crate::replace::{
 use crate::workspace::Workspace;
 use crate::{canvas, config, ids};
 
+mod attach;
 mod config_file;
 mod copies;
 mod crossing;

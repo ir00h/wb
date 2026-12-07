@@ -331,6 +331,8 @@ pub mod hook {
         AfterTheHistoryMoved,
         AfterTheAttachmentsMoved,
         AfterThePlacement,
+        AfterTheCopy,
+        AfterTheAttachmentsPlaced,
     }
 
     thread_local! {

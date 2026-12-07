@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod attached_notes;
 mod attachments;
 mod board;
 mod board_assets;
@@ -29,7 +31,9 @@ mod volume;
 mod workspace;
 mod workspace_lock;
 
-pub use attachments::ATTACHMENTS_FOLDER;
+pub use attachments::{
+    ATTACHMENTS_FOLDER, AttachFailure, AttachRefusal, Attached, AttachedFile, Attaching,
+};
 pub use board::{Board, NoteFile};
 pub use board_assets::Opening;
 pub use folder::TRASH_FOLDER;

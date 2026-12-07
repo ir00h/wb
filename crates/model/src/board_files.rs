@@ -1,14 +1,11 @@
 use alloc::format;
 use alloc::string::String;
-use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 
-use crate::hash::sha256_hex;
-
 pub const ASSETS_FOLDER: &str = "assets";
-const ATTACHMENTS_FOLDER: &str = "files";
-const PICTURE_NAME_HEX_DIGITS: usize = 16;
+const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 const NAME_MARKS: &str = "._-";
 
 struct PictureKind {
@@ -156,33 +153,6 @@ pub fn runs_when_opened(name: &str, kind: FileKind) -> bool {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NotAnAttachment {
-    NotAPath,
-    NotPlain,
-    OutsideTheFiles,
-}
-
-pub fn attachment_parts(relative: &str) -> Result<Vec<&str>, NotAnAttachment> {
-    let text = relative.trim();
-    let text = text.strip_prefix("./").unwrap_or(text);
-    if text.is_empty() || text.contains(['\\', '\0']) || text.starts_with('/') || text.contains(':')
-    {
-        return Err(NotAnAttachment::NotAPath);
-    }
-    let parts: Vec<&str> = text.trim_end_matches('/').split('/').collect();
-    if parts
-        .iter()
-        .any(|part| part.is_empty() || *part == "." || *part == "..")
-    {
-        return Err(NotAnAttachment::NotPlain);
-    }
-    if parts.len() < 3 || parts[0] != ATTACHMENTS_FOLDER {
-        return Err(NotAnAttachment::OutsideTheFiles);
-    }
-    Ok(parts)
-}
-
 fn picture_kind(extension: &str) -> Option<&'static PictureKind> {
     let wanted = extension
         .trim()
@@ -210,8 +180,13 @@ pub fn picture_name(bytes: &[u8], extension: &str) -> Option<String> {
     if bytes.is_empty() {
         return None;
     }
-    let hash = sha256_hex(bytes);
-    Some(format!("{}.{extension}", &hash[..PICTURE_NAME_HEX_DIGITS]))
+    Some(format!("{:016x}.{extension}", fnv1a(bytes)))
+}
+
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(FNV_OFFSET, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(FNV_PRIME)
+    })
 }
 
 #[must_use]
@@ -228,8 +203,6 @@ pub fn is_picture_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use alloc::vec;
-
     use super::*;
 
     #[test]
@@ -254,26 +227,6 @@ mod tests {
     }
 
     #[test]
-    fn only_a_plain_path_inside_a_notes_files_is_an_attachment() {
-        assert_eq!(
-            attachment_parts("./files/n1abc/report.html"),
-            Ok(vec!["files", "n1abc", "report.html"])
-        );
-        for (written, refusal) in [
-            ("", NotAnAttachment::NotAPath),
-            ("/etc/passwd", NotAnAttachment::NotAPath),
-            ("files\\n1abc\\x", NotAnAttachment::NotAPath),
-            ("C:/files/x", NotAnAttachment::NotAPath),
-            ("files/n1abc/../../board.json", NotAnAttachment::NotPlain),
-            ("files//x", NotAnAttachment::NotPlain),
-            ("files/n1abc", NotAnAttachment::OutsideTheFiles),
-            ("assets/n1abc/x.png", NotAnAttachment::OutsideTheFiles),
-        ] {
-            assert_eq!(attachment_parts(written), Err(refusal), "{written}");
-        }
-    }
-
-    #[test]
     fn a_picture_is_named_by_its_bytes() {
         let name = picture_name(b"png bytes", "PNG").expect("a name");
         assert_eq!(name, picture_name(b"png bytes", "png").expect("a name"));
@@ -287,6 +240,10 @@ mod tests {
         );
         assert_eq!(picture_name(b"x", "exe"), None);
         assert_eq!(picture_name(b"", "png"), None);
+        assert_eq!(
+            picture_name(b"a", "png").as_deref(),
+            Some("af63dc4c8601ec8c.png")
+        );
     }
 
     #[test]

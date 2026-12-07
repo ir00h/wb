@@ -5,6 +5,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write;
 
+use crate::attachment::ATTACHMENTS_FOLDER;
 use crate::id::NoteId;
 use crate::section_path::SectionPath;
 use crate::tag::Tag;
@@ -143,7 +144,6 @@ pub fn render_content(note: &Note) -> String {
     }
 }
 
-const ATTACHMENTS_FOLDER: &str = "files";
 const LINK_OPENINGS: [&str; 4] = ["](", "](./", "<", "<./"];
 
 #[must_use]
