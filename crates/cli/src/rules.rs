@@ -4,12 +4,12 @@ use clap::{Args, Subcommand};
 use serde::Serialize;
 use wb_core::NoteFile;
 use wb_model::{
-    BoardId, BodyChange, Change, Error, Link, NoteEdit, NoteId, Op, Outcome, STARTER_RULES_TITLE,
-    links_in, rules_heading,
+    BodyChange, Change, Error, NoteEdit, Op, Outcome, STARTER_RULES_TITLE, rules_heading,
 };
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
+use crate::links::check_links;
 use crate::note::{BodyArgs, read_body};
 use crate::notes;
 use crate::output::emit;
@@ -261,9 +261,13 @@ fn set(
     let (heading, body) = rules_heading(&text);
     let title = title.or(heading);
     let found = the_one(&board)?;
-    if !allow_broken_links {
-        refuse_broken_links(cx, &board, &body, found.as_ref())?;
-    }
+    check_links(
+        cx,
+        &board,
+        &body,
+        own_id(found.as_ref()),
+        allow_broken_links,
+    )?;
     match found {
         Some(found) => {
             let edit = NoteEdit {
@@ -296,10 +300,8 @@ fn edit(cx: &Context, change: RulesEdit, allow_broken_links: bool) -> Result<Wri
         fail!("--append needs text, with --body, --file or on stdin")
     }
     let found = the_one(&board)?;
-    if let Some(text) = &text
-        && !allow_broken_links
-    {
-        refuse_broken_links(cx, &board, text, found.as_ref())?;
+    if let Some(text) = &text {
+        check_links(cx, &board, text, own_id(found.as_ref()), allow_broken_links)?;
     }
     let Some(found) = found else {
         if !append {
@@ -352,56 +354,6 @@ fn init(cx: &Context, force: bool) -> Result<Written> {
     }
 }
 
-fn refuse_broken_links(
-    cx: &Context,
-    board: &BoardRef,
-    body: &str,
-    rules: Option<&NoteFile>,
-) -> Result<()> {
-    let own = rules.map(|file| &file.note.id);
-    let broken: Vec<String> = links_in(body)
-        .into_iter()
-        .filter(|link| !reaches_a_note(cx, board, link, own))
-        .map(|link| written_link(&link))
-        .collect();
-    match broken.as_slice() {
-        [] => Ok(()),
-        [one] => fail!(
-            "this link reaches no note: {one}; link to an existing id, write [[board#id]] for a note on another board, or pass --allow-broken-links"
-        ),
-        several => fail!(
-            "these links reach no note: {}; link to an existing id, write [[board#id]] for a note on another board, or pass --allow-broken-links",
-            several.join(", ")
-        ),
-    }
-}
-
-fn reaches_a_note(cx: &Context, from: &BoardRef, link: &Link, own: Option<&NoteId>) -> bool {
-    let (Ok(id), true) = (NoteId::parse(&link.id), link.is_well_formed()) else {
-        return false;
-    };
-    let on = link.board.as_deref().unwrap_or(from.id.as_str());
-    if on == from.id.as_str() && own == Some(&id) {
-        return true;
-    }
-    let Ok(on) = BoardId::parse(on) else {
-        return false;
-    };
-    cx.workspace()
-        .and_then(|workspace| Ok(workspace.board(&on)?))
-        .is_ok_and(|board| board.note_file(&id).is_ok())
-}
-
-fn written_link(link: &Link) -> String {
-    let board = link
-        .board
-        .as_deref()
-        .map(|board| format!("{board}#"))
-        .unwrap_or_default();
-    let label = link
-        .label
-        .as_deref()
-        .map(|label| format!("|{label}"))
-        .unwrap_or_default();
-    format!("[[{board}{}{label}]]", link.id)
+fn own_id(rules: Option<&NoteFile>) -> Option<&str> {
+    rules.map(|file| file.note.id.as_str())
 }
