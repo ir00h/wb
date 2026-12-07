@@ -62,27 +62,31 @@ export const panel: Journey = {
       note,
     );
 
-    await app.press("Escape");
-    const remove = await centreOf(
-      app,
-      `${PANEL} .tag-remove[aria-label="Remove the tag vegetable"]`,
-    );
-    await app.click(remove);
-    await noteSays(garden.workspace, note, /^tags: \[shade\]$/m).catch(async (cause: unknown) => {
-      const seen = await app.evaluate(
-        (x, y) => ({
-          under: document.elementFromPoint(x, y)?.outerHTML.slice(0, 160) ?? null,
-          focused: document.activeElement?.outerHTML.slice(0, 160) ?? null,
-          size: [innerWidth, innerHeight],
-        }),
-        remove.x,
-        remove.y,
-      );
-      throw new Error(
-        `a click at ${JSON.stringify(remove)} on the remove button of the tag vegetable took no tag away; the page says ${JSON.stringify(seen)}`,
-        { cause },
-      );
-    });
+    const removeVegetable = `${PANEL} .tag-remove[aria-label="Remove the tag vegetable"]`;
+    await app.evaluate((selector) => {
+      document.querySelector(selector)?.scrollIntoView({ block: "center" });
+      return null;
+    }, removeVegetable);
+    await app
+      .waitFor(
+        (selector) => {
+          const button = document.querySelector(selector);
+          if (button === null) return false;
+          const box = button.getBoundingClientRect();
+          return (
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === button
+          );
+        },
+        SHOWN_WAIT,
+        removeVegetable,
+      )
+      .catch((cause: unknown) => {
+        throw new Error("the remove button of the tag vegetable is covered by something else", {
+          cause,
+        });
+      });
+    await app.click(await centreOf(app, removeVegetable));
+    await noteSays(garden.workspace, note, /^tags: \[shade\]$/m);
     await allSaved(app);
     await noteSays(
       garden.workspace,
