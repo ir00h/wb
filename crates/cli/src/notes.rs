@@ -1,7 +1,10 @@
-use wb_core::NoteFile;
-use wb_model::{Note, NoteKind, Tag, text};
+use std::collections::BTreeSet;
 
-use crate::error::Failure;
+use wb_core::NoteFile;
+use wb_model::{Note, NoteKind, Tag, first_look_alike, text};
+
+use crate::context::BoardRef;
+use crate::error::{Failure, Result};
 
 const LABEL_LENGTH: usize = 60;
 
@@ -42,4 +45,35 @@ pub fn malformed_tag(given: &[String], tag: &str) -> Failure {
     Failure(format!(
         "\"{written}\" is not a well-formed tag: use lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12"
     ))
+}
+
+pub fn known_tags(board: &BoardRef) -> Result<Vec<Tag>> {
+    let carried: BTreeSet<Tag> = board
+        .board
+        .notes()?
+        .into_iter()
+        .flat_map(|file| file.note.tags)
+        .collect();
+    let mut known: Vec<Tag> = carried.into_iter().collect();
+    for colour in board.board.config()?.tag_colours() {
+        if let Some(tag) = Tag::new(&colour.name)
+            && !known.contains(&tag)
+        {
+            known.push(tag);
+        }
+    }
+    Ok(known)
+}
+
+pub fn refuse_look_alikes(tags: &[Tag], known: &[Tag], allowed: bool) -> Result<()> {
+    if allowed {
+        return Ok(());
+    }
+    match first_look_alike(tags, known) {
+        Some(close) => Err(Failure(format!(
+            "the tag \"{}\" is close to the existing tag \"{}\"; use \"{}\", or pass --new-tag if \"{}\" is meant to be a different tag",
+            close.tag, close.known, close.known, close.tag
+        ))),
+        None => Ok(()),
+    }
 }

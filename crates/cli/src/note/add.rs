@@ -1,18 +1,24 @@
 use serde::Serialize;
-use wb_model::{DraftSection, Error, Invalid, NoteDraft, Op, Outcome, SectionRef, Tag, text};
+use std::process::{Command, Stdio};
+
+use wb_model::{
+    BoardConfig, DraftSection, Error, Invalid, NoteDraft, Op, Outcome, SectionRef, Tag, text,
+};
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
-use crate::notes::{malformed_tag, section_of, tag_names};
+use crate::notes::{known_tags, malformed_tag, refuse_look_alikes, section_of, tag_names};
 use crate::section;
 
 const NO_SECTION: &str = "none";
 const HEADING: &str = "# ";
+const BRANCH_AUTO_TAG: &str = "branch";
 
 pub struct NewNote {
     pub title: Option<String>,
     pub section: Option<String>,
     pub create: bool,
+    pub new_tag: bool,
     pub stack: Option<String>,
     pub order: Option<f64>,
     pub tags: Vec<String>,
@@ -59,6 +65,32 @@ fn stack_name(name: Option<&str>) -> Result<Option<String>> {
     Ok(Some(name))
 }
 
+fn current_branch() -> Option<String> {
+    let output = Command::new("git")
+        .args(["symbolic-ref", "--quiet", "--short", "HEAD"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let branch = String::from_utf8(output.stdout).ok()?;
+    let branch = text::trim(&branch);
+    (output.status.success() && !branch.is_empty()).then(|| branch.to_owned())
+}
+
+fn auto_tags(config: &BoardConfig) -> Vec<Tag> {
+    config
+        .auto_tags
+        .iter()
+        .flatten()
+        .filter_map(|auto| match Tag::new(auto) {
+            Some(tag) if tag.as_str() == BRANCH_AUTO_TAG => {
+                current_branch().and_then(|branch| Tag::of_branch(&branch))
+            }
+            tag => tag,
+        })
+        .collect()
+}
+
 pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
     let board = cx.board()?;
     let mut body = request.body.unwrap_or_default();
@@ -72,9 +104,16 @@ pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
             None => String::new(),
         },
     };
-    let tags = request.tags;
-    if let Some(tag) = Tag::list(&tags).iter().find(|tag| !tag.is_well_formed()) {
+    let mut tags = request.tags;
+    let typed = Tag::list(&tags);
+    if let Some(tag) = typed.iter().find(|tag| !tag.is_well_formed()) {
         return Err(malformed_tag(&tags, tag.as_str()));
+    }
+    refuse_look_alikes(&typed, &known_tags(&board)?, request.new_tag)?;
+    for auto in auto_tags(&board.board.config()?) {
+        if !Tag::list(&tags).contains(&auto) {
+            tags.push(auto.to_string());
+        }
     }
     let section = draft_section(&board, request.section.as_deref(), request.create)?;
     let stack = stack_name(request.stack.as_deref())?;

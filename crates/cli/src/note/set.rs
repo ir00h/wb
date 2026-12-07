@@ -8,7 +8,7 @@ use wb_model::{
 
 use crate::context::Context;
 use crate::error::{Failure, Result, fail};
-use crate::notes::{malformed_tag, tag_names};
+use crate::notes::{known_tags, malformed_tag, refuse_look_alikes, tag_names};
 use crate::output::list_or_dash;
 
 use super::{live, not_found, note_ref};
@@ -20,6 +20,7 @@ pub struct NoteChange {
     pub rm_tags: Vec<String>,
     pub source: Option<String>,
     pub keys: Vec<String>,
+    pub new_tag: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -77,6 +78,7 @@ pub fn set(cx: &Context, text: &str, change: NoteChange) -> Result<SetResult> {
     if let Some(tag) = add.iter().find(|tag| !tag.is_well_formed()) {
         return Err(malformed_tag(&change.add_tags, tag.as_str()));
     }
+    refuse_look_alikes(&add, &known_tags(&board)?, change.new_tag)?;
     let file = live(&board, &id)?;
     let edit = KeysEdit {
         tags: (!add.is_empty() || !change.rm_tags.is_empty()).then(|| TagsChange::Adjust {

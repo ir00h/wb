@@ -73,7 +73,7 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
-        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. A note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
+        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. The board's automatic tags are added (`branch` adds the current branch's tag), and a note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note add --title \"Plant list\" --body \"Beans and peas.\"\n  wb --workspace boards --board garden note add --title \"Seed order\" --section Beds --tag plan\n  cat plan.md | wb --workspace boards --board garden note add --source \"garden diary\""
     )]
     Add {
@@ -99,6 +99,11 @@ pub enum NoteCommand {
             help = "Add the section, and the sections above it, when the config lacks them"
         )]
         create: bool,
+        #[arg(
+            long,
+            help = "Accept a tag that is close to an existing one (`plans` beside `plan`)"
+        )]
+        new_tag: bool,
         #[arg(
             long,
             value_name = "NAME",
@@ -141,6 +146,8 @@ pub enum NoteCommand {
             help = "A front matter key, as `name=value`. Repeat for more"
         )]
         keys: Vec<String>,
+        #[arg(long, help = "Accept a tag that is close to an existing one")]
+        new_tag: bool,
     },
     #[command(
         about = "Move a note to another section, or to another board",
@@ -272,6 +279,7 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             source,
             body,
             create,
+            new_tag,
             stack,
             order,
         } => {
@@ -279,6 +287,7 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
                 title,
                 section,
                 create,
+                new_tag,
                 stack,
                 order,
                 tags,
@@ -293,12 +302,14 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             rm_tags,
             source,
             keys,
+            new_tag,
         } => {
             let change = set::NoteChange {
                 add_tags,
                 rm_tags,
                 source,
                 keys,
+                new_tag,
             };
             emit(cx.json, &set::set(cx, &id, change)?, set::render)
         }
