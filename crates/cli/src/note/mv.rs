@@ -43,7 +43,7 @@ pub fn target(board: &BoardRef, named: &str, create: bool) -> Result<Option<Sect
     section::existing_or_made(board, named, create).map(Some)
 }
 
-fn apply_move(board: &BoardRef, id: &str, note: &NoteId, to: Place) -> Result<()> {
+pub(super) fn apply_move(board: &BoardRef, id: &str, note: &NoteId, to: Place) -> Result<()> {
     let op = Op::MoveNote {
         note: note.clone(),
         place: Change { base: None, to },

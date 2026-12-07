@@ -5,6 +5,7 @@ mod list;
 mod mv;
 mod set;
 mod show;
+mod stack;
 mod trash;
 
 use std::fs;
@@ -92,6 +93,23 @@ pub enum NoteCommand {
         draft: bool,
         #[command(flatten)]
         body: BodyArgs,
+    },
+    #[command(
+        about = "Take notes out of their stack, or dissolve a stack",
+        long_about = "Take notes out of their stack; they stay in their section, as cards of their own. With --name, every note of that stack is taken out (--section says which, when several sections have a stack of that name).\n\nJSON: {board, notes: [id]}",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note unstack n3\n  wb --workspace boards --board garden note unstack --name Pile --section Beds"
+    )]
+    Unstack {
+        #[arg(help = "The notes: `id`, or `board#id`")]
+        ids: Vec<String>,
+        #[arg(long, value_name = "NAME", help = "Dissolve the stack of this name")]
+        name: Option<String>,
+        #[arg(
+            long,
+            value_name = "SECTION|none",
+            help = "With --name: the section the stack is in"
+        )]
+        section: Option<String>,
     },
     #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
@@ -322,21 +340,14 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             id,
             a,
             b,
-            draft: true,
-            ..
-        } => emit(
+            draft,
+            body,
+        } => run_merge(cx, &id, (&a, &b), draft, body),
+        NoteCommand::Unstack { ids, name, section } => emit(
             cx.json,
-            &history::merge_draft(cx, &id, &a, &b)?,
-            history::render_merge_draft,
+            &stack::unstack(cx, &ids, name.as_deref(), section.as_deref())?,
+            stack::render_unstacked,
         ),
-        NoteCommand::Merge { id, a, b, body, .. } => {
-            let text = read_body(body)?;
-            emit(
-                cx.json,
-                &history::merge(cx, &id, &a, &b, text)?,
-                history::render_merged,
-            )
-        }
         NoteCommand::Add(args) => emit(cx.json, &add::add(cx, args.into_request()?)?, add::render),
         NoteCommand::Set {
             id,
@@ -398,6 +409,28 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             allow_broken_links,
         } => run_edit(cx, &id, title, body, append, allow_broken_links),
     }
+}
+
+fn run_merge(
+    cx: &Context,
+    id: &str,
+    (a, b): (&str, &str),
+    draft: bool,
+    body: BodyArgs,
+) -> Result<()> {
+    if draft {
+        return emit(
+            cx.json,
+            &history::merge_draft(cx, id, a, b)?,
+            history::render_merge_draft,
+        );
+    }
+    let text = read_body(body)?;
+    emit(
+        cx.json,
+        &history::merge(cx, id, a, b, text)?,
+        history::render_merged,
+    )
 }
 
 fn run_edit(
