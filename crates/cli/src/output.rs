@@ -58,6 +58,14 @@ pub fn list_or_dash(items: &[String]) -> String {
     }
 }
 
+pub fn shorten(text: &str, most: usize) -> String {
+    if text.chars().count() <= most {
+        return text.to_owned();
+    }
+    let cut: String = text.chars().take(most.saturating_sub(1)).collect();
+    format!("{}…", cut.trim_end())
+}
+
 pub fn or_dash(value: Option<&str>) -> String {
     value.unwrap_or(NOTHING).to_owned()
 }

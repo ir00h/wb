@@ -19,6 +19,8 @@ use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result};
 use crate::output::emit;
 
+pub use list::{FilterArgs, filtered};
+
 const STDIN_PATH: &str = "-";
 
 #[derive(Subcommand)]
@@ -30,7 +32,7 @@ pub enum NoteCommand {
     )]
     List {
         #[command(flatten)]
-        filter: list::FilterArgs,
+        filter: FilterArgs,
     },
     #[command(
         about = "Show a note: its front matter, body, backlinks and attachments",
@@ -428,7 +430,7 @@ pub(crate) fn not_found(board: &BoardRef, id: &str) -> Failure {
     ))
 }
 
-fn live(board: &BoardRef, id: &str) -> Result<NoteFile> {
+pub fn live(board: &BoardRef, id: &str) -> Result<NoteFile> {
     let Ok(note_id) = NoteId::parse(id) else {
         return Err(not_found(board, id));
     };

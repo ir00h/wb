@@ -4,6 +4,7 @@ mod context;
 mod error;
 mod git;
 mod layout;
+mod links;
 mod note;
 mod notes;
 mod output;
@@ -148,6 +149,38 @@ enum Command {
         after_long_help = attach::EXAMPLES
     )]
     Attach(attach::AttachArgs),
+    #[command(
+        about = "List what a note links to",
+        long_about = "List what a note links to: every [[id]], [[id|label]] and [[board#id]] in its body, outside code, with the title of the note each one reaches, or `missing`.\n\nJSON: [{target, board, id, label, exists, title}]"
+    )]
+    Links {
+        #[arg(help = "The note: `id`, or `board#id` for a note on another board")]
+        note: String,
+    },
+    #[command(
+        about = "List the notes that link to a note",
+        long_about = "List the notes that link to a note, on its board and, with --all-boards, on every board. Backlinks are never stored: they are found by reading the notes.\n\nJSON: [{board, id, title, section, path, label}]"
+    )]
+    Backlinks {
+        #[arg(help = "The note: `id`, or `board#id` for a note on another board")]
+        note: String,
+        #[arg(
+            long,
+            help = "Search every board of the workspace, not only the note's own"
+        )]
+        all_boards: bool,
+    },
+    #[command(
+        about = "Find notes whose title, body or tags hold some text",
+        long_about = "Find notes whose title, body or tags hold some text, without regard to case. Shows each note's id, title, section, tags and the first line that matched. The board's rules note is left out unless --rules.\n\nJSON: [{id, title, section, tags, line, path}]",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden search \"seed order\"\n  wb --workspace boards --board garden search beans --tag plan --section Beds\n  wb --workspace boards --board garden search peas --json"
+    )]
+    Search {
+        #[arg(help = "The text to look for")]
+        text: String,
+        #[command(flatten)]
+        filter: note::FilterArgs,
+    },
 }
 
 fn main() -> ExitCode {
@@ -161,6 +194,19 @@ fn main() -> ExitCode {
                 Command::Tag(command) => tag::run(&cx, command),
                 Command::Context(args) => return overview::run(&cx, &args),
                 Command::Attach(args) => attach::run(&cx, &args),
+                Command::Links { note } => {
+                    output::emit(cx.json, &links::links(&cx, &note)?[..], links::render_links)
+                }
+                Command::Backlinks { note, all_boards } => output::emit(
+                    cx.json,
+                    &links::backlinks(&cx, &note, all_boards)?[..],
+                    links::render_backlinks,
+                ),
+                Command::Search { text, filter } => output::emit(
+                    cx.json,
+                    &links::search(&cx, &text, &filter)?[..],
+                    links::render_search,
+                ),
             }
             .map(|()| ExitCode::SUCCESS)
         });

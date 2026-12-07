@@ -66,7 +66,7 @@ fn within(note: Option<&SectionPath>, wanted: &SectionPath, exact: bool) -> bool
         && (!exact || names.len() == wanted.len())
 }
 
-pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
+pub fn filtered(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
     let board = cx.board()?;
     let wanted = match &filter.section {
         Some(text) => {
@@ -129,7 +129,11 @@ pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
             }
         })
     });
-    Ok(files
+    Ok(files)
+}
+
+pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
+    Ok(filtered(cx, filter)?
         .iter()
         .map(|file| NoteSummary {
             id: file.note.id.to_string(),
