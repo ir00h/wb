@@ -1,6 +1,7 @@
 mod board;
 mod context;
 mod error;
+mod git;
 mod layout;
 mod note;
 mod notes;
@@ -31,7 +32,8 @@ Which workspace: --workspace, else $WHITEBOARD_WORKSPACE, else the folder the ap
 settings.json), else ~/Documents/Whiteboard.
 
 Which board: --board <id> (the board's folder path in the workspace, such as garden or
-kitchen/recipes), else $WB_BOARD.
+kitchen/recipes), else $WB_BOARD, else the board linked to the current git repository
+(`wb board link`). Every worktree of a repository finds the same board.
 
 Output is text for people; --json prints JSON for programs. Errors are one sentence on stderr
 with exit code 1 (2 for wrong arguments).";
@@ -78,7 +80,7 @@ struct Global {
         long,
         global = true,
         value_name = "ID",
-        help = "The board: its folder path in the workspace, like `kitchen/recipes` [default: $WB_BOARD]"
+        help = "The board: its folder path in the workspace, like `kitchen/recipes` [default: $WB_BOARD, else the board linked to this git repository]"
     )]
     board: Option<String>,
     #[arg(
@@ -93,7 +95,7 @@ struct Global {
 enum Command {
     #[command(
         subcommand,
-        about = "List, show, create, rename, colour, copy and delete boards"
+        about = "List, show, create, rename, colour, copy and delete boards, and link one to a git repository"
     )]
     Board(BoardCommand),
     #[command(

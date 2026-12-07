@@ -1,17 +1,18 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
+use std::path::Path;
 
 use clap::Subcommand;
 use serde::Serialize;
 use serde_json::Value;
-use wb_core::TRASH_FOLDER;
+use wb_core::{TRASH_FOLDER, canonical};
 use wb_model::{
     BoardSettings, BoardState, Change, HUE_MAX, HUE_MIN, LayoutChange, Op, Outcome, SectionId,
     SectionTree, WorkspaceOp, WorkspaceOutcome, describe, text,
 };
 
-use crate::context::Context;
+use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
 use crate::layout::LayoutArgs;
 use crate::notes;
@@ -93,6 +94,16 @@ pub enum BoardCommand {
         #[command(flatten)]
         layout: Box<LayoutArgs>,
     },
+    #[command(
+        about = "Link the current git repository to a board, so commands run in it use that board",
+        long_about = "Link the current git repository to a board (--board or $WB_BOARD): this machine keeps the link, and every command run in the repository or any of its worktrees uses that board. A repository is linked to one board at most. A repository listed in a board's own `repos` is linked to it too.\n\nJSON: {board, repo, repos}"
+    )]
+    Link,
+    #[command(
+        about = "Unlink the current git repository from the board it is linked to",
+        long_about = "Unlink the current git repository from the current board: the link this machine keeps, and the repository in the board's `repos`.\n\nJSON: {board, repo, repos}"
+    )]
+    Unlink,
 }
 
 const NO_HUE: &str = "none";
@@ -144,6 +155,8 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
             };
             emit(cx.json, &set(cx, settings)?, render_set)
         }
+        BoardCommand::Link => emit(cx.json, &link(cx)?, render_linked),
+        BoardCommand::Unlink => emit(cx.json, &unlink(cx)?, render_linked),
     }
 }
 
@@ -169,7 +182,7 @@ fn list(cx: &Context) -> Result<Vec<BoardRow>> {
                     notes: board.board.notes()?.len(),
                     id: info.id.to_string(),
                     name: info.name,
-                    repos: config.repos.unwrap_or_default(),
+                    repos: cx.linked_repositories(&board)?,
                     hue: config.hue.as_ref().and_then(serde_json::Number::as_f64),
                 })
             })
@@ -280,7 +293,7 @@ fn show(cx: &Context, id: Option<&str>) -> Result<ShownBoard> {
         default_section: section_path(config.default_section.as_ref()),
         archive_section: section_path(config.archive_section.as_ref()),
         auto_tags: config.auto_tags.clone().unwrap_or_default(),
-        repos: config.repos.clone().unwrap_or_default(),
+        repos: cx.linked_repositories(&board)?,
         hue: config.hue.as_ref().and_then(serde_json::Number::as_f64),
         layout: config.layout.clone().filter(|layout| !layout.is_null()),
         rules,
@@ -527,5 +540,71 @@ fn render_set(set: &SetBoard) -> String {
         set.hue
             .map_or_else(|| NO_HUE.to_owned(), |hue| format!("hue {hue}")),
         describe(set.layout.as_ref())
+    )
+}
+
+#[derive(Debug, Serialize)]
+pub struct Linked {
+    pub board: String,
+    pub repo: String,
+    pub repos: Vec<String>,
+}
+
+fn linked(cx: &Context, board: &BoardRef, repository: &Path) -> Result<Linked> {
+    Ok(Linked {
+        board: board.id.to_string(),
+        repo: repository.display().to_string(),
+        repos: cx.linked_repositories(board)?,
+    })
+}
+
+fn link(cx: &Context) -> Result<Linked> {
+    let repository = cx.repository()?;
+    let Some(id) = cx.explicit_board() else {
+        fail!(
+            "say which board to link the repository at {} to: wb board link --board <id>{}",
+            repository.display(),
+            cx.known_boards()
+        )
+    };
+    let board = cx.board_named(id)?;
+    if let Some(other) = cx
+        .boards_linked_to(&repository)?
+        .into_iter()
+        .find(|other| *other != board.id)
+    {
+        fail!(
+            "the repository at {} is linked to board {other} already; run `wb board unlink` there first",
+            repository.display()
+        )
+    }
+    cx.machine()?.link(&cx.root, &repository, &board.id)?;
+    linked(cx, &board, &repository)
+}
+
+fn unlink(cx: &Context) -> Result<Linked> {
+    let repository = cx.repository()?;
+    let board = cx.board()?;
+    let is_linked = cx
+        .linked_repositories(&board)?
+        .iter()
+        .any(|written| canonical(Path::new(written)) == repository);
+    if !is_linked {
+        fail!(
+            "the repository at {} is not linked to board {}",
+            repository.display(),
+            board.id
+        )
+    }
+    cx.machine()?.unlink(&cx.root, &repository, &board.id)?;
+    board.board.forget_repository(&repository)?;
+    linked(cx, &board, &repository)
+}
+
+fn render_linked(linked: &Linked) -> String {
+    format!(
+        "Board {} repositories: {}",
+        linked.board,
+        list_or_dash(&linked.repos)
     )
 }

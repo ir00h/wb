@@ -449,7 +449,7 @@ fn board_show_without_sections_and_its_errors() {
         (none.code, none.stderr.as_str()),
         (
             1,
-            "No board given: pass --board <id> or set WB_BOARD; boards: garden.\n"
+            "No board given: pass --board <id> or set WB_BOARD, or run inside a git repository linked to a board; boards: garden.\n"
         )
     );
 }
@@ -460,7 +460,7 @@ fn the_board_option_is_checked_and_trimmed() {
     let empty = scratch.wb_in(scratch.path(), &["section", "list"], None);
     assert_eq!(
         empty.stderr,
-        "No board given: pass --board <id> or set WB_BOARD; the workspace has no boards yet.\n"
+        "No board given: pass --board <id> or set WB_BOARD, or run inside a git repository linked to a board; the workspace has no boards yet.\n"
     );
     scratch.wb(&["board", "add", "garden"]).ok();
     let bad = scratch.wb(&["--board", "../garden", "section", "list"]);
@@ -484,7 +484,7 @@ fn the_board_option_is_checked_and_trimmed() {
         (blank.code, blank.stderr.as_str()),
         (
             1,
-            "No board given: pass --board <id> or set WB_BOARD; boards: garden.\n"
+            "No board given: pass --board <id> or set WB_BOARD, or run inside a git repository linked to a board; boards: garden.\n"
         )
     );
 }

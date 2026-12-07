@@ -1,11 +1,12 @@
 use std::env;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use wb_core::{Board, Machine, WORKSPACE_VARIABLE, Workspace};
+use wb_core::{Board, Machine, WORKSPACE_VARIABLE, Workspace, canonical};
 use wb_model::{Author, BoardId, Error, SectionTree};
 
 use crate::error::{Failure, Result, fail};
+use crate::git;
 
 pub const WORKSPACE_ENV: &str = WORKSPACE_VARIABLE;
 pub const BOARD_ENV: &str = "WB_BOARD";
@@ -15,6 +16,8 @@ pub struct Context {
     pub root: PathBuf,
     pub json: bool,
     board: Option<String>,
+    cwd: PathBuf,
+    machine: Option<Machine>,
 }
 
 pub struct BoardRef {
@@ -47,14 +50,84 @@ impl Context {
                 "no workspace given and no home folder known: pass --workspace or set {WORKSPACE_ENV}"
             )
         };
-        let root = match env::current_dir() {
-            Ok(cwd) => cwd.join(workspace),
-            Err(_) => PathBuf::from(workspace),
-        };
+        let cwd = env::current_dir().unwrap_or_default();
+        let root = cwd.join(workspace);
         let board = board
             .or_else(|| env::var(BOARD_ENV).ok())
             .filter(|board| !board_text(board).is_empty());
-        Ok(Context { root, json, board })
+        Ok(Context {
+            root,
+            json,
+            board,
+            cwd,
+            machine,
+        })
+    }
+
+    pub fn explicit_board(&self) -> Option<&str> {
+        self.board.as_deref()
+    }
+
+    pub fn machine(&self) -> Result<&Machine> {
+        self.machine.as_ref().ok_or_else(|| {
+            Failure(
+                "no home folder is known, so there is nowhere to keep links to repositories; set HOME"
+                    .to_owned(),
+            )
+        })
+    }
+
+    pub fn repository(&self) -> Result<PathBuf> {
+        git::repository(&self.cwd).ok_or_else(|| {
+            Failure(format!(
+                "{} is not inside a git repository",
+                self.cwd.display()
+            ))
+        })
+    }
+
+    pub fn linked_repositories(&self, board: &BoardRef) -> Result<Vec<String>> {
+        let mut repos = board
+            .board
+            .config()
+            .unwrap_or_default()
+            .repos
+            .unwrap_or_default();
+        let linked = match &self.machine {
+            Some(machine) => machine.repositories_of(&self.root, &board.id)?,
+            None => Vec::new(),
+        };
+        for repository in linked {
+            let known = repos
+                .iter()
+                .any(|written| canonical(Path::new(written)) == canonical(&repository));
+            if !known {
+                repos.push(repository.display().to_string());
+            }
+        }
+        Ok(repos)
+    }
+
+    pub fn boards_linked_to(&self, repository: &Path) -> Result<Vec<BoardId>> {
+        let workspace = self.workspace()?;
+        let through_machine = match &self.machine {
+            Some(machine) => machine.boards_linked_to(&self.root, repository)?,
+            None => Vec::new(),
+        };
+        let mut linked = Vec::new();
+        for info in workspace.boards().unwrap_or_default() {
+            let Ok(board) = workspace.board(&info.id) else {
+                continue;
+            };
+            let written = board.config().unwrap_or_default().repos.unwrap_or_default();
+            let in_config = written
+                .iter()
+                .any(|written| canonical(Path::new(written)) == repository);
+            if in_config || through_machine.contains(&info.id) {
+                linked.push(info.id);
+            }
+        }
+        Ok(linked)
     }
 
     pub fn workspace(&self) -> Result<Workspace> {
@@ -93,10 +166,35 @@ impl Context {
             return self.board_named(id);
         }
         let workspace = self.workspace()?;
-        fail!(
-            "no board given: pass --board <id> or set {BOARD_ENV}{}",
-            known_boards(&workspace)
-        )
+        let Some(repository) = git::repository(&self.cwd) else {
+            fail!(
+                "no board given: pass --board <id> or set {BOARD_ENV}, or run inside a git repository linked to a board{}",
+                known_boards(&workspace)
+            )
+        };
+        match self.boards_linked_to(&repository)?.as_slice() {
+            [one] => self.board_named(one.as_str()),
+            [] => fail!(
+                "no board is linked to the repository at {}: pass --board <id>, set {BOARD_ENV}, or link it with `wb board link --board <id>`{}",
+                repository.display(),
+                known_boards(&workspace)
+            ),
+            several => fail!(
+                "several boards are linked to the repository at {} ({}): pass --board <id>",
+                repository.display(),
+                several
+                    .iter()
+                    .map(BoardId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }
+    }
+
+    pub fn known_boards(&self) -> String {
+        self.workspace()
+            .map(|workspace| known_boards(&workspace))
+            .unwrap_or_default()
     }
 }
 

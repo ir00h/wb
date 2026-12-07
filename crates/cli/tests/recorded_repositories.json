@@ -1,0 +1,304 @@
+[
+  {
+    "in": "garden-repo",
+    "run": ["--board", "garden", "board", "link"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no workspace at <tmp>/ws; pass --workspace, set WHITEBOARD_WORKSPACE, or create a board with `wb board add`.\n--- exit 1\n"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "add", "Garden"],
+    "answer": "--- stdout\ngarden\n<tmp>/ws/garden\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "add", "Kitchen"],
+    "answer": "--- stdout\nkitchen\n<tmp>/ws/kitchen\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["note", "list"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo: pass --board <id>, set WB_BOARD, or link it with `wb board link --board <id>`; boards: garden, kitchen.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["board", "link"],
+    "answer": "--- stdout\n\n--- stderr\nSay which board to link the repository at <tmp>/garden-repo to: wb board link --board <id>; boards: garden, kitchen.\n--- exit 1\n"
+  },
+  {
+    "in": "plain",
+    "run": ["--board", "garden", "board", "link"],
+    "answer": "--- stdout\n\n--- stderr\n<tmp>/plain is not inside a git repository.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["--board", "orchard", "board", "link"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no board orchard; boards: garden, kitchen.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["--board", "garden", "board", "link"],
+    "answer": "--- stdout\nBoard garden repositories: <tmp>/garden-repo\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo/sub",
+    "run": ["--board", "garden", "board", "link", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": \"garden\",\n  \"repo\": \"<tmp>/garden-repo\",\n  \"repos\": [\n    \"<tmp>/garden-repo\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["--board", "kitchen", "board", "link"],
+    "answer": "--- stdout\n\n--- stderr\nThe repository at <tmp>/garden-repo is linked to board garden already; run `wb board unlink` there first.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-wt",
+    "env": { "WB_BOARD": "kitchen" },
+    "run": ["board", "link"],
+    "answer": "--- stdout\n\n--- stderr\nThe repository at <tmp>/garden-repo is linked to board garden already; run `wb board unlink` there first.\n--- exit 1\n"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "list"],
+    "answer": "--- stdout\nID       NAME     NOTES  HUE  REPOS\ngarden   Garden   0      -    <tmp>/garden-repo\nkitchen  Kitchen  0      -    -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"garden\",\n    \"name\": \"Garden\",\n    \"notes\": 0,\n    \"repos\": [\n      \"<tmp>/garden-repo\"\n    ],\n    \"hue\": null\n  },\n  {\n    \"id\": \"kitchen\",\n    \"name\": \"Kitchen\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["board", "show"],
+    "answer": "--- stdout\nGarden (garden)\n0 notes, 0 in no section\n<tmp>/ws/garden\n\nNo sections.\n\nTags: -\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: <tmp>/garden-repo\nColour: -\nLayout: -\nRules: none; `wb rules init` writes a first version\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["section", "add", "Beds"],
+    "names": "BEDS",
+    "answer": "--- stdout\nBEDS\nBeds\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["section", "add", "Done", "--parent", "Beds"],
+    "names": "DONE",
+    "answer": "--- stdout\nDONE\nBeds / Done\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["section", "add", "Archive"],
+    "names": "ARCHIVE",
+    "answer": "--- stdout\nARCHIVE\nArchive\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["section", "set-archive", "Archive"],
+    "answer": "--- stdout\nThe archive section is Archive\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Plant list",
+      "--section",
+      "Beds",
+      "--tag",
+      "branch/main",
+      "--tag",
+      "plan",
+      "--body",
+      "Beans and peas.\nThen squash."
+    ],
+    "names": "PLAN",
+    "answer": "--- stdout\nPLAN\n<tmp>/ws/garden/plant-list-PLAN.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Which beans?",
+      "--section",
+      "Beds",
+      "--tag",
+      "branch/main",
+      "--tag",
+      "question",
+      "--body",
+      "Bush or pole."
+    ],
+    "names": "QUESTION",
+    "answer": "--- stdout\nQUESTION\n<tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Old question",
+      "--section",
+      "Beds / Done",
+      "--tag",
+      "branch/main",
+      "--tag",
+      "question",
+      "--body",
+      "Settled."
+    ],
+    "names": "DONE_QUESTION",
+    "answer": "--- stdout\nDONE_QUESTION\n<tmp>/ws/garden/old-question-DONE_QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Last year",
+      "--section",
+      "Archive",
+      "--tag",
+      "branch/main",
+      "--body",
+      "Tomatoes."
+    ],
+    "names": "ARCHIVED",
+    "answer": "--- stdout\nARCHIVED\n<tmp>/ws/garden/last-year-ARCHIVED.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Seed order",
+      "--section",
+      "none",
+      "--tag",
+      "branch/main",
+      "--body",
+      "# Seed order"
+    ],
+    "names": "LOOSE",
+    "answer": "--- stdout\nLOOSE\n<tmp>/ws/garden/seed-order-LOOSE.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Shed",
+      "--section",
+      "Beds",
+      "--tag",
+      "branch/feature-x",
+      "--tag",
+      "question",
+      "--body",
+      "Paint it?"
+    ],
+    "names": "OTHER_BRANCH",
+    "answer": "--- stdout\nOTHER_BRANCH\n<tmp>/ws/garden/shed-OTHER_BRANCH.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["note", "add", "--tag", "branch/main", "--body", "Water at dawn."],
+    "names": "UNTITLED",
+    "answer": "--- stdout\nUNTITLED\n<tmp>/ws/garden/water-at-dawn-UNTITLED.md\n--- stderr\n\n--- exit 0\n"
+  },
+  { "then": "write the rules note and a note in a section the board lacks" },
+  { "then": "detach the repository" },
+  { "then": "check out main again" },
+  {
+    "in": "garden-wt",
+    "run": ["note", "list"],
+    "answer": "--- stdout\nID        TITLE           SECTION      TAGS\nLOOSE   Seed order      -            branch/main\nUNTITLED   Water at dawn.  -            branch/main\nARCHIVED   Last year       Archive      branch/main\nPLAN   Plant list      Beds         branch/main, plan\nOTHER_BRANCH   Shed            Beds         branch/feature-x, question\nQUESTION   Which beans?    Beds         branch/main, question\nDONE_QUESTION   Old question    Beds / Done  branch/main, question\nnlost001  Lost            Gone         branch/main\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["--board", "kitchen", "board", "unlink"],
+    "answer": "--- stdout\n\n--- stderr\nThe repository at <tmp>/garden-repo is not linked to board kitchen.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["board", "unlink", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": \"garden\",\n  \"repo\": \"<tmp>/garden-repo\",\n  \"repos\": []\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["board", "unlink"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo: pass --board <id>, set WB_BOARD, or link it with `wb board link --board <id>`; boards: garden, kitchen.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["--board", "garden", "board", "unlink"],
+    "answer": "--- stdout\n\n--- stderr\nThe repository at <tmp>/garden-repo is not linked to board garden.\n--- exit 1\n"
+  },
+  {
+    "in": "plain",
+    "run": ["--board", "garden", "board", "unlink"],
+    "answer": "--- stdout\n\n--- stderr\n<tmp>/plain is not inside a git repository.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["--board", "garden", "board", "link", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": \"garden\",\n  \"repo\": \"<tmp>/garden-repo\",\n  \"repos\": [\n    \"<tmp>/garden-repo\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "dup", "garden"],
+    "answer": "--- stdout\ngarden-copy\n<tmp>/ws/garden-copy\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["board", "unlink"],
+    "answer": "--- stdout\nBoard garden repositories: -\n--- stderr\n\n--- exit 0\n",
+    "differs": "a copy of a board does not copy the links this machine keeps, so the repository stays linked to the original only"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["--board", "garden", "board", "link"],
+    "answer": "--- stdout\nBoard garden repositories: <tmp>/garden-repo\n--- stderr\n\n--- exit 0\n",
+    "differs": "a copy of a board does not copy the links this machine keeps, so the repository stays linked to the original only"
+  },
+  {
+    "in": "plain",
+    "run": ["board", "rm", "garden-copy"],
+    "answer": "--- stdout\nMoved garden-copy to the trash: <tmp>/ws/.trash/garden-copy-<ms>\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "env": { "WHITEBOARD_WORKSPACE": "<tmp>/ws" },
+    "workspace": "none",
+    "run": ["board", "list"],
+    "answer": "--- stdout\nID       NAME     NOTES  HUE  REPOS\ngarden   Garden   9      -    <tmp>/garden-repo\nkitchen  Kitchen  0      -    -\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "workspace": "none",
+    "run": ["board", "list"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no workspace at <tmp>/house/Documents/Whiteboard; pass --workspace, set WHITEBOARD_WORKSPACE, or create a board with `wb board add`.\n--- exit 1\n"
+  },
+  { "then": "make the documents workspace" },
+  {
+    "in": "plain",
+    "workspace": "none",
+    "run": ["board", "list"],
+    "answer": "--- stdout\nNo boards.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "workspace": "none",
+    "run": ["board", "add", "Orchard"],
+    "answer": "--- stdout\norchard\n<tmp>/house/Documents/Whiteboard/orchard\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "workspace": "none",
+    "run": ["board", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"id\": \"orchard\",\n    \"name\": \"Orchard\",\n    \"notes\": 0,\n    \"repos\": [],\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  }
+]
