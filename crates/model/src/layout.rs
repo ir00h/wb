@@ -224,6 +224,23 @@ fn size_of(value: &Value) -> Option<Map<String, Value>> {
 }
 
 #[must_use]
+pub fn unreadable(layout: &Value) -> Vec<&'static str> {
+    let Value::Object(map) = layout else {
+        return Vec::new();
+    };
+    let mut keys: Vec<&'static str> = KEYS
+        .into_iter()
+        .filter(|(key, kind)| {
+            map.get(*key)
+                .is_some_and(|value| understood(*kind, value).is_none())
+        })
+        .map(|(key, _)| key)
+        .collect();
+    keys.sort_unstable();
+    keys
+}
+
+#[must_use]
 pub fn tidied(layout: &Value) -> Option<Value> {
     let Value::Object(map) = layout else {
         return None;

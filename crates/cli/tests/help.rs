@@ -145,6 +145,7 @@ fn the_top_level_help_lists_templates_and_rules_after_tags() {
             "links",
             "backlinks",
             "search",
+            "doctor",
             "help"
         ]
     );

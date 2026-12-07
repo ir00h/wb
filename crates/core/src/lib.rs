@@ -37,7 +37,7 @@ mod workspace_lock;
 pub use attachments::{
     ATTACHMENTS_FOLDER, AttachFailure, AttachRefusal, Attached, AttachedFile, Attaching, Attachment,
 };
-pub use board::{Board, NoteFile};
+pub use board::{AttachmentFault, Board, FileFaults, NoteFile};
 pub use board_assets::Opening;
 pub use finding::{LinkTarget, LinkingNote, LinksFrom};
 pub use folder::TRASH_FOLDER;

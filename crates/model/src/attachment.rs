@@ -9,6 +9,11 @@ pub const ATTACHMENTS_HEADING: &str = "## Attachments";
 pub const ATTACHMENTS_FOLDER: &str = "files";
 const UNENCODED: &[u8] = b"-._~";
 const LABEL_BRACKETS: [char; 2] = ['[', ']'];
+const LINK_OPENING: &str = "](";
+const LINK_CLOSING: char = ')';
+const ANGLE_OPENING: char = '<';
+const ANGLE_CLOSING: char = '>';
+const HERE: &str = "./";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotAnAttachment {
@@ -106,6 +111,49 @@ fn list_under(lines: &mut Vec<String>, heading: usize, new_lines: Vec<String>) {
     lines.splice(at..at, inserted);
 }
 
+fn decoded(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' {
+            out.push(u8::from_str_radix(text.get(at + 1..at + 3)?, 16).ok()?);
+            at += 3;
+        } else {
+            out.push(bytes[at]);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+#[must_use]
+pub fn attachment_links(body: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    let mut rest = body;
+    while let Some(at) = rest.find(LINK_OPENING) {
+        rest = &rest[at + LINK_OPENING.len()..];
+        let (target, closing) = match rest.strip_prefix(ANGLE_OPENING) {
+            Some(inner) => (inner, ANGLE_CLOSING),
+            None => (rest, LINK_CLOSING),
+        };
+        let end = target
+            .find(|c: char| c == closing || (closing == LINK_CLOSING && c.is_whitespace()))
+            .unwrap_or(target.len());
+        let written = target[..end].trim_start_matches(HERE);
+        let in_the_files = written
+            .strip_prefix(ATTACHMENTS_FOLDER)
+            .is_some_and(|after| after.starts_with('/'));
+        if in_the_files
+            && let Some(path) = decoded(written)
+            && !found.contains(&path)
+        {
+            found.push(path);
+        }
+    }
+    found
+}
+
 #[cfg(test)]
 mod tests {
     use alloc::vec;
@@ -118,6 +166,23 @@ mod tests {
 
     fn entries(texts: &[&str]) -> Vec<String> {
         texts.iter().map(ToString::to_string).collect()
+    }
+
+    #[test]
+    fn the_attachments_a_body_links_to_are_found_decoded_and_once_each() {
+        let body = "See [report](files/n1/my%20report.pdf), ![plan](./files/n1/plan.png \"Plan\"),\n[again](<files/n1/my report.pdf>) and [site](garden/files/x) or [notes](files-old/a/b).\n[folder](files/n1/proto/)";
+        assert_eq!(
+            attachment_links(body),
+            [
+                "files/n1/my report.pdf",
+                "files/n1/plan.png",
+                "files/n1/proto/"
+            ]
+        );
+        assert_eq!(
+            attachment_links("[bad](files/n1/%zz)"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

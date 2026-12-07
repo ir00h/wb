@@ -1,5 +1,22 @@
 use serde_json::{Value, json};
-use wb_model::{Invalid, LayoutKey, LayoutSetting, adjusted, describe, layout_setting, tidied};
+use wb_model::{
+    Invalid, LayoutKey, LayoutSetting, adjusted, describe, layout_setting, tidied, unreadable,
+};
+
+#[test]
+fn the_keys_whose_values_the_app_ignores_are_named_in_alphabetical_order() {
+    let layout = json!({
+        "view": "tiles",
+        "arrange": "grid",
+        "columns": 0,
+        "width": {"size": "huge"},
+        "height": {"size": "fit", "min": 10},
+        "colour": "red"
+    });
+    assert_eq!(unreadable(&layout), ["columns", "view", "width"]);
+    assert!(unreadable(&json!({"arrange": "row", "cardColumns": 12})).is_empty());
+    assert!(unreadable(&json!("grid")).is_empty());
+}
 
 fn set(key: LayoutKey, text: &str) -> LayoutSetting {
     layout_setting(key, text).expect("a setting")

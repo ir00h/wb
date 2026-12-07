@@ -38,7 +38,7 @@ mod workspace_edit;
 
 pub use attachment::{
     ATTACHMENTS_FOLDER, ATTACHMENTS_HEADING, NotAnAttachment, attachment_entry, attachment_link,
-    attachment_parts, with_attachments_listed,
+    attachment_links, attachment_parts, with_attachments_listed,
 };
 pub use base64::Base64Bytes;
 pub use board_calls::{
@@ -76,6 +76,7 @@ pub use history::{Author, Event, HISTORY_FOLDER, History, IDLE_MS, Version, Vers
 pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId, SectionId};
 pub use layout::{
     LayoutKey, LayoutSetting, MAX_COLUMNS, MAX_SIZE, adjusted, describe, layout_setting, tidied,
+    unreadable,
 };
 pub use links::{Link, links_in};
 pub use merge::{MergeDraft, Merged, has_conflicts, merge_lines};

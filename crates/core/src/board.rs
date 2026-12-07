@@ -26,6 +26,7 @@ use crate::workspace::Workspace;
 use crate::{canvas, config, ids};
 
 mod attach;
+mod checkup;
 mod config_file;
 mod copies;
 mod crossing;
@@ -36,6 +37,8 @@ mod tags;
 mod template;
 mod versions;
 mod whole;
+
+pub use checkup::{AttachmentFault, FileFaults};
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {
     let path = folder.join(BOARD_FILE);

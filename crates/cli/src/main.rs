@@ -2,6 +2,7 @@ mod archive;
 mod attach;
 mod board;
 mod context;
+mod doctor;
 mod error;
 mod git;
 mod layout;
@@ -202,6 +203,11 @@ enum Command {
         #[command(flatten)]
         filter: note::FilterArgs,
     },
+    #[command(
+        about = "Check a board for broken links, unknown sections, duplicate ids and other problems",
+        long_about = doctor::LONG_ABOUT
+    )]
+    Doctor(doctor::DoctorArgs),
 }
 
 fn main() -> ExitCode {
@@ -219,6 +225,7 @@ fn main() -> ExitCode {
                 Command::Note(command) => note::run(&cx, command),
                 Command::Tag(command) => tag::run(&cx, command),
                 Command::Context(args) => return overview::run(&cx, &args),
+                Command::Doctor(args) => return doctor::run(&cx, &args),
                 Command::Archive(args) => archive::run(&cx, args),
                 Command::Attach(args) => attach::run(&cx, &args),
                 Command::Links { note } => {
