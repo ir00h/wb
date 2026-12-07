@@ -24,7 +24,12 @@ export type Key =
   | "KeyA"
   | "Slash"
   | "BracketRight"
-  | "KeyQ";
+  | "KeyQ"
+  | "KeyZ"
+  | "KeyK"
+  | "KeyG"
+  | "KeyN"
+  | "Backslash";
 
 export type Modifier = "Meta" | "Control" | "Alt" | "Shift";
 
