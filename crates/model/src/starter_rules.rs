@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::BoardConfig;
 use crate::id::SectionId;
 use crate::sections::{SectionNode, SectionTree};
+use crate::text;
 
 pub const STARTER_RULES_TITLE: &str = "Rules for this board";
 const BRANCH_TAG: &str = "branch";
@@ -102,6 +103,20 @@ pub fn starter_rules(config: &BoardConfig) -> StarterRules {
     }
 }
 
+#[must_use]
+pub fn rules_heading(text: &str) -> (Option<String>, String) {
+    let text = text.trim_start_matches(['\n', '\r']);
+    let (first, rest) = text.split_once('\n').unwrap_or((text, ""));
+    match first
+        .strip_prefix("# ")
+        .map(text::trim)
+        .filter(|title| !title.is_empty())
+    {
+        Some(title) => (Some(title.to_owned()), rest.trim_matches('\n').to_owned()),
+        None => (None, text.trim_end().to_owned()),
+    }
+}
+
 struct Roles {
     default: Option<SectionId>,
     archive: Option<SectionId>,
@@ -187,6 +202,22 @@ mod tests {
         let review = rules.body.find("**In review**").expect("review");
         let archive = rules.body.find("**Archive**").expect("archive");
         assert!(inbox < review && review < archive);
+    }
+
+    #[test]
+    fn a_heading_on_the_first_line_is_the_title_of_the_rules() {
+        assert_eq!(
+            rules_heading("# How we work\n\n- one\n"),
+            (Some("How we work".to_owned()), "- one".to_owned())
+        );
+        assert_eq!(
+            rules_heading("- one\n- two\n"),
+            (None, "- one\n- two".to_owned())
+        );
+        assert_eq!(
+            rules_heading("## Not a title\n"),
+            (None, "## Not a title".to_owned())
+        );
     }
 
     #[test]

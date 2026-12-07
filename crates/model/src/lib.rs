@@ -31,6 +31,7 @@ mod sections;
 mod shown_history;
 mod starter_rules;
 mod tag;
+mod template;
 pub mod text;
 mod wire;
 mod workspace_edit;
@@ -93,8 +94,12 @@ pub use section_path::{
 };
 pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
 pub use shown_history::{MergeRefusal, NoteVersion, ShownHistory};
-pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, starter_rules};
+pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, rules_heading, starter_rules};
 pub use tag::{EmptyTag, LookAlike, Tag, first_look_alike};
+pub use template::{
+    Applied, BUILT_IN_TEMPLATES, Template, TemplateSection, TemplateTag, apply_template,
+    is_template_name, parse_template,
+};
 pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,
     KeysEdit, NoteCard, NoteDraft, NoteEdit, Op, Outcome, Place, TagHue, TagsChange, diff,

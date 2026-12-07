@@ -9,6 +9,22 @@ use crate::finding::Finding;
 
 pub const NEVER_CROSSES: &[(&str, &str)] = &[
     (
+        "Template",
+        "a board template is read from its file by wb, which applies it to the board's config",
+    ),
+    (
+        "TemplateTag",
+        "a coloured tag inside a board template, which wb reads from its file",
+    ),
+    (
+        "TemplateSection",
+        "a section inside a board template, which wb reads from its file",
+    ),
+    (
+        "Applied",
+        "what a template added to a board, which wb prints",
+    ),
+    (
         "MoveRecord",
         "the record of a move between boards that is not finished, kept in the workspace's lock folder",
     ),

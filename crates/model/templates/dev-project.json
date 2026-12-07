@@ -1,0 +1,28 @@
+{
+  "description": "A project's documents from coding agents: plans, specs, reviews and reports, with sections as their status and every note tagged with the branch it came from.",
+  "tags": [
+    { "name": "plan", "hue": 210 },
+    { "name": "spec", "hue": 250 },
+    { "name": "research", "hue": 180 },
+    { "name": "review", "hue": 320 },
+    { "name": "report", "hue": 285 },
+    { "name": "handoff", "hue": 0 },
+    { "name": "ticket", "hue": 95 },
+    { "name": "decision", "hue": 140 },
+    { "name": "question", "hue": 36 },
+    { "name": "session" }
+  ],
+  "sections": [
+    { "name": "Inbox", "note": "New notes land here", "hue": 200 },
+    { "name": "Draft", "note": "Still being written", "hue": 280 },
+    { "name": "In review", "note": "Waiting for me", "hue": 30 },
+    { "name": "Approved", "note": "Go ahead", "hue": 100 },
+    { "name": "In progress", "note": "Being built", "hue": 330 },
+    { "name": "Done", "note": "Finished", "hue": 140 },
+    { "name": "Archive", "note": "Out of the way; wb archive moves notes here", "hue": 250 }
+  ],
+  "defaultSection": "Inbox",
+  "archiveSection": "Archive",
+  "autoTags": ["branch"],
+  "rules": "# How we work on this board\n\nThis board holds the documents coding agents write for this project. The sections are statuses: a note moves from left to right as the work behind it goes ahead. These rules come before the generic whiteboard skill wherever the two differ.\n\n## Sections\n\n- **Inbox**: every new document lands here. Agents put new notes here and nowhere else.\n- **Draft**: still being written, not ready for me to read. A note goes here only when I ask for a draft first.\n- **In review**: complete and waiting for me to read it and decide.\n- **Approved**: I agreed to it, so it may be built.\n- **In progress**: being built right now.\n- **Done**: built and merged.\n- **Archive**: out of the way. Notes get here through `wb archive` only.\n\n## Who moves a note where\n\n- Agents put new documents in Inbox.\n- Only I move a note to Approved. Never move a note there yourself, also not when the work looks finished.\n- An agent that starts implementing an approved note may move it to In progress, and to Done once the work is merged. Say so in the reply.\n- Every other move happens only when I ask for it.\n- Never delete a note. Archive only when I ask, and run `wb archive --merged --dry-run` first.\n\n## Tags\n\nEvery note carries exactly one type tag:\n\n- `plan`: how something will be built, before it is built.\n- `spec`: what something must do: requirements and acceptance criteria.\n- `research`: what was found out: options compared, sources read, measurements.\n- `review`: a review of code, a plan or a design, with its findings.\n- `report`: what was done or what happened: a test run, an investigation, a summary of work.\n- `handoff`: where the work stands, for whoever picks it up next.\n- `ticket`: a snapshot of a ticket from the tracker.\n- `decision`: a decision taken, with its reasons and the options left out.\n- `question`: a question for me that blocks or shapes the work.\n- `session`: notes from a working session that fit no other type.\n\n`branch/<name>` tags are added automatically by `wb note add`: the branch the note was written on. Never add or remove them by hand.\n\n## Writing notes\n\n- Update the note on a subject instead of adding a second one: `wb search` and `wb context` first.\n- Link related notes with `[[id]]`: the spec a plan builds on, the plan a review is about.\n- A question for me is a note of its own, tagged `question`, not a line inside another note.\n- When I state a convention for this board, add it to these rules (`wb rules edit --append`) and tell me."
+}

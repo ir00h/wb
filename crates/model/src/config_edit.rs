@@ -2,7 +2,9 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Number, Value};
+
+use crate::config::TagColour;
 
 const SECTION_KEYS: [&str; 5] = ["id", "name", "parent", "note", "hue"];
 const TAG_KEYS: [&str; 2] = ["name", "hue"];
@@ -128,6 +130,17 @@ fn without_empty(entry: &Map<String, Value>) -> Map<String, Value> {
         }
     }
     out
+}
+
+pub(crate) fn starting_tag_colours() -> Vec<TagColour> {
+    STARTING_TAG_COLOURS
+        .iter()
+        .map(|(name, hue)| TagColour {
+            name: (*name).to_owned(),
+            hue: hue.map(Number::from),
+            extra: Map::new(),
+        })
+        .collect()
 }
 
 fn starting_tags() -> Vec<Value> {

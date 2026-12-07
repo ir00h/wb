@@ -1,0 +1,10 @@
+{
+  "description": "Three columns for work: to do, doing and done.",
+  "sections": [
+    { "name": "To do", "hue": 200 },
+    { "name": "Doing", "hue": 30 },
+    { "name": "Done", "hue": 140 }
+  ],
+  "defaultSection": "To do",
+  "rules": "# How we work on this board\n\nOne note per piece of work, in three columns. These rules come before the generic whiteboard skill wherever the two differ.\n\n- **To do**: not started. New notes land here.\n- **Doing**: being worked on now. Move a note here when you start on it, and say so.\n- **Done**: finished. Move a note here when the work is finished, and say so.\n- Update the note of a piece of work instead of adding a second one.\n- Never delete a note."
+}
