@@ -92,6 +92,57 @@ function outsideChanges(before: Board, after: Board): OutsideChange[] {
   return changes;
 }
 
+const SAVED_CARD_FIELDS = [
+  "x",
+  "y",
+  "w",
+  "unplaced",
+  "deleted",
+  "section",
+  "sectionPath",
+  "kind",
+  "tags",
+  "title",
+  "body",
+  "source",
+  "board",
+  "extra",
+  "stack",
+  "order",
+] as const satisfies readonly (keyof Card)[];
+
+const SAVED_BOARD_PARTS = [
+  "sections",
+  "view",
+  "ui",
+  "configSections",
+] as const satisfies readonly (keyof Board)[];
+
+const byKey = (_key: string, value: unknown): unknown =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value;
+
+const sameJson = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a, byKey) === JSON.stringify(b, byKey);
+
+const sameCard = (card: Card, was: Card | undefined): boolean =>
+  was !== undefined && SAVED_CARD_FIELDS.every((key) => sameJson(card[key], was[key]));
+
+function changesSince(board: Board, copy: Board | undefined): Partial<Board> {
+  if (!copy) return board;
+  const changes: Partial<Board> = {
+    ...(board.version === undefined ? {} : { version: board.version }),
+    name: board.name,
+    cards: Object.fromEntries(
+      Object.entries(board.cards).filter(([id, card]) => !sameCard(card, copy.cards[id])),
+    ),
+  };
+  for (const part of SAVED_BOARD_PARTS)
+    if (!sameJson(board[part], copy[part])) Object.assign(changes, { [part]: board[part] });
+  return changes;
+}
+
 function remembered(board: Board): Board {
   const kept = structuredClone(board);
   for (const [id, card] of Object.entries(kept.cards)) if (card.copying) delete kept.cards[id];
@@ -256,15 +307,17 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
         return board;
       }),
 
-    saveBoard: (id, board) =>
-      inTurn(() =>
+    saveBoard: (id, board) => {
+      const copy = cache.get(id);
+      return inTurn(() =>
         written("save", async () => {
           const problem = unreadable.get(id);
           if (problem !== undefined) throw new ShellError(problem);
-          await ask("saveBoard", { board: boardId(id), content: board });
+          await ask("saveBoard", { board: boardId(id), content: changesSince(board, copy) });
           cache.set(id, remembered(board));
         }),
-      ),
+      );
+    },
 
     loadConfig: async (board) =>
       (await ask("loadConfig", { board: boardId(board) })) as BoardConfig | null,

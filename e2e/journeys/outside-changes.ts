@@ -12,6 +12,7 @@ import {
   launchGarden,
   noteFile,
   noteSays,
+  noteText,
   openEditor,
   readBoard,
   SHOWN_WAIT,
@@ -22,6 +23,7 @@ import { addNote, BOARD, wb } from "../garden.ts";
 const SHOWN_WITHIN_MS = 20_000;
 const MINE = " Typed in the window.";
 const THEIRS = "Written by another program.";
+const UNTOUCHED = "Written by another program while the window typed elsewhere.";
 
 type History = { readonly versions: readonly { readonly v: string }[] };
 
@@ -100,6 +102,7 @@ export const outsideChanges: Journey = {
     await openEditor(app, typedIn);
     await caretAtEndOfBody(app, `[data-editor="${typedIn}"]`);
     await app.typeText(MINE);
+    await writeBodyAsAnotherProgram(workspace, notes.tomato, UNTOUCHED);
     await writeBodyAsAnotherProgram(workspace, typedIn, THEIRS);
     await noteSays(workspace, typedIn, /Typed in the window\./);
     const shown = await editorText(app, typedIn);
@@ -108,6 +111,12 @@ export const outsideChanges: Journey = {
       `the editor lost the typed text when the note changed outside: ${JSON.stringify(shown)}`,
     );
     await app.press("Escape");
+    await allSaved(app);
+    assert.equal(
+      (await noteText(workspace, notes.tomato)).trim().split("\n").at(-1),
+      UNTOUCHED,
+      "the window's save undid another program's edit of a note the window did not touch",
+    );
     const bodies = await versionBodies(workspace, typedIn);
     assert.ok(
       bodies.includes(THEIRS),

@@ -604,3 +604,125 @@ fn a_config_edit_while_a_rename_is_unfinished_colours_the_new_name() {
     assert!(config.retags.is_empty());
     assert_eq!(tags_of(&board, HEAP_FILE), ["task"]);
 }
+
+const PEAS: &str = "ncffqm3";
+const OUTSIDE_BODY: &str = "Eight plants, staked in May.";
+const WINDOW_BODY: &str = "Six plants, caged, not staked.";
+
+fn edit_from_outside(board: &Board) {
+    let path = board.folder().join(TOMATO_FILE);
+    let text = fs::read_to_string(&path).expect("tomato note");
+    let edited = text.replace(
+        "Six plants along the south fence. Stake them in June.",
+        OUTSIDE_BODY,
+    );
+    assert_ne!(edited, text);
+    fs::write(&path, edited).expect("tomato note written");
+    fs::remove_file(board.folder().join(BASIL_FILE)).expect("basil note removed");
+}
+
+fn only(loaded: &Value, ids: &[&str]) -> Value {
+    let mut handed = loaded.clone();
+    let cards = handed["cards"].as_object_mut().expect("cards");
+    cards.retain(|id, _| ids.contains(&id.as_str()));
+    handed.as_object_mut().expect("board").remove("sections");
+    handed
+}
+
+#[test]
+fn a_save_without_cards_or_sections_changes_no_file() {
+    let (scratch, board) = garden_copy("whole-nothing-handed");
+    let loaded = board.whole().expect("loaded");
+    edit_from_outside(&board);
+    let before = seen(scratch.path());
+    board.save_whole(&only(&loaded, &[])).expect("saved");
+    assert_eq!(
+        outside_the_locks(changed(&before, &seen(scratch.path()))),
+        BTreeSet::new()
+    );
+}
+
+#[test]
+fn a_save_of_some_cards_leaves_the_other_notes_and_their_entries_alone() {
+    let (scratch, board) = garden_copy("whole-some-handed");
+    let mut loaded = board.whole().expect("loaded");
+    edit_from_outside(&board);
+    let stored = board_file(&board);
+    loaded["cards"][PEAS]["x"] = json!(480);
+    let before = seen(scratch.path());
+    board.save_whole(&only(&loaded, &[PEAS])).expect("saved");
+    assert_eq!(
+        outside_the_locks(changed(&before, &seen(scratch.path()))),
+        BTreeSet::from([format!("{GARDEN}/{BOARD_FILE}")])
+    );
+    let written = board_file(&board);
+    assert_eq!(written["cards"][PEAS]["x"].as_f64(), Some(480.0));
+    for id in [TOMATO, BASIL] {
+        assert_eq!(written["cards"][id], stored["cards"][id], "{id}");
+    }
+    assert_eq!(written["sections"], stored["sections"]);
+    assert_eq!(
+        note_named(&board, TOMATO_FILE).body.lines().next(),
+        Some(OUTSIDE_BODY)
+    );
+    assert_eq!(file_of(&board, BASIL), None);
+}
+
+#[test]
+fn a_section_frame_goes_only_when_the_sections_handed_over_lack_it() {
+    let (_scratch, board) = garden_copy("whole-sections-handed");
+    let loaded = board.whole().expect("loaded");
+    let frames = board_file(&board)["sections"].clone();
+    assert!(frames.get(BEDS).is_some());
+    board
+        .save_whole(&only(&loaded, &[]))
+        .expect("saved without sections");
+    assert_eq!(board_file(&board)["sections"], frames);
+    let mut without_beds = only(&loaded, &[]);
+    let mut sections = loaded["sections"].clone();
+    sections.as_object_mut().expect("sections").remove(BEDS);
+    without_beds["sections"] = sections;
+    board.save_whole(&without_beds).expect("saved without beds");
+    let written = board_file(&board)["sections"].clone();
+    assert!(written.get(BEDS).is_none());
+    assert_eq!(
+        written.as_object().expect("sections").len(),
+        frames.as_object().expect("sections").len() - 1
+    );
+}
+
+#[test]
+fn the_window_text_wins_over_an_outside_edit_which_stays_a_version() {
+    let (_scratch, board) = garden_copy("whole-both-changed");
+    let mut loaded = board.whole().expect("loaded");
+    edit_from_outside(&board);
+    let body = loaded["cards"][TOMATO]["body"]
+        .as_str()
+        .expect("body")
+        .replace(
+            "Six plants along the south fence. Stake them in June.",
+            WINDOW_BODY,
+        );
+    loaded["cards"][TOMATO]["body"] = json!(body);
+    board.save_whole(&only(&loaded, &[TOMATO])).expect("saved");
+    assert_eq!(
+        note_named(&board, TOMATO_FILE).body.lines().next(),
+        Some(WINDOW_BODY)
+    );
+    let id = NoteId::parse(TOMATO).expect("note id");
+    let versions = board.note_history(&id).expect("history").versions;
+    let bodies: Vec<String> = versions
+        .iter()
+        .map(|version| board.note_version(&id, &version.v).expect("version").body)
+        .collect();
+    assert!(
+        bodies.iter().any(|body| body.starts_with(OUTSIDE_BODY)),
+        "{bodies:?}"
+    );
+    assert!(
+        bodies
+            .last()
+            .is_some_and(|body| body.starts_with(WINDOW_BODY)),
+        "{bodies:?}"
+    );
+}

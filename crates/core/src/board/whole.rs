@@ -447,7 +447,7 @@ struct SavedSection {
 struct Saved {
     version: Option<u32>,
     cards: Vec<SavedCard>,
-    sections: Vec<SavedSection>,
+    sections: Option<Vec<SavedSection>>,
     view: Option<Entry>,
     kept: Vec<(&'static str, Value)>,
 }
@@ -487,11 +487,17 @@ impl Saved {
                 cards.push(read_card(id, card)?);
             }
         }
-        let mut sections = Vec::new();
-        for (id, section) in object(board.get(SECTIONS), SECTIONS)? {
-            let section = object(Some(section), &format!("section {id}"))?;
-            sections.push(read_section(id, section)?);
-        }
+        let sections = match board.get(SECTIONS) {
+            None => None,
+            sent => Some(
+                object(sent, SECTIONS)?
+                    .iter()
+                    .map(|(id, section)| {
+                        read_section(id, object(Some(section), &format!("section {id}"))?)
+                    })
+                    .collect::<Result<Vec<_>, Error>>()?,
+            ),
+        };
         Ok(Saved {
             version: board
                 .get("version")
@@ -553,25 +559,8 @@ impl Saved {
                 set_text(entry, NOTE_SECTION, Some(&card.section_line()));
             }
         }
-        let Some(sections) = object_at(&mut file.extra, SECTIONS) else {
-            return;
-        };
-        sections.retain(|id, _| self.sections.iter().any(|kept| kept.id.as_str() == id));
-        for section in &self.sections {
-            let Some(entry) = object_at(sections, section.id.as_str()) else {
-                continue;
-            };
-            set_text(entry, "name", Some(&section.name));
-            if text(entry.get("note")).unwrap_or_default() != section.note {
-                entry.insert("note".to_owned(), Value::from(section.note.as_str()));
-            }
-            set_text(entry, "parent", section.parent.as_deref());
-            if let Some(hue) = section.hue {
-                set_number(entry, "hue", hue);
-            }
-            for (key, value) in FRAME_KEYS.iter().zip(section.frame) {
-                set_number(entry, key, value);
-            }
+        if let Some(sent) = &self.sections {
+            lay_out_sections(file, sent);
         }
         if let Some(view) = &self.view
             && let Some(entry) = object_at(&mut file.extra, VIEW)
@@ -590,6 +579,29 @@ impl Saved {
             {
                 file.extra.insert((*key).to_owned(), value.clone());
             }
+        }
+    }
+}
+
+fn lay_out_sections(file: &mut BoardFile, sent: &[SavedSection]) {
+    let Some(sections) = object_at(&mut file.extra, SECTIONS) else {
+        return;
+    };
+    sections.retain(|id, _| sent.iter().any(|kept| kept.id.as_str() == id));
+    for section in sent {
+        let Some(entry) = object_at(sections, section.id.as_str()) else {
+            continue;
+        };
+        set_text(entry, "name", Some(&section.name));
+        if text(entry.get("note")).unwrap_or_default() != section.note {
+            entry.insert("note".to_owned(), Value::from(section.note.as_str()));
+        }
+        set_text(entry, "parent", section.parent.as_deref());
+        if let Some(hue) = section.hue {
+            set_number(entry, "hue", hue);
+        }
+        for (key, value) in FRAME_KEYS.iter().zip(section.frame) {
+            set_number(entry, key, value);
         }
     }
 }

@@ -85,7 +85,8 @@ function fakeShell() {
     listBoards: async () => ({ boards: structuredClone(disk.boards) }),
     loadBoard: async () => structuredClone(disk.board),
     saveBoard: async ({ content }) => {
-      disk.board = structuredClone(content as Board);
+      const { cards, ...parts } = structuredClone(content as Partial<Board>);
+      disk.board = { ...disk.board, ...parts, cards: { ...disk.board.cards, ...cards } };
       return null;
     },
     loadConfig: async () => null,
@@ -206,7 +207,11 @@ describe("desktopBackend calls", () => {
       [() => backend.workspacePath(), "workspacePath", null],
       [() => backend.listBoards(), "listBoards", null],
       [() => backend.loadBoard(GARDEN), "loadBoard", { board: GARDEN }],
-      [() => backend.saveBoard(GARDEN, board), "saveBoard", { board: GARDEN, content: board }],
+      [
+        () => backend.saveBoard(GARDEN, board),
+        "saveBoard",
+        { board: GARDEN, content: { version: 2, name: "Garden", cards: {} } },
+      ],
       [() => backend.loadConfig(GARDEN), "loadConfig", { board: GARDEN }],
       [() => backend.updateConfig(GARDEN, edit), "updateConfig", { board: GARDEN, edit }],
       [() => backend.createBoard(GARDEN, "Shed"), "createBoard", { parent: GARDEN, name: "Shed" }],
@@ -389,7 +394,7 @@ describe("desktopBackend calls", () => {
     await backend.saveBoard(GARDEN, shed);
     expect(sentLast(shell.sent)).toEqual({
       kind: "saveBoard",
-      args: { board: GARDEN, content: shed },
+      args: { board: GARDEN, content: { version: 2, name: "Garden", cards: {} } },
     });
   });
 
@@ -435,6 +440,44 @@ describe("desktopBackend calls", () => {
     shell.emit("boardHealth", { board: id(GARDEN), problem: null });
     await backend.saveBoard(GARDEN, board);
     expect(shell.sent.map((sent) => sent.kind)).toEqual(["saveBoard"]);
+  });
+});
+
+describe("desktopBackend saves", () => {
+  it("hands over only the cards the window changed since its copy of the board", async () => {
+    const { shell, backend } = harness();
+    const board = await backend.loadBoard(GARDEN);
+    shell.disk.board.cards.n2 = card("Seed order", { tags: ["shop"], body: "Peas", created: 2 });
+    delete shell.disk.board.cards.n1;
+    board.cards.c9 = card("Compost", { x: 300 });
+    await backend.saveBoard(GARDEN, board);
+    expect(sentLast(shell.sent)?.args).toEqual({
+      board: GARDEN,
+      content: { version: 2, name: "Garden", cards: { c9: card("Compost", { x: 300 }) } },
+    });
+    expect(shell.disk.board.cards.n2?.body).toBe("Peas");
+    expect(shell.disk.board.cards.n1).toBeUndefined();
+  });
+
+  it("hands over a card that moved, was resized or deleted, and every section once one changed", async () => {
+    const { shell, backend } = harness();
+    const board = await backend.loadBoard(GARDEN);
+    const moved = structuredClone(board);
+    moved.cards.n1 = { ...card("Plant list", { sectionPath: "Beds", created: 1 }), x: 40, w: 320 };
+    moved.cards.n2 = { ...card("Seed order", { tags: ["shop"], created: 2 }), deleted: true };
+    moved.sections.s2 = { name: "Harvest", note: "", hue: 30, x: 500, y: 0, w: 300, h: 200 };
+    moved.view = { x: 10, y: 20, zoom: 2 };
+    await backend.saveBoard(GARDEN, moved);
+    const sent = sentLast(shell.sent)?.args as { content: Partial<Board> };
+    expect(Object.keys(sent.content.cards ?? {}).sort()).toEqual(["n1", "n2"]);
+    expect(sent.content.sections).toEqual(moved.sections);
+    expect(sent.content.view).toEqual({ x: 10, y: 20, zoom: 2 });
+    expect(sent.content.ui).toBeUndefined();
+    await backend.saveBoard(GARDEN, moved);
+    expect(sentLast(shell.sent)?.args).toEqual({
+      board: GARDEN,
+      content: { version: 2, name: "Garden", cards: {} },
+    });
   });
 });
 
