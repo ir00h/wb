@@ -6,13 +6,14 @@ use clap::Args;
 use serde::Serialize;
 use serde_json::Value;
 use wb_core::NoteFile;
-use wb_model::{BoardConfig, Note, SectionId, SectionPath, SectionTree, Tag, same_section_name};
+use wb_model::{Note, SectionId, SectionPath, Tag, same_section_name};
 
 use crate::context::Context;
 use crate::error::{Result, fail, sentence};
 use crate::git;
 use crate::notes::{self, branch_tag, label, malformed_tag, section_of, tag_names};
 use crate::output::emit;
+use crate::places::Places;
 use crate::section::{self, SectionRow};
 
 const UNLINKED: u8 = 3;
@@ -144,17 +145,6 @@ pub fn run(cx: &Context, args: &ContextArgs) -> Result<ExitCode> {
     }
 }
 
-fn is_within(sections: &SectionTree, id: &SectionId, outer: &SectionId) -> bool {
-    let mut at = Some(id);
-    while let Some(section) = at {
-        if section == outer {
-            return true;
-        }
-        at = sections.parent_of(section);
-    }
-    false
-}
-
 fn in_done(path: Option<&SectionPath>) -> bool {
     path.is_some_and(|path| {
         path.names()
@@ -206,39 +196,6 @@ fn carries(note: &Note, wanted: &[String]) -> bool {
             .iter()
             .any(|carried| carried.as_str() == tag)
     })
-}
-
-struct Places {
-    sections: SectionTree,
-    archive: Option<SectionId>,
-}
-
-impl Places {
-    fn new(config: &BoardConfig) -> Places {
-        let sections = SectionTree::from_config(config);
-        let archive = config
-            .archive_section
-            .as_deref()
-            .and_then(|id| SectionId::parse(id).ok())
-            .filter(|id| sections.contains(id));
-        Places { sections, archive }
-    }
-
-    fn section_of(&self, file: &NoteFile) -> Option<SectionId> {
-        file.note
-            .placement
-            .section
-            .as_ref()
-            .and_then(|path| self.sections.of_note_line(path))
-            .cloned()
-    }
-
-    fn in_archive(&self, file: &NoteFile) -> bool {
-        match (&self.archive, self.section_of(file)) {
-            (Some(archive), Some(id)) => is_within(&self.sections, &id, archive),
-            _ => false,
-        }
-    }
 }
 
 fn grouped(

@@ -34,6 +34,12 @@ pub fn branch_tag(branch: &str) -> Option<String> {
     Tag::new(branch).map(|tag| format!("{BRANCH_NAMESPACE}/{tag}"))
 }
 
+pub fn branch_of(tag: &str) -> Option<&str> {
+    tag.strip_prefix(BRANCH_NAMESPACE)?
+        .strip_prefix('/')
+        .filter(|branch| !branch.is_empty())
+}
+
 pub fn tag_names(note: &Note) -> Vec<String> {
     note.shown_tags().iter().map(ToString::to_string).collect()
 }

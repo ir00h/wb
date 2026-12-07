@@ -1,3 +1,4 @@
+mod archive;
 mod attach;
 mod board;
 mod context;
@@ -9,6 +10,7 @@ mod note;
 mod notes;
 mod output;
 mod overview;
+mod places;
 mod rules;
 mod section;
 mod tag;
@@ -157,6 +159,12 @@ enum Command {
     )]
     Context(ContextArgs),
     #[command(
+        about = archive::ABOUT,
+        long_about = archive::LONG_ABOUT,
+        after_long_help = archive::EXAMPLES
+    )]
+    Archive(archive::ArchiveArgs),
+    #[command(
         about = attach::ABOUT,
         long_about = attach::LONG_ABOUT,
         after_long_help = attach::EXAMPLES
@@ -211,6 +219,7 @@ fn main() -> ExitCode {
                 Command::Note(command) => note::run(&cx, command),
                 Command::Tag(command) => tag::run(&cx, command),
                 Command::Context(args) => return overview::run(&cx, &args),
+                Command::Archive(args) => archive::run(&cx, args),
                 Command::Attach(args) => attach::run(&cx, &args),
                 Command::Links { note } => {
                     output::emit(cx.json, &links::links(&cx, &note)?[..], links::render_links)

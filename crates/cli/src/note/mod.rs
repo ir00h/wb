@@ -19,7 +19,7 @@ use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result};
 use crate::output::emit;
 
-pub use list::{FilterArgs, filtered};
+pub use list::{FilterArgs, NotesFrom, filtered};
 
 const STDIN_PATH: &str = "-";
 

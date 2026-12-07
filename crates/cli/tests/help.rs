@@ -140,6 +140,7 @@ fn the_top_level_help_lists_templates_and_rules_after_tags() {
             "template",
             "rules",
             "context",
+            "archive",
             "attach",
             "links",
             "backlinks",
