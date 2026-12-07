@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { chmod, writeFile } from "node:fs/promises";
+import { chmod, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  allSaved,
   caretAtEndOfBody,
   fitAll,
   launchGarden,
+  layoutSettled,
   noteSays,
   openEditor,
   SHOWN_WAIT,
@@ -82,6 +84,29 @@ export const saveFailure: Journey = {
       "the save state did not read saving while the second try was in flight",
     );
     await noteSays(garden.workspace, note, /^Tomatoes, basil and beans\. And chard\. More\.$/m);
+
+    await app.press("Escape");
+    await app.waitFor(() => document.querySelector("[data-editor]") === null, SHOWN_WAIT);
+    await layoutSettled(app);
+    await allSaved(app);
+    const canvas = join(board, "board.json");
+    const written = await readFile(canvas, "utf8");
+    await writeFile(canvas, "{ not json");
+    const unreadable = await failureShown(app).catch((cause: unknown) => {
+      throw new Error("the window showed nothing when its open board became unreadable", {
+        cause,
+      });
+    });
+    assert.match(
+      unreadable.tip,
+      /^`garden\/board\.json` cannot be read as written/,
+      "the window did not say that the open board cannot be read",
+    );
+    await writeFile(canvas, written);
+    await app.waitFor(
+      () => document.querySelector("[data-save]")?.getAttribute("data-save") === "saved",
+      SHOWN_WAIT,
+    );
     await app.quit();
 
     const unread = await driver.launch({
@@ -102,7 +127,11 @@ export const saveFailure: Journey = {
       });
     assert.match(
       said ?? "",
-      /^The board could not be opened\. .*board\.config\.json.* cannot be read as written/,
+      /^The board could not be opened\. `garden\/board\.config\.json` cannot be read as written/,
+    );
+    assert.ok(
+      !(said ?? "").includes(unread.workspace),
+      `the sentence names the workspace's path on this machine: ${said}`,
     );
     await unread.quit();
   },

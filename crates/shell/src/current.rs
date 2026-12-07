@@ -21,6 +21,14 @@ fn opened(root: &Path) -> Result<Workspace, Error> {
     Ok(Workspace::open(root)?.with_lock_deadline(LOCK_DEADLINE))
 }
 
+pub fn within_workspace(root: &Path, message: &str) -> String {
+    [root.to_path_buf(), canonical(root)]
+        .iter()
+        .fold(message.to_owned(), |shown, root| {
+            shown.replace(&format!("{}/", root.display()), "")
+        })
+}
+
 fn absolute(path: &Path) -> PathBuf {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
 }

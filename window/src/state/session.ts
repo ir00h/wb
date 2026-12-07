@@ -483,6 +483,12 @@ export async function start(): Promise<void> {
   }
 }
 
+function onBoardHealth(boardId: string, problem: string | null): void {
+  if (boardId !== useApp.getState().boardId) return;
+  if (problem !== null) useApp.setState({ save: "error", saveError: problem });
+  else if (useApp.getState().save === "error") saveSoon();
+}
+
 function onNotesChanged(boardId: string, changes: OutsideChange[]): void {
   if (boardId !== useApp.getState().boardId) return;
   void inTurn(async () => {
@@ -507,6 +513,7 @@ backend.onNotesChanged(onNotesChanged);
 backend.onConfigChanged(onConfigChanged);
 backend.onBoardsChanged((boards) => void boardsArrived(boards));
 backend.onBoardRenamed(onBoardRenamed);
+backend.onBoardHealth(onBoardHealth);
 onViewChange(() => useApp.getState().board && saveSoon());
 
 const laidOut = new Map<string, number>();

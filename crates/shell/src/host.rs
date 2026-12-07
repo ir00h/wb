@@ -14,7 +14,7 @@ use wb_model::{
 };
 
 use crate::closing::Closing;
-use crate::current::Current;
+use crate::current::{Current, within_workspace};
 use crate::links::{self, Run};
 use crate::watch::{BoardWatch, Publish};
 
@@ -63,6 +63,13 @@ impl Host {
         }
     }
 
+    fn answer(&self, call: &str, args: Value) -> Result<Value, CallFailure> {
+        dispatch(self, call, args).map_err(|failure| CallFailure {
+            message: within_workspace(self.current.workspace().root(), &failure.message),
+            ..failure
+        })
+    }
+
     fn show_workspace(&self, folder: &Path) -> Result<String, Error> {
         let _in_flight = self.closing.operation();
         let chosen = self.current.choose(folder)?;
@@ -89,7 +96,7 @@ impl Handler for Host {
                 .map(|board| board.id)
                 .ok_or(Error::NoBoardToOpen)?,
         };
-        self.watch.open(workspace.board(&id)?)
+        self.watch.open(workspace.board(&id)?, workspace.root())
     }
 
     fn apply(&self, args: ApplyOp) -> Result<Outcome, Error> {
@@ -112,8 +119,9 @@ impl Handler for Host {
     }
 
     fn load_board(&self, args: OneBoard) -> Result<Value, Error> {
-        let board = self.current.workspace().board(&args.board)?;
-        self.watch.open(board.clone())?;
+        let workspace = self.current.workspace();
+        let board = workspace.board(&args.board)?;
+        self.watch.open(board.clone(), workspace.root())?;
         board.whole()
     }
 
@@ -332,7 +340,7 @@ pub async fn call(
     args: Value,
 ) -> Result<Value, CallFailure> {
     let host = Arc::clone(&host);
-    tauri::async_runtime::spawn_blocking(move || dispatch(host.as_ref(), &call, args))
+    tauri::async_runtime::spawn_blocking(move || host.answer(&call, args))
         .await
         .map_err(|error| {
             CallFailure::from(Error::Io {
@@ -736,5 +744,26 @@ mod tests {
         fs::create_dir_all(&elsewhere).expect("another workspace");
         named.host.show_workspace(&elsewhere).expect("shown");
         assert_eq!(named.answered("namedBoard", Value::Null), Value::Null);
+    }
+
+    #[test]
+    fn a_board_that_cannot_be_opened_is_named_by_its_path_inside_the_workspace() {
+        let scratch = Scratch::new("unreadable");
+        fs::write(
+            scratch.board("garden").folder().join("board.config.json"),
+            "{ not json",
+        )
+        .expect("config broken");
+        let failure = scratch
+            .host
+            .answer("loadBoard", json!({ "board": "garden" }))
+            .expect_err("the board cannot be opened");
+        assert!(
+            failure
+                .message
+                .starts_with("`garden/board.config.json` cannot be read as written"),
+            "{}",
+            failure.message
+        );
     }
 }

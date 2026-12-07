@@ -163,6 +163,7 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
   const configHandlers = new Set<(board: string) => void>();
   const boardsHandlers = new Set<(boards: BoardInfo[]) => void>();
   const renameHandlers = new Set<(board: string, name: string) => void>();
+  const healthHandlers = new Set<(board: string, problem: string | null) => void>();
   const cache = new Map<string, Board>();
   const inFlight = new Set<Promise<unknown>>();
   const lastWriteFailed = { save: false, config: false };
@@ -272,6 +273,7 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
   channel.listen("boardHealth", ({ board, problem }) => {
     if (problem === null) unreadable.delete(board);
     else unreadable.set(board, problem);
+    for (const handler of healthHandlers) handler(board, problem);
   });
 
   function forgetTheWorkspace(): void {
@@ -431,6 +433,11 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
     onBoardRenamed(handler) {
       renameHandlers.add(handler);
       return () => void renameHandlers.delete(handler);
+    },
+
+    onBoardHealth(handler) {
+      healthHandlers.add(handler);
+      return () => void healthHandlers.delete(handler);
     },
   };
 }

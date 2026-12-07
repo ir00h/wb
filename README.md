@@ -76,7 +76,7 @@ Each journey acts through native input (clicks, drags, the wheel, keys and typin
 | `board-folder.ts`      | changes through a hard link, with an old modification time, amid busy writes, and a board folder moved away and back or swapped    |
 | `removed-note.ts`      | a note removed by another program while text is typed in it comes back with that text                                              |
 | `quit.ts`              | typed text survives quit, close and terminate, and a quit that cannot save says so and stays open                                  |
-| `save-failure.ts`      | a failed save says so and keeps the text, and an unreadable `board.config.json` is named                                           |
+| `save-failure.ts`      | a failed save says so and keeps the text, an open board that cannot be read says so until it can, an unreadable config is named    |
 
 With the feature on, setting `WB_AUTOMATION_PORT` makes the shell listen on `127.0.0.1` at that port (`0` lets the system choose) and print `AUTOMATION_LISTENING 127.0.0.1:<port>` once the page has loaded. It answers only requests that carry the token in `WB_AUTOMATION_TOKEN` and refuses requests that carry an `Origin` header, so a web page cannot reach it.
 

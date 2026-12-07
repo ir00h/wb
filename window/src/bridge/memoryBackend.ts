@@ -493,6 +493,10 @@ export function memoryBackend(): Backend {
       return () => renameListeners.delete(handler);
     },
 
+    onBoardHealth() {
+      return () => undefined;
+    },
+
     recheck: async () => {},
 
     async starterRules(board) {

@@ -428,6 +428,19 @@ describe("desktopBackend calls", () => {
     expect(new TextDecoder().decode(fromBase64("Zm9vYmFy"))).toBe("foobar");
   });
 
+  it("tells the window each time a board becomes unreadable or readable again", async () => {
+    const { shell, backend } = harness();
+    const told: [string, string | null][] = [];
+    backend.onBoardHealth((board, problem) => told.push([board, problem]));
+    const problem = "`garden/board.config.json` cannot be read as written: line 1";
+    shell.emit("boardHealth", { board: id(GARDEN), problem });
+    shell.emit("boardHealth", { board: id(GARDEN), problem: null });
+    expect(told).toEqual([
+      [GARDEN, problem],
+      [GARDEN, null],
+    ]);
+  });
+
   it("refuses to save a board the shell reports unreadable, until it is readable again", async () => {
     const { shell, backend } = harness();
     const board = await backend.loadBoard(GARDEN);

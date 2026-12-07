@@ -8,6 +8,8 @@ use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use wb_core::Board;
 use wb_model::{BoardHealth, BoardSnapshot, BoardUpdate, Error, diff};
 
+use crate::current::within_workspace;
+
 const QUIET: Duration = Duration::from_millis(120);
 const LONGEST_WAIT: Duration = Duration::from_millis(500);
 const RECHECK: Duration = Duration::from_secs(2);
@@ -29,6 +31,7 @@ enum Cause {
 
 struct Watched {
     board: Board,
+    root: PathBuf,
     folder: PathBuf,
     sent: BoardSnapshot,
     seen: Fingerprint,
@@ -54,7 +57,7 @@ impl BoardWatch {
         }
     }
 
-    pub fn open(&self, board: Board) -> Result<BoardSnapshot, Error> {
+    pub fn open(&self, board: Board, root: &Path) -> Result<BoardSnapshot, Error> {
         let mut current = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
         *current = None;
         let folder = canonical(board.folder());
@@ -64,6 +67,7 @@ impl BoardWatch {
         let sent = board.snapshot()?;
         *current = Some(Watched {
             board,
+            root: root.to_path_buf(),
             folder,
             sent: sent.clone(),
             seen,
@@ -202,7 +206,7 @@ fn refresh(watched: &mut Watched, cause: Cause, publisher: &impl Publish) {
             }
         }
         Err(error) => {
-            let problem = error.to_string();
+            let problem = within_workspace(&watched.root, &error.to_string());
             if watched.problem.as_ref() != Some(&problem) {
                 watched.problem = Some(problem.clone());
                 publisher.health(BoardHealth {
@@ -289,6 +293,7 @@ mod tests {
         let sent = board.snapshot().expect("snapshot");
         let watched = Arc::new(Mutex::new(Some(Watched {
             board,
+            root: root.clone(),
             seen: fingerprint(&folder),
             folder: folder.clone(),
             sent,
@@ -313,7 +318,10 @@ mod tests {
         std::fs::write(&config, "{ not json").expect("config broken");
         let seen = recorder.wait_for(2);
         assert_eq!(seen.len(), 2, "{seen:?}");
-        assert!(seen[1].starts_with("unreadable: "), "{seen:?}");
+        assert!(
+            seen[1].starts_with("unreadable: `garden/board.config.json` cannot be read as written"),
+            "{seen:?}"
+        );
 
         std::fs::write(&config, "[]").expect("config broken another way");
         let seen = recorder.wait_for(3);

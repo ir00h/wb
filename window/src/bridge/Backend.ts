@@ -58,6 +58,7 @@ export interface Backend {
   renameBoard(id: string, name: string): Promise<void>;
   onBoardsChanged(handler: (boards: BoardInfo[]) => void): () => void;
   onBoardRenamed(handler: (board: string, name: string) => void): () => void;
+  onBoardHealth(handler: (board: string, problem: string | null) => void): () => void;
   recheck(board: string | null): Promise<void>;
 
   starterRules(board: string): Promise<StarterRules>;
