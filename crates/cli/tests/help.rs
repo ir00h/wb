@@ -2,7 +2,7 @@ mod common;
 
 use common::{Scratch, run};
 
-const COMMANDS: [&[&str]; 14] = [
+const COMMANDS: [&[&str]; 19] = [
     &[],
     &["board"],
     &["board", "list"],
@@ -16,6 +16,11 @@ const COMMANDS: [&[&str]; 14] = [
     &["note", "show"],
     &["note", "add"],
     &["note", "edit"],
+    &["tag"],
+    &["tag", "list"],
+    &["tag", "add"],
+    &["tag", "rm"],
+    &["tag", "rename"],
     &["attach"],
 ];
 const EXAMPLES: &str = "Examples:";

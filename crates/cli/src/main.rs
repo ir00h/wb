@@ -9,6 +9,7 @@ mod notes;
 mod output;
 mod overview;
 mod section;
+mod tag;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -20,6 +21,7 @@ use context::Context;
 use note::NoteCommand;
 use overview::ContextArgs;
 use section::SectionCommand;
+use tag::TagCommand;
 
 const ABOUT: &str = "The whiteboard from the command line: boards, sections and notes, written as the files the Whiteboard app reads.";
 
@@ -132,6 +134,8 @@ enum Command {
         about = "List, show, add, edit, move and copy notes, and their versions"
     )]
     Note(NoteCommand),
+    #[command(subcommand, about = "List, colour, remove and rename tags")]
+    Tag(TagCommand),
     #[command(
         about = "Show what is on the board for the current branch, and the open questions: one call at the start of a session",
         long_about = CONTEXT_ABOUT,
@@ -154,6 +158,7 @@ fn main() -> ExitCode {
                 Command::Board(command) => board::run(&cx, command),
                 Command::Section(command) => section::run(&cx, command),
                 Command::Note(command) => note::run(&cx, command),
+                Command::Tag(command) => tag::run(&cx, command),
                 Command::Context(args) => return overview::run(&cx, &args),
                 Command::Attach(args) => attach::run(&cx, &args),
             }

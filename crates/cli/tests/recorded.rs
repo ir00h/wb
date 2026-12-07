@@ -15,6 +15,8 @@ const STEPS: &str = include_str!("recorded.json");
 const SECTION_STEPS: &str = include_str!("recorded_sections.json");
 const BOARD_STEPS: &str = include_str!("recorded_boards.json");
 const MOVE_STEPS: &str = include_str!("recorded_moves.json");
+const TAG_STEPS: &str = include_str!("recorded_tags.json");
+const BRANCH: &str = "Feature/Retry_Queue";
 const CONFIG: &str = "board.config.json";
 
 struct Recorded {
@@ -249,6 +251,17 @@ impl Recorded {
                     .expect("an attachment folder");
                 self.write(&format!("files/{plant}/list.txt"), "beans\n");
             }
+            "give the board automatic tags" => self.change_config(|config| {
+                config["autoTags"] = serde_json::json!(["review", "branch", "Open question"]);
+            }),
+            "make the scratch folder a repository on a branch" => {
+                let made = std::process::Command::new("git")
+                    .args(["init", "-q", "-b", BRANCH])
+                    .arg(self.scratch.path())
+                    .status()
+                    .expect("git runs");
+                assert!(made.success(), "git init failed");
+            }
             other => panic!("no step called {other}"),
         }
     }
@@ -402,4 +415,9 @@ fn the_board_commands_answer_and_write_as_recorded() {
 #[test]
 fn the_moves_to_another_board_answer_and_write_as_recorded() {
     replay("recorded-moves", MOVE_STEPS);
+}
+
+#[test]
+fn the_tag_commands_answer_and_write_as_recorded() {
+    replay("recorded-tags", TAG_STEPS);
 }

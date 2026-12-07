@@ -1,0 +1,296 @@
+[
+  {
+    "run": ["tag", "list"],
+    "answer": "--- stdout\nTAG       NOTES  COLOUR\nplan      1      -\ndecision  0      hue 140\nfeature   0      hue 201\nidea      0      plain\nlesson    0      hue 0\nquestion  0      hue 36\nsession   0      plain\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"name\": \"plan\",\n    \"notes\": 1,\n    \"coloured\": false,\n    \"hue\": null\n  },\n  {\n    \"name\": \"decision\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 140.0\n  },\n  {\n    \"name\": \"feature\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 201.0\n  },\n  {\n    \"name\": \"idea\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  },\n  {\n    \"name\": \"lesson\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 0.0\n  },\n  {\n    \"name\": \"question\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 36.0\n  },\n  {\n    \"name\": \"session\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "add", "Watering", "--hue", "200"],
+    "answer": "--- stdout\nwatering colours its cards with hue 200\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "add", "sowing", "--json"],
+    "answer": "--- stdout\n{\n  \"name\": \"sowing\",\n  \"hue\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "add", "watering", "--hue", "120.5"],
+    "answer": "--- stdout\nwatering colours its cards with hue 120.5\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "add", "plans"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"plans\" is close to the existing tag \"plan\"; use \"plan\", or pass --new-tag if \"plans\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "Plans", "--hue", "10"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"plans\" is close to the existing tag \"plan\"; use \"plan\", or pass --new-tag if \"plans\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "plans", "--new-tag", "--json"],
+    "answer": "--- stdout\n{\n  \"name\": \"plans\",\n  \"hue\": null\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "add", "Bad Tag!"],
+    "answer": "--- stdout\n\n--- stderr\n\"Bad Tag!\" is not a well-formed tag: use lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "pots", "--hue", "400"],
+    "answer": "--- stdout\n\n--- stderr\nA hue is a number from 0 to 360, not 400.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "pots", "--hue", "blue"],
+    "answer": "--- stdout\n\n--- stderr\nerror: invalid value 'blue' for '--hue <HUE>': invalid float literal\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "run": ["tag", "add", "  "],
+    "answer": "--- stdout\n\n--- stderr\nA tag needs a name.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "idea", "--hue", "90"],
+    "answer": "--- stdout\nidea colours its cards with hue 90\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"idea\",\n      \"hue\": 90\n    },\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"watering\",\n      \"hue\": 120.5\n    },\n    {\n      \"name\": \"sowing\"\n    },\n    {\n      \"name\": \"plans\"\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["tag", "list"],
+    "answer": "--- stdout\nTAG       NOTES  COLOUR\nplan      1      -\ndecision  0      hue 140\nfeature   0      hue 201\nidea      0      hue 90\nlesson    0      hue 0\nplans     0      plain\nquestion  0      hue 36\nsession   0      plain\nsowing    0      plain\nwatering  0      hue 120.5\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"name\": \"plan\",\n    \"notes\": 1,\n    \"coloured\": false,\n    \"hue\": null\n  },\n  {\n    \"name\": \"decision\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 140.0\n  },\n  {\n    \"name\": \"feature\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 201.0\n  },\n  {\n    \"name\": \"idea\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 90.0\n  },\n  {\n    \"name\": \"lesson\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 0.0\n  },\n  {\n    \"name\": \"plans\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  },\n  {\n    \"name\": \"question\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 36.0\n  },\n  {\n    \"name\": \"session\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  },\n  {\n    \"name\": \"sowing\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  },\n  {\n    \"name\": \"watering\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 120.5\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rm", "nothing"],
+    "answer": "--- stdout\n\n--- stderr\nThe board has no tag \"nothing\".\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rm", "plan"],
+    "answer": "--- stdout\n\n--- stderr\n\"plan\" is not in the board's config; pass --from-notes to take it off the 1 note carrying it.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rm", "watering"],
+    "answer": "--- stdout\nwatering: removed from the config\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rm", "Sowing", "--json"],
+    "answer": "--- stdout\n{\n  \"name\": \"sowing\",\n  \"config\": true,\n  \"notes\": []\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rm", "nothing", "--from-notes"],
+    "answer": "--- stdout\nnothing: taken off 0 notes\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"idea\",\n      \"hue\": 90\n    },\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"plans\"\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Beans",
+      "--tag",
+      "plan",
+      "--tag",
+      "pots",
+      "--new-tag",
+      "--body",
+      "Climbing.",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"BEANS\",\n  \"path\": \"<tmp>/ws/garden/beans-BEANS.md\",\n  \"board\": \"garden\",\n  \"section\": null,\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": [\n    \"plan\",\n    \"pots\"\n  ]\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "BEANS"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Peas",
+      "--tag",
+      "pots",
+      "--tag",
+      "plan",
+      "--body",
+      "Early.",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"PEAS\",\n  \"path\": \"<tmp>/ws/garden/peas-PEAS.md\",\n  \"board\": \"garden\",\n  \"section\": null,\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": [\n    \"pots\",\n    \"plan\"\n  ]\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "PEAS"
+  },
+  {
+    "run": ["tag", "rename", "plan", "Plan"],
+    "answer": "--- stdout\n\n--- stderr\nThe old and the new name are the same.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rename", "nothing", "crop"],
+    "answer": "--- stdout\n\n--- stderr\nThe board has no tag \"nothing\".\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rename", "plan", "Bad Tag!"],
+    "answer": "--- stdout\n\n--- stderr\n\"Bad Tag!\" is not a well-formed tag: use lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rename", "pots", "plans"],
+    "answer": "--- stdout\npots is now plans; 2 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rename", "plan", "Crop"],
+    "answer": "--- stdout\nplan is now crop; 3 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./beans-BEANS.md\n./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./peas-PEAS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./beans-BEANS.md\n---\nid: BEANS\ntags: [crop, plans]\n---\n\n# Beans\n\nClimbing.\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./peas-PEAS.md\n---\nid: PEAS\ntags: [plans, crop]\n---\n\n# Peas\n\nEarly.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [crop]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nBEANS 3\nCOMPOST 1\nHERBS 1\nPEAS 3\nPLANT 2\nSEED 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"idea\",\n      \"hue\": 90\n    },\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"plans\"\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["tag", "rename", "crop", "harvest", "--json"],
+    "answer": "--- stdout\n{\n  \"from\": \"crop\",\n  \"to\": \"harvest\",\n  \"notes\": [\n    \"BEANS\",\n    \"PEAS\",\n    \"PLANT\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rename", "harvest", "pots"],
+    "answer": "--- stdout\nharvest is now pots; 3 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./beans-BEANS.md\n./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./peas-PEAS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./beans-BEANS.md\n---\nid: BEANS\ntags: [pots, plans]\n---\n\n# Beans\n\nClimbing.\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./peas-PEAS.md\n---\nid: PEAS\ntags: [plans, pots]\n---\n\n# Peas\n\nEarly.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [pots]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nBEANS 5\nCOMPOST 1\nHERBS 1\nPEAS 5\nPLANT 4\nSEED 1\n"
+  },
+  {
+    "run": ["tag", "rename", "idea", "thought"],
+    "answer": "--- stdout\nidea is now thought; 0 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"plans\"\n    },\n    {\n      \"name\": \"thought\",\n      \"hue\": 90\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["tag", "add", "seeds", "--hue", "50"],
+    "answer": "--- stdout\nseeds colours its cards with hue 50\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rename", "thought", "seeds"],
+    "answer": "--- stdout\nthought is now seeds; 0 notes rewritten\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"plans\"\n    },\n    {\n      \"name\": \"seeds\",\n      \"hue\": 50\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["tag", "rm", "pots", "--from-notes"],
+    "answer": "--- stdout\npots: taken off 3 notes\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "disk": "./beans-BEANS.md\n./board.config.json\n./board.json\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./peas-PEAS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n\n## ./beans-BEANS.md\n---\nid: BEANS\ntags: [plans]\n---\n\n# Beans\n\nClimbing.\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./peas-PEAS.md\n---\nid: PEAS\ntags: [plans]\n---\n\n# Peas\n\nEarly.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## versions\nBEANS 6\nCOMPOST 1\nHERBS 1\nPEAS 6\nPLANT 5\nSEED 1\n"
+  },
+  {
+    "run": ["tag", "rm", "plans", "--from-notes", "--json"],
+    "answer": "--- stdout\n{\n  \"name\": \"plans\",\n  \"config\": true,\n  \"notes\": [\n    \"BEANS\",\n    \"PEAS\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"lesson\",\n      \"hue\": 0\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"seeds\",\n      \"hue\": 50\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["tag", "list"],
+    "answer": "--- stdout\nTAG       NOTES  COLOUR\ndecision  0      hue 140\nfeature   0      hue 201\nlesson    0      hue 0\nquestion  0      hue 36\nseeds     0      hue 50\nsession   0      plain\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "list", "--json"],
+    "answer": "--- stdout\n[\n  {\n    \"name\": \"decision\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 140.0\n  },\n  {\n    \"name\": \"feature\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 201.0\n  },\n  {\n    \"name\": \"lesson\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 0.0\n  },\n  {\n    \"name\": \"question\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 36.0\n  },\n  {\n    \"name\": \"seeds\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": 50.0\n  },\n  {\n    \"name\": \"session\",\n    \"notes\": 0,\n    \"coloured\": true,\n    \"hue\": null\n  }\n]\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "seed"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"seed\" is close to the existing tag \"seeds\"; use \"seeds\", or pass --new-tag if \"seed\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "Seed", "--add-tag", "seedss", "--json"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"seed\" is close to the existing tag \"seeds\"; use \"seeds\", or pass --new-tag if \"seed\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "run": ["note", "set", "PLANT", "--add-tag", "seed", "--new-tag"],
+    "answer": "--- stdout\nChanged PLANT: tags seed\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rename", "lesson", "questions"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"questions\" is close to the existing tag \"question\"; use \"question\", or pass --new-tag if \"questions\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "rename", "lesson", "questions", "--new-tag", "--json"],
+    "answer": "--- stdout\n{\n  \"from\": \"lesson\",\n  \"to\": \"questions\",\n  \"notes\": []\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rm", "seed"],
+    "answer": "--- stdout\n\n--- stderr\n\"seed\" is not in the board's config; pass --from-notes to take it off the 1 note carrying it.\n--- exit 1\n"
+  },
+  {
+    "run": ["tag", "add", "seed", "--hue", "10"],
+    "answer": "--- stdout\nseed colours its cards with hue 10\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "run": ["tag", "rm", "seed"],
+    "answer": "--- stdout\nseed: removed from the config\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"seeds\",\n      \"hue\": 50\n    },\n    {\n      \"name\": \"questions\",\n      \"hue\": 0\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ]\n}\n"
+  },
+  {
+    "run": ["note", "add", "--title", "Seedling", "--tag", "Seed", "--body", "x"],
+    "answer": "--- stdout\nSEEDLING\n<tmp>/ws/garden/seedling-SEEDLING.md\n--- stderr\n\n--- exit 0\n",
+    "names": "SEEDLING"
+  },
+  {
+    "run": ["note", "add", "--title", "Two", "--tag", "crops", "--tag", "crop", "--body", "x"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"crop\" is close to the existing tag \"crops\"; use \"crops\", or pass --new-tag if \"crop\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "then": "give the board automatic tags"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Auto",
+      "--tag",
+      "plan",
+      "--new-tag",
+      "--body",
+      "x",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"AUTO\",\n  \"path\": \"<tmp>/ws/garden/auto-AUTO.md\",\n  \"board\": \"garden\",\n  \"section\": null,\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": [\n    \"plan\",\n    \"review\",\n    \"open-question\"\n  ]\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "AUTO"
+  },
+  {
+    "run": ["note", "add", "--title", "Auto2", "--tag", "reviews", "--body", "x"],
+    "answer": "--- stdout\n\n--- stderr\nThe tag \"reviews\" is close to the existing tag \"review\"; use \"review\", or pass --new-tag if \"reviews\" is meant to be a different tag.\n--- exit 1\n"
+  },
+  {
+    "then": "make the scratch folder a repository on a branch"
+  },
+  {
+    "run": ["note", "add", "--title", "Branchy", "--body", "x", "--json"],
+    "answer": "--- stdout\n{\n  \"id\": \"BRANCHY\",\n  \"path\": \"<tmp>/ws/garden/branchy-BRANCHY.md\",\n  \"board\": \"garden\",\n  \"section\": null,\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": [\n    \"review\",\n    \"branch/feature/retry_queue\",\n    \"open-question\"\n  ]\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "BRANCHY"
+  },
+  {
+    "run": [
+      "note",
+      "add",
+      "--title",
+      "Branchy2",
+      "--tag",
+      "branch/feature/retry-queues",
+      "--body",
+      "x",
+      "--json"
+    ],
+    "answer": "--- stdout\n{\n  \"id\": \"BRANCHY2\",\n  \"path\": \"<tmp>/ws/garden/branchy2-BRANCHY2.md\",\n  \"board\": \"garden\",\n  \"section\": null,\n  \"stack\": null,\n  \"order\": null,\n  \"tags\": [\n    \"branch/feature/retry-queues\",\n    \"review\",\n    \"branch/feature/retry_queue\",\n    \"open-question\"\n  ]\n}\n--- stderr\n\n--- exit 0\n",
+    "names": "BRANCHY2"
+  },
+  {
+    "disk": "./auto-AUTO.md\n./beans-BEANS.md\n./board.config.json\n./board.json\n./branchy-BRANCHY.md\n./branchy2-BRANCHY2.md\n./compost-COMPOST.md\n./files/COMPOST/bed map.txt\n./herbs-HERBS.md\n./peas-PEAS.md\n./plant-list-PLANT.md\n./rules-nrules01.md\n./seed-order-SEED.md\n./seedling-SEEDLING.md\n\n## ./auto-AUTO.md\n---\nid: AUTO\ntags: [plan, review, open-question]\n---\n\n# Auto\n\nx\n\n## ./beans-BEANS.md\n---\nid: BEANS\n---\n\n# Beans\n\nClimbing.\n\n## ./branchy-BRANCHY.md\n---\nid: BRANCHY\ntags: [review, branch/feature/retry_queue, open-question]\n---\n\n# Branchy\n\nx\n\n## ./branchy2-BRANCHY2.md\n---\nid: BRANCHY2\ntags: [branch/feature/retry-queues, review, branch/feature/retry_queue, open-question]\n---\n\n# Branchy2\n\nx\n\n## ./compost-COMPOST.md\n---\nid: COMPOST\nsection: Seed trays\n---\n\n# Compost\n\nTurn it.\n\n## ./herbs-HERBS.md\n---\nid: HERBS\nsection: Beds / Spring\n---\n\n# Herbs\n\nBasil.\n\n## ./peas-PEAS.md\n---\nid: PEAS\n---\n\n# Peas\n\nEarly.\n\n## ./plant-list-PLANT.md\n---\nid: PLANT\nsection: Beds\ntags: [seed]\n---\n\n# Plant list\n\nBeans and peas.\n\n## ./rules-nrules01.md\n---\nid: nrules01\nkind: rules\n---\n\n# Rules\n\nBe kind.\n\n## ./seed-order-SEED.md\n---\nid: SEED\n---\n\n# Seed order\n\nOrder early.\n\n## ./seedling-SEEDLING.md\n---\nid: SEEDLING\ntags: [seed]\n---\n\n# Seedling\n\nx\n\n## versions\nAUTO 1\nBEANS 7\nBRANCHY 1\nBRANCHY2 1\nCOMPOST 1\nHERBS 1\nPEAS 7\nPLANT 6\nSEED 1\nSEEDLING 1\n"
+  },
+  {
+    "config": "{\n  \"version\": 1,\n  \"tags\": [\n    {\n      \"name\": \"feature\",\n      \"hue\": 201\n    },\n    {\n      \"name\": \"decision\",\n      \"hue\": 140\n    },\n    {\n      \"name\": \"question\",\n      \"hue\": 36\n    },\n    {\n      \"name\": \"session\"\n    },\n    {\n      \"name\": \"seeds\",\n      \"hue\": 50\n    },\n    {\n      \"name\": \"questions\",\n      \"hue\": 0\n    }\n  ],\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"name\": \"Beds\",\n      \"next\": \"TRAYS\"\n    },\n    {\n      \"id\": \"TRAYS\",\n      \"name\": \"Seed trays\"\n    },\n    {\n      \"id\": \"SPRING\",\n      \"name\": \"Spring\",\n      \"parent\": \"BEDS\",\n      \"next\": \"sgone00\"\n    }\n  ],\n  \"autoTags\": [\n    \"review\",\n    \"branch\",\n    \"Open question\"\n  ]\n}\n"
+  }
+]
