@@ -8,6 +8,7 @@ mod config;
 #[cfg(test)]
 mod crossed_notes;
 mod failure;
+mod finding;
 mod folder;
 #[cfg(test)]
 mod held_sections;

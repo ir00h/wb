@@ -1,4 +1,5 @@
 import type { ApplyOp } from "./ApplyOp";
+import type { Backlink } from "./Backlink";
 import type { BoardHealth } from "./BoardHealth";
 import type { BoardId } from "./BoardId";
 import type { BoardSnapshot } from "./BoardSnapshot";
@@ -20,10 +21,12 @@ import type { OpenLink } from "./OpenLink";
 import type { Outcome } from "./Outcome";
 import type { RenameBoard } from "./RenameBoard";
 import type { SaveBoard } from "./SaveBoard";
+import type { SearchNotes } from "./SearchNotes";
 import type { StarterRules } from "./StarterRules";
 import type { TwoVersions } from "./TwoVersions";
 import type { UpdateConfig } from "./UpdateConfig";
 import type { VersionOfNote } from "./VersionOfNote";
+import type { WorkspaceHit } from "./WorkspaceHit";
 
 export type Calls = {
   listBoards: { args: null, reply: Boards };
@@ -48,6 +51,8 @@ export type Calls = {
   moveHead: { args: VersionOfNote, reply: NoteContent };
   mergeDraft: { args: TwoVersions, reply: MergeDraft };
   mergeVersions: { args: MergeVersions, reply: NoteContent };
+  backlinks: { args: NoteOfBoard, reply: Array<Backlink> };
+  searchNotes: { args: SearchNotes, reply: Array<WorkspaceHit> };
   openBoardFile: { args: OpenBoardFile, reply: FileOpening };
   starterRules: { args: OneBoard, reply: StarterRules };
 };

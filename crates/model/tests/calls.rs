@@ -1,12 +1,13 @@
 use serde_json::{Value, json};
 use wb_model::{
-    ApplyOp, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer, CreateBoard, Error,
-    FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions, NoteCard, NoteContent, NoteId,
-    NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard,
-    SaveBoard, ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, dispatch,
+    ApplyOp, Backlink, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer,
+    CreateBoard, Error, FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions, NoteCard,
+    NoteContent, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile, OpenLink,
+    Outcome, RenameBoard, SaveBoard, SearchNotes, ShownHistory, StarterRules, TwoVersions,
+    UpdateConfig, VersionOfNote, WorkspaceHit, dispatch,
 };
 
-const EVERY_CALL: [&str; 24] = [
+const EVERY_CALL: [&str; 26] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -29,6 +30,8 @@ const EVERY_CALL: [&str; 24] = [
     "moveHead",
     "mergeDraft",
     "mergeVersions",
+    "backlinks",
+    "searchNotes",
     "openBoardFile",
     "starterRules",
 ];
@@ -189,6 +192,31 @@ impl Handler for Garden {
         Ok(content(&args.text))
     }
 
+    fn backlinks(&self, args: NoteOfBoard) -> Result<Vec<Backlink>, Error> {
+        Ok(vec![Backlink {
+            board: "kitchen".to_owned(),
+            id: "n2".to_owned(),
+            title: "Soup".to_owned(),
+            section: None,
+            label: Some(args.note.to_string()),
+        }])
+    }
+
+    fn search_notes(&self, args: SearchNotes) -> Result<Vec<WorkspaceHit>, Error> {
+        Ok(vec![
+            WorkspaceHit {
+                board: "kitchen".to_owned(),
+                board_name: "Kitchen".to_owned(),
+                id: "n2".to_owned(),
+                title: "Soup".to_owned(),
+                section: None,
+                tags: Vec::new(),
+                excerpt: args.text,
+            };
+            usize::try_from(args.limit).expect("a count")
+        ])
+    }
+
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
         Ok(if args.path.contains("setup") {
             FileOpening::Revealed
@@ -346,6 +374,19 @@ fn the_note_tool_calls_take_and_answer_the_window_shapes() {
             json!({ "board": "garden", "note": "n1", "a": "v2", "b": "v3", "text": "both" })
         ),
         json!({ "tags": [], "title": "Plant list", "body": "both", "source": "" })
+    );
+    assert_eq!(
+        answered("backlinks", note.clone()),
+        json!([{ "board": "kitchen", "id": "n2", "title": "Soup", "section": null, "label": "n1" }])
+    );
+    assert_eq!(
+        answered(
+            "searchNotes",
+            json!({ "text": "soup", "except": null, "limit": 2 })
+        )
+        .as_array()
+        .map(Vec::len),
+        Some(2)
     );
     assert_eq!(
         answered(

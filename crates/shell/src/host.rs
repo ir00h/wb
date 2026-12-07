@@ -5,11 +5,12 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 use wb_core::Workspace;
 use wb_model::{
-    ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardId, BoardSettings, BoardSnapshot,
-    BoardUpdate, Boards, CallFailure, Change, CloseAnswer, CreateBoard, Error, FileOpening,
-    Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard, NoteTitles, OneBoard, Op,
-    OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, ShownHistory,
-    StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceOp, dispatch,
+    ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, Backlink, BoardHealth, BoardId, BoardSettings,
+    BoardSnapshot, BoardUpdate, Boards, CallFailure, Change, CloseAnswer, CreateBoard, Error,
+    FileOpening, Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard, NoteTitles,
+    OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, SearchNotes,
+    ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit,
+    WorkspaceOp, dispatch,
 };
 
 use crate::closing::Closing;
@@ -227,6 +228,18 @@ impl Handler for Host {
         self.workspace
             .board(&args.board)?
             .merge_versions(&args.note, &args.a, &args.b, &args.text)
+    }
+
+    fn backlinks(&self, args: NoteOfBoard) -> Result<Vec<Backlink>, Error> {
+        self.workspace.backlinks(&args.board, &args.note)
+    }
+
+    fn search_notes(&self, args: SearchNotes) -> Result<Vec<WorkspaceHit>, Error> {
+        self.workspace.search_notes(
+            &args.text,
+            args.except.as_ref(),
+            usize::try_from(args.limit).unwrap_or(usize::MAX),
+        )
     }
 
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
@@ -454,6 +467,38 @@ mod tests {
             scratch.failure("noteVersion", of(json!({ "v": "v9" }))).0,
             "versionNotFound"
         );
+    }
+
+    #[test]
+    fn backlinks_and_search_reach_the_other_boards() {
+        let scratch = Scratch::new("finding");
+        let beds = add_note(&scratch.board("garden"), "Beds", "tomatoes in rows");
+        let soup = add_note(
+            &scratch.board("kitchen"),
+            "Soup",
+            &format!("two tomatoes from [[garden#{beds}|the beds]]"),
+        );
+        assert_eq!(
+            scratch.answered(
+                "backlinks",
+                json!({ "board": "garden", "note": beds.as_str() })
+            ),
+            json!([{ "board": "kitchen", "id": soup.as_str(), "title": "Soup", "section": null, "label": "the beds" }])
+        );
+        let hits = scratch.answered(
+            "searchNotes",
+            json!({ "text": "tomatoes", "except": "garden", "limit": 10 }),
+        );
+        assert_eq!(hits.as_array().map(Vec::len), Some(1), "{hits}");
+        assert_eq!(
+            (hits[0]["id"].as_str(), hits[0]["boardName"].as_str()),
+            (Some(soup.as_str()), Some("Kitchen"))
+        );
+        let everywhere = scratch.answered(
+            "searchNotes",
+            json!({ "text": "tomatoes", "except": null, "limit": 1 }),
+        );
+        assert_eq!(everywhere.as_array().map(Vec::len), Some(1));
     }
 
     #[test]

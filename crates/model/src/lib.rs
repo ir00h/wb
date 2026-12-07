@@ -17,6 +17,7 @@ mod hash;
 mod history;
 mod id;
 mod layout;
+mod links;
 pub mod log_line;
 mod merge;
 mod move_record;
@@ -34,7 +35,7 @@ mod workspace_edit;
 
 pub use board_calls::{
     CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
-    OpenLink, RenameBoard, SaveBoard, TwoVersions, UpdateConfig, VersionOfNote,
+    OpenLink, RenameBoard, SaveBoard, SearchNotes, TwoVersions, UpdateConfig, VersionOfNote,
 };
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
@@ -56,13 +57,14 @@ pub use edit::{
     NoteState, Refused, StaleBase, edit_note, extra_keys, inverse, move_note, set_keys,
 };
 pub use error::{Error, Invalid};
-pub use finding::label;
+pub use finding::{Backlink, Query, WorkspaceHit, backlink_from, label};
 pub use hash::sha256_hex;
 pub use history::{Author, Event, HISTORY_FOLDER, History, IDLE_MS, Version, VersionId};
 pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId, SectionId};
 pub use layout::{
     LayoutKey, LayoutSetting, MAX_COLUMNS, MAX_SIZE, adjusted, describe, layout_setting, tidied,
 };
+pub use links::{Link, links_in};
 pub use merge::{MergeDraft, Merged, has_conflicts, merge_lines};
 pub use move_record::{MoveRecord, Spot};
 pub use note::{

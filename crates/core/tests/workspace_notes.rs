@@ -3,9 +3,103 @@ mod common;
 use std::fs;
 use std::path::PathBuf;
 
-use common::{Scratch, add_section};
-use wb_core::{Board, Opening};
-use wb_model::{Error, Outcome};
+use common::{Scratch, add_note, add_section};
+use wb_core::{Board, Opening, Workspace};
+use wb_model::{BoardId, Error, Outcome};
+
+struct Two {
+    workspace: Workspace,
+    garden: Board,
+    kitchen: Board,
+}
+
+fn two_boards(scratch: &Scratch) -> Two {
+    let workspace = scratch.workspace();
+    let garden = workspace.add_board("Garden", None).expect("a board");
+    let kitchen = workspace.add_board("Kitchen", None).expect("a board");
+    Two {
+        garden: workspace.board(&garden.id).expect("garden"),
+        kitchen: workspace.board(&kitchen.id).expect("kitchen"),
+        workspace,
+    }
+}
+
+fn write_rules(board: &Board, id: &str, body: &str) {
+    fs::write(
+        board.folder().join(format!("rules-{id}.md")),
+        format!("---\nid: {id}\nkind: rules\n---\n\n# Rules for this board\n\n{body}\n"),
+    )
+    .expect("a rules note");
+}
+
+fn board_id(board: &Board) -> BoardId {
+    board.id().clone()
+}
+
+#[test]
+fn search_leaves_out_the_open_board_and_every_rules_note() {
+    let scratch = Scratch::new("search");
+    let two = two_boards(&scratch);
+    add_note(&two.garden, "Tomatoes", "water daily");
+    let wanted = add_note(&two.kitchen, "Soup", "two Tomatoes, diced").id;
+    write_rules(&two.kitchen, "nrules", "tomatoes stay in the soup");
+    let hits = two
+        .workspace
+        .search_notes("tomatoes", Some(&board_id(&two.garden)), 10)
+        .expect("hits");
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].id, wanted.as_str());
+    assert_eq!(
+        (hits[0].board.as_str(), hits[0].board_name.as_str()),
+        ("kitchen", "Kitchen")
+    );
+    assert_eq!(hits[0].excerpt, "two Tomatoes, diced");
+    let everywhere = two
+        .workspace
+        .search_notes("tomatoes", None, 10)
+        .expect("hits");
+    assert_eq!(everywhere.len(), 2);
+    assert_eq!(
+        two.workspace
+            .search_notes("tomatoes", None, 1)
+            .expect("hits")
+            .len(),
+        1
+    );
+    assert!(
+        two.workspace
+            .search_notes("  ", None, 10)
+            .expect("hits")
+            .is_empty()
+    );
+}
+
+#[test]
+fn backlinks_come_from_the_other_boards_only() {
+    let scratch = Scratch::new("backlinks");
+    let two = two_boards(&scratch);
+    let target = add_note(&two.garden, "Beds", "").id;
+    add_note(&two.garden, "Same board", &format!("see [[{target}]]"));
+    let from_kitchen = add_note(
+        &two.kitchen,
+        "Soup",
+        &format!("from [[garden#{target}|the beds]] and [[{target}]]"),
+    )
+    .id;
+    add_note(
+        &two.kitchen,
+        "Elsewhere",
+        &format!("only [[{target}]] here"),
+    );
+    let found = two
+        .workspace
+        .backlinks(&board_id(&two.garden), &target)
+        .expect("backlinks");
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].id, from_kitchen.as_str());
+    assert_eq!(found[0].board, "kitchen");
+    assert_eq!(found[0].label.as_deref(), Some("the beds"));
+}
 
 fn attach(board: &Board, note: &str, name: &str) -> PathBuf {
     let folder = board.folder().join("files").join(note);

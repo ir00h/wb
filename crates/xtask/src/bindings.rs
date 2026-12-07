@@ -7,16 +7,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
-    ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot, BoardState,
-    BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind, CardPosition, Change,
-    CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening, Frame,
-    Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MergeDraft,
+    ApplyOp, Backlink, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot,
+    BoardState, BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind, CardPosition,
+    Change, CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening,
+    Frame, Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MergeDraft,
     MergeVersions, MovedNote, NoteBack, NoteCard, NoteContent, NoteDraft, NoteEdit, NoteId,
     NoteOfBoard, NoteTitles, NoteVersion, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
-    Outcome, Place, Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SectionChange,
-    SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
-    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange,
-    TwoVersions, UpdateConfig, VersionOfNote, WorkspaceOp, WorkspaceOutcome,
+    Outcome, Place, Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SearchNotes,
+    SectionChange, SectionId, SectionNode, SectionPath, SectionPosition, SectionRef,
+    SectionSettings, ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue,
+    TagsChange, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp,
+    WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -99,11 +100,14 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteVersion::export_all(config)?;
     ShownHistory::export_all(config)?;
     MergeDraft::export_all(config)?;
+    Backlink::export_all(config)?;
+    WorkspaceHit::export_all(config)?;
     StarterRules::export_all(config)?;
     FileOpening::export_all(config)?;
     VersionOfNote::export_all(config)?;
     TwoVersions::export_all(config)?;
     MergeVersions::export_all(config)?;
+    SearchNotes::export_all(config)?;
     OpenBoardFile::export_all(config)?;
     Ok(())
 }
@@ -130,6 +134,12 @@ fn quoted(items: &[String]) -> String {
 fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
     fn named<T: TS + 'static>(config: &Config) -> (TypeId, String) {
         (TypeId::of::<T>(), T::name(config))
+    }
+    fn list_of<T: TS + 'static>(config: &Config) -> (TypeId, String) {
+        (
+            TypeId::of::<Vec<T>>(),
+            format!("Array<{}>", T::name(config)),
+        )
     }
     BTreeMap::from([
         (TypeId::of::<()>(), "null".to_owned()),
@@ -161,6 +171,9 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         named::<TwoVersions>(config),
         named::<MergeDraft>(config),
         named::<MergeVersions>(config),
+        list_of::<Backlink>(config),
+        named::<SearchNotes>(config),
+        list_of::<WorkspaceHit>(config),
         named::<OpenBoardFile>(config),
         named::<FileOpening>(config),
         named::<StarterRules>(config),
