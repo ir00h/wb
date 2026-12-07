@@ -5,6 +5,7 @@ import { cardsInSections } from "./journeys/cards-in-sections.ts";
 import { channelToken } from "./journeys/channel-token.ts";
 import { dragCards } from "./journeys/drag.ts";
 import { editInPlace } from "./journeys/edit-in-place.ts";
+import { look } from "./journeys/look.ts";
 import { namedBoard } from "./journeys/named-board.ts";
 import { outlinePalette } from "./journeys/outline-palette.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
@@ -35,4 +36,5 @@ export const JOURNEYS: readonly Journey[] = [
   removedNote,
   quitKeepsTypedText,
   saveFailure,
+  look,
 ];
