@@ -75,51 +75,10 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
-        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. The board's automatic tags are added (`branch` adds the current branch's tag), and a note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
+        long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. The board's automatic tags are added (`branch` adds the current branch's tag), and a note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag), a [[link]] to a note that does not exist (unless --allow-broken-links).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note add --title \"Plant list\" --body \"Beans and peas.\"\n  wb --workspace boards --board garden note add --title \"Seed order\" --section Beds --tag plan\n  cat plan.md | wb --workspace boards --board garden note add --source \"garden diary\""
     )]
-    Add {
-        #[arg(
-            long,
-            help = "The note's title [default: a `# Heading` that starts the body]"
-        )]
-        title: Option<String>,
-        #[arg(
-            long,
-            value_name = "SECTION",
-            help = "The section: a path like `Beds / Spring`, an id, or `none` [default: the board's default section]"
-        )]
-        section: Option<String>,
-        #[arg(long = "tag", value_name = "TAG", help = "A tag. Repeat for more")]
-        tags: Vec<String>,
-        #[arg(long, help = "Where the note came from, shown small on the card")]
-        source: Option<String>,
-        #[command(flatten)]
-        body: BodyArgs,
-        #[arg(
-            long,
-            help = "Add the section, and the sections above it, when the config lacks them"
-        )]
-        create: bool,
-        #[arg(
-            long,
-            help = "Accept a tag that is close to an existing one (`plans` beside `plan`)"
-        )]
-        new_tag: bool,
-        #[arg(
-            long,
-            value_name = "NAME",
-            help = "Put the note onto this stack in its section, making the stack when no note names it yet"
-        )]
-        stack: Option<String>,
-        #[arg(
-            long,
-            value_name = "N",
-            requires = "stack",
-            help = "With --stack: its place in the stack, a number (lower is nearer the top) [default: on top, as the newest]"
-        )]
-        order: Option<f64>,
-    },
+    Add(AddArgs),
     #[command(
         about = "Change a note's tags, source or other front matter keys",
         long_about = "Change a note's tags, its source, or other front matter keys (`--key supersedes=n1`; an empty value, `--key supersedes=`, removes the key). The keys the app owns cannot be set with --key: id, kind and board (what the note is), tags and source (use --add-tag, --rm-tag, --source), and section, stack and order (where it sits: `wb note mv`).\n\nJSON: {id, path, tags, source, extra: {key: value}}",
@@ -226,7 +185,7 @@ pub enum NoteCommand {
     },
     #[command(
         about = "Replace a note's title or body, or add to its body",
-        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - or --append is given, so changing a title never replaces the body by accident. --append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed.\n\nJSON: {id, path, title}",
+        long_about = "Replace a note's title and/or body, or with --append add text to the end of its body as a new paragraph. The text comes from --body or --file (`-` for stdin). Without --title it also comes from stdin when that is not a terminal; empty stdin counts as no text. With --title, text on stdin is ignored unless --file - or --append is given, so changing a title never replaces the body by accident. --append always asks for text: from --body, --file or stdin, with or without --title; without any, nothing is changed. Links in the new text must reach existing notes unless --allow-broken-links.\n\nJSON: {id, path, title}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note edit n3 --title \"Plant list, spring\"\n  echo \"Add peas.\" | wb --workspace boards --board garden note edit n3 --append"
     )]
     Edit {
@@ -241,7 +200,72 @@ pub enum NoteCommand {
             help = "Add the text to the end of the body instead of replacing it"
         )]
         append: bool,
+        #[arg(long, help = "Accept links to notes that do not exist")]
+        allow_broken_links: bool,
     },
+}
+
+#[derive(Args)]
+pub struct AddArgs {
+    #[arg(
+        long,
+        help = "The note's title [default: a `# Heading` that starts the body]"
+    )]
+    title: Option<String>,
+    #[arg(
+        long,
+        value_name = "SECTION",
+        help = "The section: a path like `Beds / Spring`, an id, or `none` [default: the board's default section]"
+    )]
+    section: Option<String>,
+    #[arg(long = "tag", value_name = "TAG", help = "A tag. Repeat for more")]
+    tags: Vec<String>,
+    #[arg(long, help = "Where the note came from, shown small on the card")]
+    source: Option<String>,
+    #[command(flatten)]
+    body: BodyArgs,
+    #[arg(
+        long,
+        help = "Add the section, and the sections above it, when the config lacks them"
+    )]
+    create: bool,
+    #[arg(
+        long,
+        help = "Accept a tag that is close to an existing one (`plans` beside `plan`)"
+    )]
+    new_tag: bool,
+    #[arg(long, help = "Accept links to notes that do not exist")]
+    allow_broken_links: bool,
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Put the note onto this stack in its section, making the stack when no note names it yet"
+    )]
+    stack: Option<String>,
+    #[arg(
+        long,
+        value_name = "N",
+        requires = "stack",
+        help = "With --stack: its place in the stack, a number (lower is nearer the top) [default: on top, as the newest]"
+    )]
+    order: Option<f64>,
+}
+
+impl AddArgs {
+    fn into_request(self) -> Result<add::NewNote> {
+        Ok(add::NewNote {
+            title: self.title,
+            section: self.section,
+            create: self.create,
+            new_tag: self.new_tag,
+            stack: self.stack,
+            order: self.order,
+            tags: self.tags,
+            source: self.source.unwrap_or_default(),
+            body: read_body(self.body)?,
+            allow_broken_links: self.allow_broken_links,
+        })
+    }
 }
 
 #[derive(Args)]
@@ -274,30 +298,7 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             &history::head(cx, &id, &to_version)?,
             history::render_head,
         ),
-        NoteCommand::Add {
-            title,
-            section,
-            tags,
-            source,
-            body,
-            create,
-            new_tag,
-            stack,
-            order,
-        } => {
-            let request = add::NewNote {
-                title,
-                section,
-                create,
-                new_tag,
-                stack,
-                order,
-                tags,
-                source: source.unwrap_or_default(),
-                body: read_body(body)?,
-            };
-            emit(cx.json, &add::add(cx, request)?, add::render)
-        }
+        NoteCommand::Add(args) => emit(cx.json, &add::add(cx, args.into_request()?)?, add::render),
         NoteCommand::Set {
             id,
             add_tags,
@@ -355,7 +356,8 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             title,
             body,
             append,
-        } => run_edit(cx, &id, title, body, append),
+            allow_broken_links,
+        } => run_edit(cx, &id, title, body, append, allow_broken_links),
     }
 }
 
@@ -365,6 +367,7 @@ fn run_edit(
     title: Option<String>,
     body: BodyArgs,
     append: bool,
+    allow_broken_links: bool,
 ) -> Result<()> {
     let body = if title.is_some() && !append {
         read_given_body(body)?
@@ -373,7 +376,7 @@ fn run_edit(
     };
     emit(
         cx.json,
-        &edit::edit(cx, id, title, body, append)?,
+        &edit::edit(cx, id, title, body, append, allow_broken_links)?,
         edit::render,
     )
 }

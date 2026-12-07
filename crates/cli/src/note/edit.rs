@@ -3,6 +3,7 @@ use wb_model::{BodyChange, Change, Error, NoteEdit, Op, Outcome};
 
 use crate::context::Context;
 use crate::error::{Failure, Result, fail};
+use crate::links::check_links;
 
 use super::{not_found, note_ref};
 
@@ -23,6 +24,7 @@ pub fn edit(
     title: Option<String>,
     body: Option<String>,
     append: bool,
+    allow_broken_links: bool,
 ) -> Result<Edited> {
     let (board, id) = note_ref(cx, text)?;
     if title.is_none() && body.is_none() {
@@ -30,6 +32,9 @@ pub fn edit(
     }
     if append && body.is_none() {
         fail!("--append needs text, with --body, --file or on stdin")
+    }
+    if let Some(text) = &body {
+        check_links(cx, &board, text, Some(&id), allow_broken_links)?;
     }
     let Ok(note) = id.parse() else {
         return Err(not_found(&board, &id));

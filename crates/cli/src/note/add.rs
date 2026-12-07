@@ -7,6 +7,7 @@ use wb_model::{
 
 use crate::context::{BoardRef, Context};
 use crate::error::{Failure, Result, fail};
+use crate::links::check_links;
 use crate::notes::{known_tags, malformed_tag, refuse_look_alikes, section_of, tag_names};
 use crate::section;
 
@@ -24,6 +25,7 @@ pub struct NewNote {
     pub tags: Vec<String>,
     pub source: String,
     pub body: Option<String>,
+    pub allow_broken_links: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,6 +117,7 @@ pub fn add(cx: &Context, request: NewNote) -> Result<Added> {
             tags.push(auto.to_string());
         }
     }
+    check_links(cx, &board, &body, None, request.allow_broken_links)?;
     let section = draft_section(&board, request.section.as_deref(), request.create)?;
     let stack = stack_name(request.stack.as_deref())?;
     let draft = NoteDraft {

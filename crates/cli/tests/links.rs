@@ -130,6 +130,7 @@ fn links_shows_a_link_that_reaches_no_note_as_missing() {
     let odd = linked.garden.add_note(&[
         "--title",
         "Odd links",
+        "--allow-broken-links",
         "--body",
         &format!(
             "[[n99|gone]] [[Kitchen#{}]] [[Plant list]] [[nowhere#{}]]",
@@ -366,9 +367,13 @@ fn note_show_lists_the_links_and_the_backlinks_from_the_note_s_board() {
         json!([{"target": format!("garden#{}", linked.plant), "board": "garden", "id": linked.plant, "label": "the beans", "exists": true, "title": "Plant list"}])
     );
     assert_eq!(soup["backlinks"], json!([]));
-    let gone = linked
-        .garden
-        .add_note(&["--title", "Gone", "--body", "See [[n99]]."]);
+    let gone = linked.garden.add_note(&[
+        "--title",
+        "Gone",
+        "--allow-broken-links",
+        "--body",
+        "See [[n99]].",
+    ]);
     let missing = linked.wb(&["note", "show", &gone]).ok();
     assert!(
         missing
@@ -377,4 +382,157 @@ fn note_show_lists_the_links_and_the_backlinks_from_the_note_s_board() {
         "{}",
         missing.stdout
     );
+}
+
+const BROKEN_HINT: &str = "link to an existing id, write [[board#id]] for a note on another board, or pass --allow-broken-links.\n";
+
+#[test]
+fn note_add_refuses_links_that_reach_no_note_unless_allowed() {
+    let linked = Linked::new("note-add-broken");
+    let refused = |body: &str| {
+        let run = linked.wb(&["note", "add", "--title", "Broken", "--body", body]);
+        assert_eq!(run.code, 1, "{body}: {}", run.stdout);
+        linked.normalise(&run.stderr)
+    };
+    assert_eq!(
+        refused("See [[n99]]."),
+        format!("This link reaches no note: [[n99]]; {BROKEN_HINT}")
+    );
+    assert_eq!(
+        refused(&format!(
+            "[[n99|a label]] [[kitchen#n5]] [[{}]] [[garden#n98|b]]",
+            linked.plant
+        )),
+        format!(
+            "These links reach no note: [[n99|a label]], [[kitchen#n5]], [[garden#n98|b]]; {BROKEN_HINT}"
+        )
+    );
+    for (body, written) in [
+        ("[[Plant list]]", "[[Plant list]]"),
+        (
+            &format!("[[nowhere#{}]]", linked.plant)[..],
+            "[[nowhere#nPLANT0]]",
+        ),
+        (
+            &format!("[[Kitchen#{}]]", linked.soup)[..],
+            "[[Kitchen#nSOUP00]]",
+        ),
+        (
+            &format!("[[kitchen#{}]]", linked.plant)[..],
+            "[[kitchen#nPLANT0]]",
+        ),
+    ] {
+        assert_eq!(
+            refused(body),
+            format!("This link reaches no note: {written}; {BROKEN_HINT}")
+        );
+    }
+    let before_the_section =
+        linked.wb(&["note", "add", "--section", "Shed", "--body", "See [[n99]]."]);
+    assert!(
+        before_the_section
+            .stderr
+            .starts_with("This link reaches no note")
+    );
+    let piped = linked
+        .garden
+        .wb_with_stdin(&["note", "add", "--title", "Piped"], "See [[n99]].");
+    assert!(piped.stderr.starts_with("This link reaches no note"));
+    linked.garden.add_note(&[
+        "--body",
+        &format!(
+            "Code `[[n99]]` and [[ {} | spaced ]] and [[{}|]].",
+            linked.plant, linked.plant
+        ),
+    ]);
+    let allowed = linked.garden.add_note(&[
+        "--title",
+        "Allowed",
+        "--allow-broken-links",
+        "--body",
+        "See [[n99]].",
+    ]);
+    assert_eq!(
+        text_of(
+            &linked.wb(&["note", "show", "--json", &allowed]).ok().json(),
+            "body"
+        ),
+        "See [[n99]]."
+    );
+}
+
+#[test]
+fn note_edit_checks_the_new_text_on_the_note_s_board_before_the_note_is_looked_up() {
+    let linked = Linked::new("note-edit-broken");
+    let edit = |board: &str, args: &[&str]| {
+        let mut all = vec!["--board", board, "note", "edit"];
+        all.extend_from_slice(args);
+        let run = linked.garden.scratch.wb(&all);
+        (run.code, linked.normalise(&run.stderr))
+    };
+    assert_eq!(
+        edit(
+            "garden",
+            &[
+                &linked.plant,
+                "--append",
+                "--body",
+                "[[n97]] [[kitchen#n96]]"
+            ]
+        ),
+        (
+            1,
+            format!("These links reach no note: [[n97]], [[kitchen#n96]]; {BROKEN_HINT}")
+        )
+    );
+    assert_eq!(
+        edit("garden", &["n0000000", "--body", "[[n98]]"]),
+        (
+            1,
+            format!("This link reaches no note: [[n98]]; {BROKEN_HINT}")
+        )
+    );
+    assert_eq!(
+        edit("garden", &["n0000000", "--body", "[[n0000000]]"]),
+        (
+            1,
+            "There is no note n0000000 on board garden; `wb note list` shows the notes there are.\n"
+                .to_owned()
+        )
+    );
+    let lonely = format!("garden#{}", linked.lonely);
+    assert_eq!(
+        edit(
+            "kitchen",
+            &[
+                &lonely,
+                "--append",
+                "--body",
+                &format!("[[{}]]", linked.soup)
+            ]
+        ),
+        (
+            1,
+            format!("This link reaches no note: [[nSOUP00]]; {BROKEN_HINT}")
+        )
+    );
+    for args in [
+        vec![
+            lonely.as_str(),
+            "--append",
+            "--body",
+            "[[n95]]",
+            "--allow-broken-links",
+        ],
+        vec![lonely.as_str(), "--title", "Lonely bed"],
+        vec![lonely.as_str(), "--append", "--body", "Fine."],
+        vec![
+            lonely.as_str(),
+            "--append",
+            "--body",
+            &format!("[[kitchen#{}]] [[{}]]", linked.soup, linked.lonely),
+        ],
+    ] {
+        assert_eq!(edit("kitchen", &args), (0, String::new()), "{args:?}");
+    }
 }

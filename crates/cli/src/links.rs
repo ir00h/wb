@@ -2,8 +2,8 @@ use serde::Serialize;
 use wb_core::{LinkTarget, LinkingNote, LinksFrom};
 use wb_model::{BoardId, NoteId, line_holding};
 
-use crate::context::Context;
-use crate::error::{Failure, Result};
+use crate::context::{BoardRef, Context};
+use crate::error::{Failure, Result, fail};
 use crate::note::{FilterArgs, filtered, live, note_ref};
 use crate::notes::{label, section_of, tag_names};
 use crate::output::{list_or_dash, or_dash, shorten, table};
@@ -77,6 +77,43 @@ pub fn backlinks_of(
             label: backlink.label,
         })
         .collect())
+}
+
+pub fn check_links(
+    cx: &Context,
+    board: &BoardRef,
+    body: &str,
+    own_id: Option<&str>,
+    allow: bool,
+) -> Result<()> {
+    if allow {
+        return Ok(());
+    }
+    let broken: Vec<String> = cx
+        .workspace()?
+        .link_targets(&board.id, body)
+        .into_iter()
+        .filter(|found| found.title.is_none())
+        .filter(|found| {
+            let link = &found.link;
+            !(link.is_well_formed()
+                && Some(link.id.as_str()) == own_id
+                && link.board_or(board.id.as_str()) == board.id.as_str())
+        })
+        .map(|found| found.link.written())
+        .collect();
+    if broken.is_empty() {
+        return Ok(());
+    }
+    fail!(
+        "{} no note: {}; link to an existing id, write [[board#id]] for a note on another board, or pass --allow-broken-links",
+        if broken.len() == 1 {
+            "this link reaches"
+        } else {
+            "these links reach"
+        },
+        broken.join(", ")
+    )
 }
 
 pub fn links(cx: &Context, text: &str) -> Result<Vec<LinkInfo>> {

@@ -76,7 +76,7 @@ fn note_add_help_says_which_tags_are_refused() {
     let words = page.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(
         words.contains(
-            "Refused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag)."
+            "Refused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag), a [[link]] to a note that does not exist (unless --allow-broken-links)."
         ),
         "{page}"
     );
