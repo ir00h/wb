@@ -2,21 +2,13 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use serde_json::{Map, Number, Value};
+use serde_json::{Map, Value};
 
-use crate::config::TagColour;
+use crate::config::{TagColour, starting_tag_colours};
 
 const SECTION_KEYS: [&str; 5] = ["id", "name", "parent", "note", "hue"];
 const TAG_KEYS: [&str; 2] = ["name", "hue"];
 const KEPT_SECTION_KEYS: [&str; 2] = ["layout", "next"];
-const STARTING_TAG_COLOURS: [(&str, Option<u32>); 6] = [
-    ("idea", None),
-    ("feature", Some(201)),
-    ("decision", Some(140)),
-    ("question", Some(36)),
-    ("lesson", Some(0)),
-    ("session", None),
-];
 
 #[must_use]
 pub fn apply_config_edit(config: &Value, edit: &Value) -> Value {
@@ -132,25 +124,14 @@ fn without_empty(entry: &Map<String, Value>) -> Map<String, Value> {
     out
 }
 
-pub(crate) fn starting_tag_colours() -> Vec<TagColour> {
-    STARTING_TAG_COLOURS
-        .iter()
-        .map(|(name, hue)| TagColour {
-            name: (*name).to_owned(),
-            hue: hue.map(Number::from),
-            extra: Map::new(),
-        })
-        .collect()
-}
-
 fn starting_tags() -> Vec<Value> {
-    STARTING_TAG_COLOURS
-        .iter()
-        .map(|(name, hue)| {
+    starting_tag_colours()
+        .into_iter()
+        .map(|TagColour { name, hue, .. }| {
             let mut tag = Map::new();
-            tag.insert("name".to_owned(), Value::from(*name));
+            tag.insert("name".to_owned(), Value::from(name));
             if let Some(hue) = hue {
-                tag.insert("hue".to_owned(), Value::from(*hue));
+                tag.insert("hue".to_owned(), Value::Number(hue));
             }
             Value::Object(tag)
         })

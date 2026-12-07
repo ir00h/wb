@@ -66,7 +66,7 @@ pub struct TagLook {
     pub hue: Option<f64>,
 }
 
-const DEFAULT_TAG_HUES: [(&str, Option<u16>); 6] = [
+const STARTING_TAG_COLOURS: [(&str, Option<u16>); 6] = [
     ("idea", None),
     ("feature", Some(201)),
     ("decision", Some(140)),
@@ -75,8 +75,8 @@ const DEFAULT_TAG_HUES: [(&str, Option<u16>); 6] = [
     ("session", None),
 ];
 
-fn default_tag_colours() -> Vec<TagColour> {
-    DEFAULT_TAG_HUES
+pub(crate) fn starting_tag_colours() -> Vec<TagColour> {
+    STARTING_TAG_COLOURS
         .iter()
         .map(|(name, hue)| TagColour {
             name: (*name).to_owned(),
@@ -200,7 +200,7 @@ impl BoardConfig {
 
     #[must_use]
     pub fn tag_colours(&self) -> Vec<TagColour> {
-        self.tags.clone().unwrap_or_else(default_tag_colours)
+        self.tags.clone().unwrap_or_else(starting_tag_colours)
     }
 
     pub fn colour_tags(&mut self, set: &[TagLook], remove: &[Tag]) -> Result<(), Invalid> {
@@ -215,7 +215,7 @@ impl BoardConfig {
         if looks.is_empty() && remove.is_empty() {
             return Ok(());
         }
-        let colours = self.tags.get_or_insert_with(default_tag_colours);
+        let colours = self.tags.get_or_insert_with(starting_tag_colours);
         colours.retain(|entry| !remove.iter().any(|tag| tag.as_str() == entry.name));
         for (name, hue) in looks {
             match colours.iter_mut().find(|entry| entry.name == name) {

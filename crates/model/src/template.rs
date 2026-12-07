@@ -6,8 +6,8 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 
+use crate::config::starting_tag_colours;
 use crate::config::{BoardConfig, HUE_MAX, HUE_MIN, TagColour, written_hue};
-use crate::config_edit::starting_tag_colours;
 use crate::id::SectionId;
 use crate::section_path::{SECTION_SEPARATOR, SectionPath, same_section_name, section_name};
 use crate::sections::{SectionRef, SectionTree};
