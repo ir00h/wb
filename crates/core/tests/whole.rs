@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use common::{Scratch, copy_tree, open_board};
 use serde_json::{Value, json};
 use wb_core::{Board, TRASH_FOLDER};
-use wb_model::{Author, BOARD_FILE, History, NoteId, NoteKind, Parsed, parse};
+use wb_model::{Author, BOARD_FILE, CONFIG_FILE, History, NoteId, NoteKind, Parsed, parse};
 
 const GARDEN: &str = "garden";
 const TOMATO: &str = "npp7oi4";
@@ -395,4 +395,52 @@ fn a_board_in_the_earlier_form_loads_with_every_field() {
     let pantry = &loaded["sections"]["sp4ntry"];
     assert_eq!(pantry["note"], json!("Dry goods"));
     assert!(pantry.get("parent").is_none());
+}
+
+#[test]
+fn a_config_edit_does_what_the_window_does_to_its_config() {
+    let written = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../window/src/domain/fixtures/config-edits.json"),
+    )
+    .expect("the window's config edit fixture");
+    let cases: Vec<Value> = serde_json::from_str(&written).expect("cases");
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = case["name"].as_str().expect("name");
+        let (before, edit, after) = (&case["before"], &case["edit"], &case["after"]);
+        let scratch = Scratch::new("whole-config");
+        let board = scratch.garden();
+        fs::write(
+            board.folder().join(CONFIG_FILE),
+            serde_json::to_string_pretty(before).expect("json"),
+        )
+        .expect("config");
+        assert_eq!(&board.update_config(edit).expect(name), after, "{name}");
+        assert_eq!(
+            board.stored_config().expect(name).as_ref(),
+            Some(after),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_edit_of_a_board_without_a_config_writes_none() {
+    let scratch = Scratch::new("whole-no-config");
+    let board = scratch.garden();
+    assert_eq!(board.stored_config().expect("read"), None);
+    assert_eq!(
+        board.update_config(&json!({})).expect("edited"),
+        json!({ "version": 1 })
+    );
+    assert!(!board.folder().join(CONFIG_FILE).exists());
+    assert_eq!(
+        board.update_config(&json!({ "hue": 140 })).expect("edited"),
+        json!({ "version": 1, "hue": 140 })
+    );
+    assert_eq!(
+        board.stored_config().expect("read"),
+        Some(json!({ "version": 1, "hue": 140 }))
+    );
 }

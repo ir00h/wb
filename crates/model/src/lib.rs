@@ -7,6 +7,7 @@ mod board_file;
 mod calls;
 mod canvas;
 mod config;
+mod config_edit;
 mod edit;
 mod error;
 mod hash;
@@ -38,6 +39,7 @@ pub use canvas::{
 pub use config::{
     BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, SectionEntry, TagColour,
 };
+pub use config_edit::apply_config_edit;
 pub use edit::{
     NoteState, Refused, StaleBase, edit_note, extra_keys, inverse, move_note, set_keys,
 };

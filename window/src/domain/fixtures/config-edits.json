@@ -1,0 +1,146 @@
+[
+  {
+    "name": "a section written back by the window keeps its layout, next and unknown keys",
+    "before": {
+      "version": 1,
+      "sections": [
+        {
+          "id": "s1",
+          "name": "Inbox",
+          "hue": 10,
+          "layout": { "arrange": "grid", "columns": 3 },
+          "next": "s2",
+          "pinned": true
+        },
+        { "id": "s2", "name": "Done" }
+      ]
+    },
+    "edit": {
+      "sections": [{ "id": "s1", "name": "Inbox renamed", "parent": null, "note": "", "hue": 10 }]
+    },
+    "after": {
+      "version": 1,
+      "sections": [
+        {
+          "id": "s1",
+          "name": "Inbox renamed",
+          "hue": 10,
+          "layout": { "arrange": "grid", "columns": 3 },
+          "next": "s2",
+          "pinned": true
+        },
+        { "id": "s2", "name": "Done" }
+      ]
+    }
+  },
+  {
+    "name": "a layout edit sets keys, clears keys with null and leaves the rest",
+    "before": {
+      "version": 1,
+      "sections": [
+        {
+          "id": "s1",
+          "name": "Inbox",
+          "layout": { "arrange": "grid", "columns": 3, "view": "list" }
+        }
+      ]
+    },
+    "edit": {
+      "layouts": [
+        {
+          "section": "s1",
+          "layout": {
+            "arrange": "row",
+            "columns": null,
+            "cardColumns": 2,
+            "width": { "size": "fit", "max": 900 }
+          }
+        }
+      ]
+    },
+    "after": {
+      "version": 1,
+      "sections": [
+        {
+          "id": "s1",
+          "name": "Inbox",
+          "layout": {
+            "arrange": "row",
+            "view": "list",
+            "cardColumns": 2,
+            "width": { "size": "fit", "max": 900 }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "clearing every key takes the layout away",
+    "before": {
+      "version": 1,
+      "sections": [{ "id": "s1", "name": "Inbox", "layout": { "view": "list" } }]
+    },
+    "edit": { "layouts": [{ "section": "s1", "layout": { "view": null } }] },
+    "after": { "version": 1, "sections": [{ "id": "s1", "name": "Inbox" }] }
+  },
+  {
+    "name": "the board's own layout",
+    "before": { "version": 1, "hue": 30 },
+    "edit": { "layouts": [{ "section": null, "layout": { "arrange": "row", "align": "start" } }] },
+    "after": { "version": 1, "hue": 30, "layout": { "arrange": "row", "align": "start" } }
+  },
+  {
+    "name": "next is set, cleared, never the section itself, and ignored for a section that is not listed",
+    "before": {
+      "version": 1,
+      "sections": [
+        { "id": "s1", "name": "A" },
+        { "id": "s2", "name": "B", "next": "s1" },
+        { "id": "s3", "name": "C" }
+      ]
+    },
+    "edit": {
+      "layouts": [
+        { "section": "s1", "next": "s3" },
+        { "section": "s2", "next": null },
+        { "section": "s3", "next": "s3" },
+        { "section": "s9", "next": "s1" }
+      ]
+    },
+    "after": {
+      "version": 1,
+      "sections": [
+        { "id": "s1", "name": "A", "next": "s3" },
+        { "id": "s2", "name": "B" },
+        { "id": "s3", "name": "C" }
+      ]
+    }
+  },
+  {
+    "name": "removing a section clears the next that names it",
+    "before": {
+      "version": 1,
+      "sections": [{ "id": "s1", "name": "A", "next": "s2" }, { "id": "s2", "name": "B" }]
+    },
+    "edit": { "removedSections": ["s2"] },
+    "after": { "version": 1, "sections": [{ "id": "s1", "name": "A" }] }
+  },
+  {
+    "name": "a request carried out is removed by id, and the list goes when it is empty",
+    "before": {
+      "version": 1,
+      "requests": [
+        { "id": "r1", "kind": "tidy", "target": "s1", "at": 5 },
+        { "id": "r2", "kind": "tidy", "at": 6 }
+      ]
+    },
+    "edit": { "removedRequests": ["r1", "r9"] },
+    "after": { "version": 1, "requests": [{ "id": "r2", "kind": "tidy", "at": 6 }] }
+  },
+  {
+    "name": "the last request removed",
+    "before": { "version": 1, "requests": [{ "id": "r2", "kind": "tidy", "at": 6 }] },
+    "edit": { "removedRequests": ["r2"] },
+    "after": { "version": 1 }
+  }
+]
