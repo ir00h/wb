@@ -4,9 +4,9 @@ use serde::Serialize;
 use wb_model::{Change, Error, Op};
 
 use crate::context::Context;
-use crate::error::{Failure, Result};
+use crate::error::{Failure, Result, fail};
 use crate::notes::label;
-use crate::output::{list_or_dash, table};
+use crate::output::{count, list_or_dash, table};
 
 use super::{live, not_found, note_ref};
 
@@ -16,6 +16,14 @@ const SECONDS_PER_MINUTE: u64 = 60;
 const DAYS_FROM_YEAR_ZERO_TO_1970: i64 = 719_468;
 const DAYS_PER_ERA: i64 = 146_097;
 const HEAD_MARK: &str = " *";
+
+pub const MERGE_ABOUT: &str = "Merge two versions of a note (`wb note history` lists them; often two branch tips) into a new version with both as parents, which becomes the head. The note stays where it sits.\n\nThe merged text is a note's content as a version keeps it: an optional front matter with tags and source, a `# Title` line, then the body; `--draft` prints it. It comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without text the two are merged line by line from the version both were made from: a part only one side changed takes that change; when both changed one part differently the merge is refused, and `--draft` prints the text with each conflict between `<<<<<<< a`, `=======` and `>>>>>>> b` lines to settle by hand and pass back. Text that still has a conflict marked is refused.\n\nJSON: {id, board, head, a, b, path, title}; with --draft: {id, board, a, b, base, conflicts, text}.";
+
+pub const MERGE_EXAMPLES: &str = "\
+Examples:
+  wb --workspace boards --board garden note merge n3 v4 v5
+  wb --workspace boards --board garden note merge n3 v4 v5 --draft > merged.md
+  wb --workspace boards --board garden note merge n3 v4 v5 --file merged.md";
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,6 +159,108 @@ pub fn render_head(set: &HeadSet) -> String {
     format!(
         "{} now says what {} says: {}\n{}",
         set.id, set.head, set.title, set.path
+    )
+}
+
+#[derive(Debug, Serialize)]
+pub struct MergeDraftShown {
+    pub id: String,
+    pub board: String,
+    pub a: String,
+    pub b: String,
+    pub base: Option<String>,
+    pub conflicts: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Merged {
+    pub id: String,
+    pub board: String,
+    pub head: String,
+    pub a: String,
+    pub b: String,
+    pub path: String,
+    pub title: String,
+}
+
+fn merge_refused(id: &str, error: Error) -> Failure {
+    match error {
+        Error::VersionNotFound { version, .. } => no_version(id, &version),
+        Error::BadCall { message, .. } => Failure(message),
+        Error::ConflictLeft { .. } => Failure(
+            "the merged text still has a conflict marked (<<<<<<< … >>>>>>>); settle it first"
+                .to_owned(),
+        ),
+        other => Failure::from(other),
+    }
+}
+
+pub fn merge_draft(cx: &Context, text: &str, a: &str, b: &str) -> Result<MergeDraftShown> {
+    let (board, id) = note_ref(cx, text)?;
+    let file = live(&board, &id)?;
+    let draft = board
+        .board
+        .merge_draft(&file.note.id, a, b)
+        .map_err(|error| merge_refused(&id, error))?;
+    Ok(MergeDraftShown {
+        a: draft.a,
+        b: draft.b,
+        base: draft.base,
+        conflicts: draft.conflicts,
+        text: draft.text,
+        id,
+        board: board.id.to_string(),
+    })
+}
+
+pub fn render_merge_draft(draft: &MergeDraftShown) -> String {
+    draft
+        .text
+        .strip_suffix('\n')
+        .unwrap_or(&draft.text)
+        .to_owned()
+}
+
+pub fn merge(cx: &Context, text: &str, a: &str, b: &str, merged: Option<String>) -> Result<Merged> {
+    let (board, id) = note_ref(cx, text)?;
+    let file = live(&board, &id)?;
+    let note = &file.note.id;
+    let draft = board
+        .board
+        .merge_draft(note, a, b)
+        .map_err(|error| merge_refused(&id, error))?;
+    let merged = match merged {
+        Some(merged) => merged,
+        None if draft.conflicts == 0 => draft.text.clone(),
+        None => fail!(
+            "{} and {} conflict in {}; settle them by hand: `wb note merge {id} {a} {b} --draft > merged.md`, edit it, then `wb note merge {id} {a} {b} --file merged.md`",
+            draft.a,
+            draft.b,
+            count(draft.conflicts as usize, "place", "places")
+        ),
+    };
+    board
+        .board
+        .merge_versions(note, &draft.a, &draft.b, &merged)
+        .map_err(|error| merge_refused(&id, error))?;
+    let head = board.board.history(note)?.head_label().unwrap_or_default();
+    let file = live(&board, &id)?;
+    Ok(Merged {
+        title: label(&file.note),
+        path: file.path.display().to_string(),
+        head,
+        a: draft.a,
+        b: draft.b,
+        id,
+        board: board.id.to_string(),
+    })
+}
+
+pub fn render_merged(merged: &Merged) -> String {
+    format!(
+        "{} merged {} and {} into {}, its head now: {}\n{}",
+        merged.id, merged.a, merged.b, merged.head, merged.title, merged.path
     )
 }
 

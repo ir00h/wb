@@ -74,6 +74,26 @@ pub enum NoteCommand {
         to_version: String,
     },
     #[command(
+        about = "Merge two versions of a note into a new head with both as parents",
+        long_about = history::MERGE_ABOUT,
+        after_long_help = history::MERGE_EXAMPLES
+    )]
+    Merge {
+        #[arg(help = "The note: `id`, or `board#id`")]
+        id: String,
+        #[arg(help = "The first version, like `v4` (its text comes first in a conflict)")]
+        a: String,
+        #[arg(help = "The second version, like `v5`")]
+        b: String,
+        #[arg(
+            long,
+            help = "Print the merge draft, conflicts marked, and change nothing"
+        )]
+        draft: bool,
+        #[command(flatten)]
+        body: BodyArgs,
+    },
+    #[command(
         about = "Add a note. The body comes from --body, --file or stdin",
         long_about = "Add a note. The body comes from --body, --file (`-` for stdin) or stdin when it is not a terminal. Without --title, a body that starts with a `# Heading` line gives the title. The board's automatic tags are added (`branch` adds the current branch's tag), and a note without --section goes into the board's default section.\n\nRefused: a section the config lacks (unless --create), a tag that is not well formed (lowercase words joined by -, with / for a namespace, like plan or ticket/abc-12), a tag close to an existing one such as `plans` beside `plan` (unless --new-tag), a [[link]] to a note that does not exist (unless --allow-broken-links).\n\nPrints the new id and file. JSON: {id, path, board, section, stack, order, tags}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note add --title \"Plant list\" --body \"Beans and peas.\"\n  wb --workspace boards --board garden note add --title \"Seed order\" --section Beds --tag plan\n  cat plan.md | wb --workspace boards --board garden note add --source \"garden diary\""
@@ -298,6 +318,25 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             &history::head(cx, &id, &to_version)?,
             history::render_head,
         ),
+        NoteCommand::Merge {
+            id,
+            a,
+            b,
+            draft: true,
+            ..
+        } => emit(
+            cx.json,
+            &history::merge_draft(cx, &id, &a, &b)?,
+            history::render_merge_draft,
+        ),
+        NoteCommand::Merge { id, a, b, body, .. } => {
+            let text = read_body(body)?;
+            emit(
+                cx.json,
+                &history::merge(cx, &id, &a, &b, text)?,
+                history::render_merged,
+            )
+        }
         NoteCommand::Add(args) => emit(cx.json, &add::add(cx, args.into_request()?)?, add::render),
         NoteCommand::Set {
             id,
