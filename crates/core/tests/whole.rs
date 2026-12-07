@@ -726,3 +726,15 @@ fn the_window_text_wins_over_an_outside_edit_which_stays_a_version() {
         "{bodies:?}"
     );
 }
+
+#[test]
+fn the_cards_come_in_the_order_of_their_ids_whatever_their_files_are_named() {
+    let (_scratch, board) = garden_copy("whole-card-order");
+    let loaded = board.whole().expect("loaded");
+    let ids: Vec<&String> = loaded["cards"].as_object().expect("cards").keys().collect();
+    let mut sorted = ids.clone();
+    sorted.sort();
+
+    assert!(ids.len() > 2, "the garden has cards: {ids:?}");
+    assert_eq!(ids, sorted);
+}

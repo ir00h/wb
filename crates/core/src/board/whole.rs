@@ -32,7 +32,7 @@ impl Board {
     pub fn whole(&self) -> Result<Value, Error> {
         let file = read_board_file(&self.folder)?;
         let stored = |id: &str| entry_in(&file, CARDS, id);
-        let mut cards = Map::new();
+        let mut cards = BTreeMap::new();
         for note_file in self.notes()? {
             let entry = stored(note_file.note.id.as_str());
             let mut card = card_of(&note_file.note, entry);
@@ -69,7 +69,10 @@ impl Board {
         let mut board = Map::new();
         board.insert("version".to_owned(), Value::from(file.version));
         board.insert("name".to_owned(), Value::String(file.name.clone()));
-        board.insert("cards".to_owned(), Value::Object(cards));
+        board.insert(
+            "cards".to_owned(),
+            Value::Object(cards.into_iter().collect()),
+        );
         board.insert(
             "sections".to_owned(),
             Value::Object(sections_of(&file, &self.config()?)),
