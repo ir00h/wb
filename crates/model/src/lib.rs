@@ -93,7 +93,7 @@ pub use section_path::{
 pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
 pub use shown_history::{MergeRefusal, NoteVersion, ShownHistory};
 pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, starter_rules};
-pub use tag::{EmptyTag, Tag};
+pub use tag::{EmptyTag, LookAlike, Tag, first_look_alike};
 pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,
     KeysEdit, NoteCard, NoteDraft, NoteEdit, Op, Outcome, Place, TagHue, TagsChange, diff,
