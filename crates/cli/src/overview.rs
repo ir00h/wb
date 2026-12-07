@@ -206,9 +206,11 @@ fn picked_tags(pick: &Pick, branch: Option<&String>) -> Result<Vec<String>> {
 }
 
 fn carries(note: &Note, wanted: &[String]) -> bool {
-    wanted
-        .iter()
-        .all(|tag| note.tags.iter().any(|carried| carried.as_str() == tag))
+    wanted.iter().all(|tag| {
+        note.shown_tags()
+            .iter()
+            .any(|carried| carried.as_str() == tag)
+    })
 }
 
 struct Places {
@@ -352,7 +354,10 @@ fn context(cx: &Context, args: &ContextArgs) -> Result<Outcome> {
         .collect();
     let groups = grouped(&places, section::rows(&config, &all_notes), picked, sorted);
     let open = |file: &&NoteFile| {
-        file.note.tags.iter().any(|tag| tag.as_str() == QUESTION)
+        file.note
+            .shown_tags()
+            .iter()
+            .any(|tag| tag.as_str() == QUESTION)
             && carries(&file.note, &question_tags)
             && !places.in_archive(file)
             && !in_done(file.note.placement.section.as_ref())

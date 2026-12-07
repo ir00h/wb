@@ -15,6 +15,7 @@ const FENCE: &str = "---";
 const BYTE_ORDER_MARK: char = '\u{feff}';
 const SLUG_MAX_BYTES: usize = 48;
 const FALLBACK_SLUG: &str = "note";
+const PLAIN_KIND: &str = "note";
 const PLAIN_VALUE_PUNCTUATION: &str = " .,()/&+-_";
 const PLAIN_TAG_PUNCTUATION: &str = "-/_.";
 const PLAIN_KEY_PUNCTUATION: &str = "_-.";
@@ -87,6 +88,24 @@ impl Note {
             title: String::new(),
             body: String::new(),
         }
+    }
+
+    #[must_use]
+    pub fn is_rules(&self) -> bool {
+        self.kind == NoteKind::Rules
+    }
+
+    #[must_use]
+    pub fn shown_tags(&self) -> Vec<Tag> {
+        let kind_tag = match &self.kind {
+            NoteKind::Other(written) => Tag::new(&scalar(written))
+                .filter(|tag| tag.as_str() != PLAIN_KIND && !self.tags.contains(tag)),
+            _ => None,
+        };
+        kind_tag
+            .into_iter()
+            .chain(self.tags.iter().cloned())
+            .collect()
     }
 }
 

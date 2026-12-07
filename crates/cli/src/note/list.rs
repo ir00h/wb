@@ -90,7 +90,7 @@ pub fn filtered(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
     let mut files: Vec<NoteFile> = notes
         .into_iter()
         .filter(|file| filter.rules || !notes::is_rules(file))
-        .filter(|file| tags.iter().all(|tag| file.note.tags.contains(tag)))
+        .filter(|file| tags.iter().all(|tag| file.note.shown_tags().contains(tag)))
         .filter(|file| {
             wanted.as_ref().is_none_or(|wanted| {
                 within(file.note.placement.section.as_ref(), wanted, filter.exact)

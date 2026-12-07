@@ -117,6 +117,37 @@ fn an_unrecognised_kind_is_kept_as_written_and_is_not_a_tag() {
 }
 
 #[test]
+fn an_unrecognised_kind_is_shown_as_the_first_tag() {
+    let shown = |text: &str| -> Vec<String> {
+        read(text)
+            .shown_tags()
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
+    assert_eq!(
+        shown("---\nid: n3\nkind: Idea\ntags: [herb]\n---\n"),
+        ["idea", "herb"]
+    );
+    assert_eq!(
+        shown("---\nid: n3\nkind: herb\ntags: [herb]\n---\n"),
+        ["herb"]
+    );
+    assert!(shown("---\nid: n3\nkind: Note\n---\n").is_empty());
+    assert_eq!(
+        shown("---\nid: n3\nkind: rules\ntags: [herb]\n---\n"),
+        ["herb"]
+    );
+}
+
+#[test]
+fn only_a_note_of_kind_rules_holds_the_rules() {
+    assert!(read("---\nid: n3\nkind: rules\n---\n\n# Rules\n").is_rules());
+    assert!(!note("Rules", "").is_rules());
+    assert!(!read("---\nid: n3\nkind: ruled\n---\n").is_rules());
+}
+
+#[test]
 fn title_and_body_survive_a_round_trip() {
     let read = round_trip(&note("A title", "First line\n\n- a list\n- of things"));
     assert_eq!(read.title, "A title");

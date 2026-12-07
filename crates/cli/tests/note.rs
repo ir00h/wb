@@ -1202,3 +1202,41 @@ Backlinks: none
         (json!("Other pile"), json!(2.5))
     );
 }
+
+#[test]
+fn a_note_of_an_unknown_kind_is_listed_with_its_kind_as_a_tag_and_written_as_it_was() {
+    let garden = Garden::new("note-unknown-kind");
+    let file = garden.scratch.workspace().join("garden/odd-one-nodd001.md");
+    fs::write(
+        &file,
+        "---\nid: nodd001\nkind: idea\nsection: Beds\ntags: [plan]\n---\n\n# Odd one\n\nSome text.\n",
+    )
+    .expect("note written");
+    let listed = garden.wb(&["note", "list", "--json"]).ok().json();
+    assert_eq!(listed[0]["tags"], json!(["idea", "plan"]));
+    let picked = garden
+        .wb(&["note", "list", "--tag", "idea", "--json"])
+        .ok()
+        .json();
+    assert_eq!(text_of(&picked[0], "id"), "nodd001");
+    let shown = garden
+        .wb(&["note", "show", "nodd001", "--json"])
+        .ok()
+        .json();
+    assert_eq!(shown["tags"], json!(["idea", "plan"]));
+    assert_eq!(shown["kind"], Value::Null);
+    let board = garden.wb(&["board", "show", "--json"]).ok().json();
+    assert!(
+        board["tags"]
+            .as_array()
+            .expect("tags")
+            .contains(&json!({"name": "idea", "notes": 1}))
+    );
+    garden
+        .wb(&["note", "edit", "nodd001", "--append", "--body", "More."])
+        .ok();
+    assert_eq!(
+        fs::read_to_string(&file).expect("note"),
+        "---\nid: nodd001\nkind: idea\nsection: Beds\ntags: [plan]\n---\n\n# Odd one\n\nSome text.\n\nMore.\n"
+    );
+}

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use wb_core::NoteFile;
-use wb_model::{Note, NoteKind, Tag, first_look_alike, text};
+use wb_model::{Note, Tag, first_look_alike, text};
 
 use crate::context::BoardRef;
 use crate::error::{Failure, Result};
@@ -9,7 +9,7 @@ use crate::error::{Failure, Result};
 const LABEL_LENGTH: usize = 60;
 
 pub fn is_rules(file: &NoteFile) -> bool {
-    file.note.kind == NoteKind::Rules
+    file.note.is_rules()
 }
 
 pub fn label(note: &Note) -> String {
@@ -30,7 +30,7 @@ pub fn label(note: &Note) -> String {
 }
 
 pub fn tag_names(note: &Note) -> Vec<String> {
-    note.tags.iter().map(ToString::to_string).collect()
+    note.shown_tags().iter().map(ToString::to_string).collect()
 }
 
 pub fn section_of(note: &Note) -> Option<String> {

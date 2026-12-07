@@ -255,7 +255,7 @@ fn show(cx: &Context, id: Option<&str>) -> Result<ShownBoard> {
     let sections = SectionTree::from_config(&config);
     let (_, unsectioned) = section::counts(&sections, &files);
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
-    for tag in files.iter().flat_map(|file| &file.note.tags) {
+    for tag in files.iter().flat_map(|file| file.note.shown_tags()) {
         *tally.entry(tag.to_string()).or_insert(0) += 1;
     }
     let mut tags: Vec<TagCount> = tally
