@@ -29,6 +29,7 @@ mod recorded_versions;
 #[cfg(test)]
 mod removed_notes;
 mod replace;
+mod templates;
 mod volume;
 mod workspace;
 mod workspace_lock;
@@ -41,6 +42,7 @@ pub use board_assets::Opening;
 pub use finding::{LinkTarget, LinkingNote, LinksFrom};
 pub use folder::TRASH_FOLDER;
 pub use machine::{APP_IDENTIFIER, Machine, WORKSPACE_VARIABLE, canonical};
+pub use templates::{TemplateFile, template_file, template_files};
 #[cfg(any(test, feature = "volume-seam"))]
 pub use volume::{Creation, Replacement, Volume};
 pub use wb_model::BOARD_FILE;

@@ -12,6 +12,7 @@ mod overview;
 mod rules;
 mod section;
 mod tag;
+mod template;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -153,6 +154,8 @@ enum Command {
         after_long_help = attach::EXAMPLES
     )]
     Attach(attach::AttachArgs),
+    #[command(subcommand, about = template::ABOUT)]
+    Template(template::TemplateCommand),
     #[command(
         about = "List what a note links to",
         long_about = "List what a note links to: every [[id]], [[id|label]] and [[board#id]] in its body, outside code, with the title of the note each one reaches, or `missing`.\n\nJSON: [{target, board, id, label, exists, title}]"
@@ -195,6 +198,11 @@ enum Command {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let (Command::Board(BoardCommand::Init { name: Some(_), .. }), Some(_)) =
+        (&cli.command, &cli.global.board)
+    {
+        return error::Failure(template::NAME_AND_BOARD.to_owned()).report();
+    }
     let outcome =
         Context::new(cli.global.workspace, cli.global.board, cli.global.json).and_then(|cx| {
             match cli.command {
@@ -217,6 +225,7 @@ fn main() -> ExitCode {
                     &links::search(&cx, &text, &filter)?[..],
                     links::render_search,
                 ),
+                Command::Template(command) => template::run(&cx, command),
                 Command::Rules(args) => rules::run(&cx, args),
             }
             .map(|()| ExitCode::SUCCESS)

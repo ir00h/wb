@@ -18,6 +18,7 @@ use crate::layout::LayoutArgs;
 use crate::notes;
 use crate::output::{count, emit, list_or_dash, or_dash, table};
 use crate::section::{self, SectionRow};
+use crate::template;
 
 #[derive(Subcommand)]
 pub enum BoardCommand {
@@ -104,6 +105,28 @@ pub enum BoardCommand {
         long_about = "Unlink the current git repository from the current board: the link this machine keeps, and the repository in the board's `repos`.\n\nJSON: {board, repo, repos}"
     )]
     Unlink,
+    #[command(
+        about = "Set a board up from a template: its sections, coloured tags and settings, and link this repository",
+        long_about = template::INIT_ABOUT,
+        after_long_help = template::INIT_EXAMPLES
+    )]
+    Init {
+        #[arg(
+            long,
+            value_name = "NAME",
+            help = "The template: a built-in one, or <workspace>/.templates/<name>.json"
+        )]
+        template: String,
+        #[arg(long, help = "Make a board with this name first")]
+        name: Option<String>,
+        #[arg(long, help = "Do not link the current git repository to the board")]
+        no_link: bool,
+        #[arg(
+            long,
+            help = "Set the default section, archive section and automatic tags even when the board has them"
+        )]
+        force: bool,
+    },
 }
 
 const NO_HUE: &str = "none";
@@ -157,6 +180,24 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
         }
         BoardCommand::Link => emit(cx.json, &link(cx)?, render_linked),
         BoardCommand::Unlink => emit(cx.json, &unlink(cx)?, render_linked),
+        BoardCommand::Init {
+            template,
+            name,
+            no_link,
+            force,
+        } => {
+            let request = template::InitRequest {
+                template,
+                name,
+                link: !no_link,
+                force,
+            };
+            emit(
+                cx.json,
+                &template::init(cx, &request)?,
+                template::render_init,
+            )
+        }
     }
 }
 
@@ -367,7 +408,7 @@ pub struct AddedBoard {
     pub card: Option<BoardCard>,
 }
 
-fn add(
+pub fn add(
     cx: &Context,
     name: &str,
     parent: Option<&str>,
