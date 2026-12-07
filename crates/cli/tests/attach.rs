@@ -221,3 +221,30 @@ fn a_note_takes_its_attachments_to_the_trash_and_back() {
     );
     assert!(files.join("report.html").is_file());
 }
+
+#[test]
+fn a_note_shows_what_is_attached_to_it() {
+    let attaching = Attaching::new("attach-show");
+    let plant = attaching.plant.clone();
+    attaching
+        .wb(&["attach", &plant, "src/report.html", "src/proto"])
+        .ok();
+    let run = attaching.wb(&["note", "show", &plant]);
+    assert!(
+        attaching.answer(&run).contains(
+            "\nAttachments:\n  proto/  <tmp>/ws/garden/files/PLANT/proto\n  report.html  <tmp>/ws/garden/files/PLANT/report.html\n\nBacklinks: none\n"
+        ),
+        "{}",
+        run.stdout
+    );
+    let run = attaching.wb(&["note", "show", &plant, "--json"]);
+    assert_eq!(
+        run.ok().json()["attachments"][0],
+        json!({
+            "name": "proto",
+            "link": format!("files/{plant}/proto"),
+            "path": format!("{}/ws/garden/files/{plant}/proto", attaching.garden.scratch.path().display()),
+            "folder": true
+        })
+    );
+}

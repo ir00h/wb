@@ -118,6 +118,14 @@ pub struct AttachedFile {
     pub picture: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub name: String,
+    pub link: String,
+    pub path: PathBuf,
+    pub folder: bool,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Source {
     pub path: PathBuf,

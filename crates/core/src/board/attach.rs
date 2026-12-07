@@ -5,7 +5,7 @@ use wb_model::{Error, Note, NoteId, attachment_entry, attachment_link, with_atta
 
 use super::Board;
 use crate::attachments::{
-    self, AttachFailure, AttachRefusal, Attached, AttachedFile, Attaching, Source,
+    self, AttachFailure, AttachRefusal, Attached, AttachedFile, Attaching, Attachment, Source,
 };
 use crate::config;
 use crate::failure::{io_failure, kept_changing};
@@ -13,6 +13,27 @@ use crate::history::NoteHistory;
 use crate::lock::{Held, LockKey};
 
 impl Board {
+    #[must_use]
+    pub fn attachments(&self, id: &NoteId) -> Vec<Attachment> {
+        let folder = attachments::on_the_board(&self.folder, id);
+        let Ok(entries) = fs::read_dir(&folder) else {
+            return Vec::new();
+        };
+        let mut listed: Vec<Attachment> = entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| !name.starts_with('.'))
+            .map(|name| Attachment {
+                link: attachment_link(id, &name),
+                path: folder.join(&name),
+                folder: folder.join(&name).is_dir(),
+                name,
+            })
+            .collect();
+        listed.sort_by(|one, other| one.name.cmp(&other.name));
+        listed
+    }
+
     pub fn attach(&self, id: &NoteId, attaching: &Attaching) -> Result<Attached, AttachFailure> {
         self.workspace.finish_moves_touching(&self.id)?.leaves(id)?;
         let key = LockKey::Note(id.clone());

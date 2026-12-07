@@ -34,7 +34,15 @@ pub struct Shown {
     pub extra: BTreeMap<String, String>,
     pub links: Vec<Value>,
     pub backlinks: Vec<Value>,
-    pub attachments: Vec<Value>,
+    pub attachments: Vec<Attachment>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Attachment {
+    pub name: String,
+    pub link: String,
+    pub path: String,
+    pub folder: bool,
 }
 
 fn kind_name(kind: &NoteKind) -> Option<&'static str> {
@@ -81,7 +89,17 @@ pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
         extra: note.extra.into_iter().collect(),
         links: Vec::new(),
         backlinks: Vec::new(),
-        attachments: Vec::new(),
+        attachments: board
+            .board
+            .attachments(&file.note.id)
+            .into_iter()
+            .map(|attachment| Attachment {
+                name: attachment.name,
+                link: attachment.link,
+                path: attachment.path.display().to_string(),
+                folder: attachment.folder,
+            })
+            .collect(),
     })
 }
 
@@ -128,6 +146,14 @@ pub fn render(note: &Shown) -> String {
     if !note.body.is_empty() {
         out.push(String::new());
         out.push(note.body.clone());
+    }
+    if !note.attachments.is_empty() {
+        out.push(String::new());
+        out.push("Attachments:".to_owned());
+        out.extend(note.attachments.iter().map(|attachment| {
+            let mark = if attachment.folder { "/" } else { "" };
+            format!("  {}{mark}  {}", attachment.name, attachment.path)
+        }));
     }
     out.push(String::new());
     out.push("Backlinks: none".to_owned());
