@@ -1,362 +1,217 @@
+import type { DragEvent, MouseEvent } from "react";
+import { useEffect, useRef } from "react";
+import { useShallow } from "zustand/react/shallow";
+import { area } from "../domain/geometry";
+import type { Board, View } from "../domain/types";
 import {
-  type MouseEvent,
-  type PointerEvent,
-  type RefObject,
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
-import type { BoardSnapshot } from "../bindings/BoardSnapshot";
-import type { NoteId } from "../bindings/NoteId";
-import type { CommandId } from "../domain/commands";
-import type { Button, Context, Mods, Target } from "../domain/interaction";
-import { between, glideShare, type Point, type View } from "../domain/view";
-import { input, showCanvas, useWindow } from "../state/store";
-import { Arrangement, useArrangement } from "./arrangement/Arrangement";
-import { Floating } from "./Floating";
-import { SelectionBar, SelectionBox, SelectionRings } from "./Selection";
-import { Toast } from "./Toast";
-import { ViewTools } from "./ViewTools";
-import { zoomDrawn } from "./zoomOnScreen";
+  addPictures,
+  open,
+  openBoardCard,
+  picturesIn,
+  select,
+  setEditing,
+  toggleFilterTag,
+  toggleSelected,
+} from "../state/actions";
+import { currentBoard, useApp } from "../state/store";
+import { getView, setView, subscribeView } from "../state/view";
+import { addNote } from "./adding";
+import { CardView } from "./CardView";
+import { hideCanvasMenu, showCanvasMenu } from "./canvasMenuState";
+import { useCanvasGestures } from "./gestures";
+import { SectionFrame } from "./SectionFrame";
+import { SnapGuides } from "./SnapGuides";
+import { reveal, setCanvasElement, toWorld, zoomAt } from "./viewport";
 
 const DOT_STEP = 26;
 const DOT_MARGIN = 80;
-const DOTS_HIDDEN_BELOW = 0.25;
-const ZOOM_REST_MS = 160;
-const GLIDE_MOTION_MS = 380;
-const TOOLBAR = '[role="toolbar"]';
-const CONTROLS = "button, a, input, textarea, select, [contenteditable], [data-no-drag]";
 
-const BUTTON_BITS: readonly (readonly [Button, number])[] = [
-  ["primary", 1],
-  ["secondary", 2],
-  ["other", 4],
-];
+const REST = 160;
 
-function buttonOf(code: number): Button {
-  return code === 0 ? "primary" : code === 2 ? "secondary" : "other";
-}
+const OPEN_DELAY = 260;
 
-function buttonsOf(bits: number): readonly Button[] {
-  return BUTTON_BITS.filter(([, bit]) => (bits & bit) !== 0).map(([button]) => button);
-}
-
-function modsOf(event: PointerEvent | MouseEvent | WheelEvent): Mods {
-  return { meta: event.metaKey, ctrl: event.ctrlKey, alt: event.altKey, shift: event.shiftKey };
-}
-
-function targetOf(element: EventTarget | null): Target {
-  if (!(element instanceof Element)) {
-    return "empty";
-  }
-  if (element.closest("textarea") !== null) {
-    return "text";
-  }
-  if (element.closest(TOOLBAR) !== null) {
-    return "tool";
-  }
-  if (element.closest("[data-card].editing") !== null) {
-    return "editingCard";
-  }
-  if (element.closest(CONTROLS) !== null) {
-    return "control";
-  }
-  if (element.closest("[data-card]") !== null) {
-    return "card";
-  }
-  return element.closest("[data-section]") !== null ? "sectionTitle" : "empty";
-}
-
-function onDevicePixels(offset: number): number {
-  return Math.round(offset * devicePixelRatio) / devicePixelRatio;
-}
-
-function dotShift(offset: number, step: number): number {
-  return (((offset + DOT_MARGIN) % step) + step) % step;
-}
-
-type Layers = {
-  readonly world: RefObject<HTMLDivElement | null>;
-  readonly scaled: RefObject<HTMLDivElement | null>;
-  readonly dots: RefObject<HTMLDivElement | null>;
-  readonly rings: RefObject<HTMLDivElement | null>;
-};
-
-function useViewPainter({ world, scaled, dots, rings }: Layers): void {
-  useLayoutEffect(() => {
-    let painted = useWindow.getState().input.view.zoom;
-    let shown = useWindow.getState().input.view;
-    let glide: { readonly from: View; readonly to: View; readonly started: number } | null = null;
-    let frame = 0;
-    let rest: ReturnType<typeof setTimeout> | undefined;
-    const place = (view: View) => {
-      if (world.current !== null) {
-        world.current.style.transform = `translate(${onDevicePixels(view.x)}px, ${onDevicePixels(view.y)}px) scale(${view.zoom / painted})`;
-      }
-    };
-    const paint = () => {
-      if (scaled.current !== null) {
-        scaled.current.style.transform = `scale(${painted})`;
-        scaled.current.style.setProperty("--inverse-zoom", String(1 / painted));
-      }
-    };
-    const draw = (view: View) => {
-      shown = view;
-      place(view);
-      zoomDrawn(view.zoom);
-      const ringed = rings.current;
-      if (ringed !== null) {
-        ringed.style.setProperty("--view-x", String(onDevicePixels(view.x)));
-        ringed.style.setProperty("--view-y", String(onDevicePixels(view.y)));
-        ringed.style.setProperty("--zoom", String(view.zoom));
-      }
-      const layer = dots.current;
-      if (layer !== null) {
-        const step = DOT_STEP * view.zoom;
-        layer.style.display = view.zoom < DOTS_HIDDEN_BELOW ? "none" : "";
-        layer.style.backgroundSize = `${step}px ${step}px`;
-        layer.style.transform = `translate(${dotShift(view.x, step)}px, ${dotShift(view.y, step)}px)`;
-      }
-    };
-    const glideFrame = (now: number) => {
-      if (glide === null) {
-        return;
-      }
-      const progress = Math.min(1, Math.max(0, (now - glide.started) / GLIDE_MOTION_MS));
-      draw(between(glide.from, glide.to, glideShare(progress)));
-      if (progress < 1) {
-        frame = requestAnimationFrame(glideFrame);
-      } else {
-        glide = null;
-      }
-    };
-    const repaint = () => {
-      if (useWindow.getState().gliding || glide !== null) {
-        rest = setTimeout(repaint, ZOOM_REST_MS);
-        return;
-      }
-      painted = shown.zoom;
-      paint();
-      place(shown);
-    };
-    const show = (view: View) => {
-      cancelAnimationFrame(frame);
-      if (useWindow.getState().gliding) {
-        glide = { from: shown, to: view, started: performance.now() };
-        frame = requestAnimationFrame(glideFrame);
-      } else {
-        glide = null;
-        draw(view);
-      }
-      if (view.zoom !== painted) {
-        clearTimeout(rest);
-        rest = setTimeout(repaint, ZOOM_REST_MS);
-      }
-    };
-    paint();
-    draw(shown);
-    const stop = useWindow.subscribe((state, before) => {
-      if (state.input.view !== before.input.view) {
-        show(state.input.view);
-      } else if (before.gliding && !state.gliding && glide !== null) {
-        cancelAnimationFrame(frame);
-        glide = null;
-        input({ type: "glideStopped", view: shown });
-      }
-    });
-    return () => {
-      stop();
-      clearTimeout(rest);
-      cancelAnimationFrame(frame);
-    };
-  }, [world, scaled, dots, rings]);
-}
-
-function useCanvasInput(canvas: RefObject<HTMLElement | null>, context: () => Context): void {
-  useLayoutEffect(() => {
-    const node = canvas.current;
-    if (node === null) {
-      return;
-    }
-    const pointAt = (clientX: number, clientY: number): Point => {
-      const box = node.getBoundingClientRect();
-      return { x: clientX - box.left, y: clientY - box.top };
-    };
-    const onWheel = (event: WheelEvent) => {
-      const target = targetOf(event.target);
-      if (target === "text") {
-        return;
-      }
-      event.preventDefault();
-      input({
-        type: "scrolled",
-        at: pointAt(event.clientX, event.clientY),
-        dx: event.deltaX,
-        dy: event.deltaY,
-        mods: modsOf(event),
-        target,
-      });
-    };
-    node.addEventListener("wheel", onWheel, { passive: false });
-    const hidden = showCanvas(context);
-    return () => {
-      node.removeEventListener("wheel", onWheel);
-      hidden();
-    };
-  }, [canvas, context]);
-}
-
-function Strays({ names }: { names: readonly string[] }) {
-  if (names.length === 0) {
-    return null;
-  }
-  return (
-    <aside className="strays" data-strays>
-      {names.length === 1
-        ? "A file without an id is not shown: "
-        : "Files without an id are not shown: "}
-      {names.map((name, index) => (
-        <span key={name}>
-          {index > 0 && ", "}
-          <b>{name}</b>
-        </span>
-      ))}
-    </aside>
+export function Canvas() {
+  const cardIds = useApp(
+    useShallow((state) => (state.board ? Object.keys(state.board.cards) : [])),
   );
-}
-
-type Props = {
-  readonly snapshot: BoardSnapshot;
-  readonly problem: string | null;
-};
-
-export function Canvas({ snapshot, problem }: Props) {
-  const panning = useWindow((state) => state.input.interaction.kind === "panning");
-  const moving = useWindow((state) => state.input.interaction.kind === "draggingCards");
-  const space = useWindow((state) => state.input.space);
-  const gliding = useWindow((state) => state.gliding);
-  const { shown, placed, bounds } = useArrangement(snapshot);
-
-  const canvas = useRef<HTMLElement>(null);
+  const sectionIds = useApp(
+    useShallow((state) => {
+      const sections: Board["sections"] = state.board?.sections ?? {};
+      return Object.keys(sections).sort((a, b) => {
+        const first = sections[a];
+        const second = sections[b];
+        return first && second ? area(second) - area(first) : 0;
+      });
+    }),
+  );
+  const layout = useApp((state) => state.layout);
+  const element = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const scaled = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLDivElement>(null);
-  const rings = useRef<HTMLDivElement>(null);
-  const placedNow = useRef({ bounds, cards: placed.cards, frames: placed.frames });
-  placedNow.current = { bounds, cards: placed.cards, frames: placed.frames };
-  const context = useMemo(
-    () => (): Context => ({
-      boardShown: true,
-      viewport: {
-        width: canvas.current?.clientWidth ?? 0,
-        height: canvas.current?.clientHeight ?? 0,
-      },
-      bounds: placedNow.current.bounds,
-      cards: placedNow.current.cards,
-      frames: placedNow.current.frames,
-    }),
-    [],
-  );
-  const notes = useMemo(() => placed.cards.map((placement) => placement.note), [placed]);
-  const layers = useMemo(() => ({ world, scaled, dots, rings }), []);
-  const run = useCallback(
-    (command: CommandId) => {
-      input({ type: "command", command }, context());
-    },
-    [context],
-  );
-  useViewPainter(layers);
-  useCanvasInput(canvas, context);
+  const openTimer = useRef<number | undefined>(undefined);
+  const { handlers, justDragged, dragEndedAt, box } = useCanvasGestures(hideCanvasMenu);
 
-  const pointAt = (event: PointerEvent): Point => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - box.left, y: event.clientY - box.top };
-  };
-  const cardOf = (element: EventTarget | null): NoteId | null => {
-    const id =
-      element instanceof Element ? element.closest("[data-card]")?.getAttribute("data-card") : null;
-    return shown.notes.find((note) => note.id === id)?.id ?? null;
-  };
-  const onPointerDown = (event: PointerEvent) => {
-    input({
-      type: "pressed",
-      at: pointAt(event),
-      button: buttonOf(event.button),
-      target: targetOf(event.target),
-      mods: modsOf(event),
-      card: cardOf(event.target),
-    });
-  };
-  const onPointerMove = (event: PointerEvent) => {
-    input({ type: "moved", at: pointAt(event), buttons: buttonsOf(event.buttons) }, context());
-    const element = event.currentTarget;
-    const kind = useWindow.getState().input.interaction.kind;
-    if (
-      (kind === "panning" || kind === "marquee" || kind === "draggingCards") &&
-      !element.hasPointerCapture(event.pointerId)
-    ) {
-      element.setPointerCapture(event.pointerId);
-    }
-  };
-  const onCancel = () => {
-    input({ type: "cancelled" });
-  };
-  const onDoubleClick = (event: MouseEvent) => {
-    const card = cardOf(event.target);
-    if (card !== null) {
-      input({ type: "doubleClicked", note: card });
-    }
-  };
-  const onContextMenu = (event: MouseEvent) => {
-    if (targetOf(event.target) !== "text") {
+  useEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    setCanvasElement(node);
+    let paintedZoom = getView().zoom;
+    let zoomRest: number | undefined;
+    const paint = () => {
+      if (scaled.current) scaled.current.style.transform = `scale(${paintedZoom})`;
+      scaled.current?.style.setProperty("--inverse-zoom", String(1 / paintedZoom));
+    };
+    const place = (view: View) => {
+      if (world.current)
+        world.current.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom / paintedZoom})`;
+    };
+    const repaint = () => {
+      if (node.classList.contains("gliding")) {
+        zoomRest = window.setTimeout(repaint, REST);
+        return;
+      }
+      const view = getView();
+      paintedZoom = view.zoom;
+      paint();
+      place(view);
+      if (world.current) world.current.style.willChange = "auto";
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (world.current) world.current.style.willChange = "";
+        }),
+      );
+    };
+    const show = (view: View) => {
+      place(view);
+      if (view.zoom !== paintedZoom) {
+        window.clearTimeout(zoomRest);
+        zoomRest = window.setTimeout(repaint, REST);
+      }
+      const step = DOT_STEP * view.zoom;
+      const shift = (offset: number) => (((offset + DOT_MARGIN) % step) + step) % step;
+      if (dots.current) {
+        dots.current.style.display = view.zoom < 0.25 ? "none" : "";
+        dots.current.style.backgroundSize = `${step}px ${step}px`;
+        dots.current.style.transform = `translate(${shift(view.x)}px, ${shift(view.y)}px)`;
+      }
+    };
+    paint();
+    show(getView());
+    const stopShowing = subscribeView(show);
+    const onWheel = (event: WheelEvent) => {
+      if ((event.target as HTMLElement).closest("textarea")) return;
       event.preventDefault();
-    }
-  };
+      if (event.ctrlKey || event.metaKey)
+        return zoomAt(event.clientX, event.clientY, Math.exp(-event.deltaY * 0.01));
+      const current = getView();
+      setView({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY });
+    };
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      node.removeEventListener("wheel", onWheel);
+      stopShowing();
+      window.clearTimeout(zoomRest);
+      setCanvasElement(null);
+    };
+  }, []);
 
-  const classes = [
-    "canvas",
-    problem === null ? "" : "stale",
-    panning ? "panning" : "",
-    moving ? "moving" : "",
-    space ? "space-pan" : "",
-    gliding ? "gliding" : "",
-  ]
-    .filter((name) => name !== "")
-    .join(" ");
+  function onClick(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (justDragged.current || target.closest("button, a, input, textarea, select, [data-no-drag]"))
+      return;
+    window.clearTimeout(openTimer.current);
+    const card = target.closest<HTMLElement>("[data-card]")?.dataset.card;
+    const section = target.closest<HTMLElement>("[data-section]")?.dataset.section;
+    const tag = target.closest<HTMLElement>("[data-tag]")?.dataset.tag;
+    if (tag && event.altKey) {
+      toggleFilterTag(tag);
+    } else if (card && event.shiftKey) {
+      toggleSelected(card);
+      open(null);
+    } else if (card) {
+      select([card]);
+      openTimer.current = window.setTimeout(() => {
+        open({ type: "card", id: card });
+        window.setTimeout(() => reveal(card), 0);
+      }, OPEN_DELAY);
+    } else if (section) {
+      openTimer.current = window.setTimeout(
+        () => open({ type: "section", id: section }),
+        OPEN_DELAY,
+      );
+    } else if (!event.shiftKey) {
+      select([]);
+      setEditing(null);
+      open(null);
+    }
+  }
+
+  function onDoubleClick(event: MouseEvent) {
+    const target = event.target as HTMLElement;
+    if (target.closest("button, a, input, textarea, select, [data-no-drag], [data-section]"))
+      return;
+    window.clearTimeout(openTimer.current);
+    const card = target.closest<HTMLElement>("[data-card]")?.dataset.card;
+    if (card) {
+      if (currentBoard().cards[card]?.kind === "board") void openBoardCard(card);
+      else setEditing(card);
+      return;
+    }
+    const at = toWorld(event.clientX, event.clientY);
+    addNote(at);
+  }
+
+  function onContextMenu(event: MouseEvent) {
+    event.preventDefault();
+    const target = event.target as HTMLElement;
+    if (performance.now() - dragEndedAt.current < 400 || target.closest("input, textarea")) return;
+    window.clearTimeout(openTimer.current);
+    const screen = { x: event.clientX, y: event.clientY };
+    const card = target.closest<HTMLElement>("[data-card]")?.dataset.card;
+    const section = target.closest<HTMLElement>("[data-section]")?.dataset.section;
+    if (card) showCanvasMenu(screen, { type: "card", id: card });
+    else if (section) showCanvasMenu(screen, { type: "section", id: section });
+    else showCanvasMenu(screen, { type: "canvas", at: toWorld(event.clientX, event.clientY) });
+  }
+
+  function onDrop(event: DragEvent) {
+    const pictures = picturesIn(event.dataTransfer.files);
+    if (!pictures.length) return;
+    event.preventDefault();
+    const at = toWorld(event.clientX, event.clientY);
+    void addPictures(pictures, at.x - 170, at.y - 40);
+  }
 
   return (
-    <main
-      ref={canvas}
-      className={classes}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerMove}
-      onPointerCancel={onCancel}
-      onLostPointerCapture={onCancel}
+    <div
+      ref={element}
+      className="canvas"
+      {...handlers}
+      onClick={onClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDrop}
     >
       <div ref={dots} className="dots" />
-      <div ref={world} className="world" data-layout={placed.settled ? "settled" : "estimated"}>
+      <div ref={world} className="world" data-layout={layout}>
         <div ref={scaled} className="world-scale">
-          <Arrangement placed={placed} notes={shown.notes} hues={snapshot.tags} />
+          {sectionIds.map((id, index) => (
+            <SectionFrame key={id} id={id} depth={index + 1} />
+          ))}
+          {cardIds.map((id) => (
+            <CardView key={id} id={id} />
+          ))}
         </div>
       </div>
-      <div ref={rings} className="selection-rings">
-        <SelectionRings cards={placed.cards} />
-      </div>
-      <SelectionBox />
-      <Floating
-        top={<SelectionBar notes={notes} />}
-        notices={
-          <>
-            <Strays names={snapshot.strays} />
-            <Toast />
-          </>
-        }
-        tools={<ViewTools notes={notes} run={run} />}
-      />
-    </main>
+      <SnapGuides />
+      {box && (
+        <div
+          className="selection-box"
+          style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+        />
+      )}
+    </div>
   );
 }

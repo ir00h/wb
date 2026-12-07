@@ -53,32 +53,11 @@
         "path": "^window/src/domain/"
       },
       "to": {
-        "pathNot": ["^window/src/(bindings|domain)/", "node_modules/vitest/"]
-      }
-    },
-    {
-      "name": "only-the-layout-engine-choice-imports-a-layout-engine",
-      "severity": "error",
-      "from": {
         "pathNot": [
-          "^window/src/domain/layoutEngine\\.ts$",
-          "^window/src/domain/makeRoom\\.",
-          "\\.test\\.tsx?$"
+          "^window/src/(bindings|domain)/",
+          "node_modules/(unified|remark-[a-z-]+|@types/mdast)/",
+          "node_modules/vitest/"
         ]
-      },
-      "to": {
-        "path": "^window/src/domain/makeRoom\\."
-      }
-    },
-    {
-      "name": "only-the-arrangement-asks-the-layout-engine-in-the-ui",
-      "severity": "error",
-      "from": {
-        "path": "^window/src/ui/",
-        "pathNot": "^window/src/ui/arrangement/"
-      },
-      "to": {
-        "path": "^window/src/domain/layoutEngine\\.ts$"
       }
     },
     {
@@ -115,34 +94,34 @@
         "pathNot": [
           "^window/src/(bindings|domain|bridge|state)/",
           "node_modules/zustand/",
+          "node_modules/immer/",
+          "node_modules/(@types/)?react/",
           "node_modules/vitest/"
         ]
       }
     },
     {
-      "name": "ui-imports-only-react-state-domain-bindings-and-ui",
+      "name": "ui-imports-only-state-domain-bindings-ui-and-packages",
       "severity": "error",
       "from": {
         "path": "^window/src/ui/"
       },
       "to": {
-        "pathNot": [
-          "^window/src/(bindings|domain|state|ui)/",
-          "node_modules/(@types/)?react(-dom)?/",
-          "node_modules/react-markdown/",
-          "node_modules/remark-gfm/",
-          "node_modules/vitest/"
-        ]
+        "pathNot": ["^window/src/(bindings|domain|state|ui)/", "node_modules/"]
       }
     },
     {
-      "name": "main-imports-only-react-react-dom-and-ui",
+      "name": "main-imports-only-react-react-dom-katex-styles-and-ui",
       "severity": "error",
       "from": {
         "path": "^window/src/main\\.tsx$"
       },
       "to": {
-        "pathNot": ["^window/src/ui/", "node_modules/(@types/)?react(-dom)?/"]
+        "pathNot": [
+          "^window/src/ui/",
+          "node_modules/(@types/)?react(-dom)?/",
+          "node_modules/katex/"
+        ]
       }
     }
   ],

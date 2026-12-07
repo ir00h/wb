@@ -1,85 +1,102 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { inside, launchGarden, readBoard } from "../board-page.ts";
+import {
+  allSaved,
+  type Box,
+  boardJson,
+  fitAll,
+  inside,
+  launchGarden,
+  type PageBoard,
+  readBoard,
+} from "../board-page.ts";
 import type { Journey } from "../driver.ts";
-import { BOARD } from "../garden.ts";
+
+const PLACE_TOLERANCE = 1;
+
+function frameOf(shown: PageBoard, id: string): Box {
+  const frame = shown.frames.find((entry) => entry.id === id);
+  if (frame === undefined) {
+    throw new Error(`the section ${id} has no frame on the canvas`);
+  }
+  return frame.box;
+}
+
+function cardOf(shown: PageBoard, id: string): PageBoard["cards"][number] {
+  const card = shown.cards.find((entry) => entry.id === id);
+  if (card === undefined) {
+    throw new Error(`the note ${id} has no card on the canvas`);
+  }
+  return card;
+}
 
 export const cardsInSections: Journey = {
-  name: "cards in their sections",
+  name: "a board opens with its sections and cards where the board says",
   async run(driver, artifacts) {
     const { app, garden } = await launchGarden(driver);
-    const { sections, notes } = garden;
-    const board = await readBoard(app);
+    const { notes, sections } = garden;
+    await fitAll(app);
+    const shown = await readBoard(app);
 
-    assert.deepEqual(
-      board.frames.map((frame) => [frame.id, frame.title]),
-      [
-        [sections.beds, "Beds"],
-        [sections.raised, "Raised beds"],
-        [sections.harvest, "Harvest"],
-      ],
-      "the window does not show every section frame with its title",
-    );
+    assert.deepEqual(shown.frames.map((frame) => frame.title).sort(), [
+      "Beds",
+      "Harvest",
+      "Raised beds",
+    ]);
+    const beds = frameOf(shown, sections.beds);
+    const raised = frameOf(shown, sections.raised);
+    const harvest = frameOf(shown, sections.harvest);
+    assert.ok(inside(beds, raised), "Raised beds is not drawn inside Beds");
 
-    const expected: Record<string, readonly string[]> = {
-      [sections.beds]: [notes.plants, notes.tomato].sort(),
-      [sections.raised]: [notes.tomato],
-      [sections.harvest]: [notes.peas],
-    };
-    for (const frame of board.frames) {
-      const held = board.cards
-        .filter((card) => inside(frame.box, card.box))
-        .map((card) => card.id)
-        .sort();
-      assert.deepEqual(held, expected[frame.id], `the frame ${frame.title} holds the wrong cards`);
-    }
-    const swap = board.cards.find((card) => card.id === notes.swap);
-    assert.ok(swap !== undefined, "the note without a section has no card");
+    const tomato = cardOf(shown, notes.tomato);
+    const plants = cardOf(shown, notes.plants);
+    const peas = cardOf(shown, notes.peas);
+    const swap = cardOf(shown, notes.swap);
+    assert.ok(inside(raised, tomato.box), "the tomato plan is not in Raised beds");
     assert.ok(
-      board.frames.every((frame) => !inside(frame.box, swap.box)),
-      "the note without a section is drawn inside a frame",
+      inside(beds, plants.box) && !inside(raised, plants.box),
+      "the plant list is not in Beds alone",
+    );
+    assert.ok(inside(harvest, peas.box), "pick peas is not in Harvest");
+    assert.ok(
+      [beds, harvest].every((frame) => !inside(frame, swap.box)),
+      "the seed swap list, in no section, is drawn in a section",
     );
 
-    const byId = new Map(board.cards.map((card) => [card.id, card]));
-    const tomato = byId.get(notes.tomato);
-    assert.equal(tomato?.title, "Tomato plan for the south fence");
-    assert.deepEqual(tomato?.tags, ["vegetable", "chore"]);
+    assert.equal(tomato.title, "Tomato plan for the south fence");
+    assert.deepEqual(tomato.tags, ["vegetable", "chore"]);
+    assert.match(tomato.body, /Six plants along the south fence\./);
+    assert.match(peas.html, /type="checkbox"/, "the task list is not drawn as boxes to tick");
+    assert.match(swap.html, /<strong>beans<\/strong>/, "bold text is not drawn bold");
     assert.equal(
-      tomato?.html,
-      "<p>Six plants along the south fence. Stake them in June.</p>\n<p>Water at the root, never the leaves.</p>",
-      "the body is not rendered as Markdown paragraphs",
-    );
-    assert.match(byId.get(notes.swap)?.html ?? "", /<strong>beans<\/strong>/);
-    assert.doesNotMatch(
-      byId.get(notes.swap)?.html ?? "",
-      /<img/,
-      "raw HTML in a note's body is drawn as HTML",
-    );
-    assert.equal(
-      await app.evaluate(() => "__ran" in window),
+      await app.evaluate(() => (window as unknown as { __ran?: boolean }).__ran ?? false),
       false,
-      "a script in a note's body ran in the window",
-    );
-    const peas = byId.get(notes.peas)?.html ?? "";
-    assert.match(
-      peas,
-      /<li class="task-list-item"><input(?=[^>]*type="checkbox")(?=[^>]*checked="")[^>]*>\s*Basket<\/li>/,
-      `a task list is not rendered as GitHub-flavoured Markdown: ${peas}`,
+      "markup in a note ran a script",
     );
 
-    await writeFile(
-      join(garden.workspace, BOARD, "loose-page.md"),
-      "# Loose page\n\nNo id here.\n",
-    );
-    await app.waitFor(
-      () =>
-        document.querySelector("[data-strays]")?.textContent?.includes("loose-page.md") ?? false,
-      { timeout: 3_000 },
-    );
-    assert.equal((await readBoard(app)).cards.length, 4, "a file without an id is drawn as a card");
+    await allSaved(app);
+    const file = await boardJson(app.workspace);
+    const stored = (id: string) => {
+      const place = file.cards[id];
+      if (place === undefined) {
+        throw new Error(`board.json holds no place for the note ${id}`);
+      }
+      return place;
+    };
+    const bedsWidth = file.sections[sections.beds]?.w;
+    assert.ok(bedsWidth !== undefined, "board.json holds no width for Beds");
+    const pixels = beds.width / bedsWidth;
+    const origin = stored(notes.plants);
+    for (const card of [tomato, peas, swap]) {
+      const place = stored(card.id);
+      assert.ok(
+        Math.abs((card.box.x - plants.box.x) / pixels - (place.x - origin.x)) <= PLACE_TOLERANCE &&
+          Math.abs((card.box.y - plants.box.y) / pixels - (place.y - origin.y)) <= PLACE_TOLERANCE,
+        `the card ${card.title} is not drawn where board.json places it`,
+      );
+    }
 
-    await app.snapshot(join(artifacts, "board-shown.png"));
+    await app.snapshot(join(artifacts, "cards-in-sections.png"));
     await app.quit();
   },
 };

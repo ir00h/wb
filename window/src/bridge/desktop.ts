@@ -34,7 +34,7 @@ function isErrorType(value: unknown): value is CoreError["type"] {
   return ERROR_TYPES.some((type) => type === value);
 }
 
-export function parseFailure(call: CallName, rejection: unknown): Failure {
+export function parseFailure(call: string, rejection: unknown): Failure {
   if (isRecord(rejection) && typeof rejection.message === "string") {
     const kind =
       isRecord(rejection.error) && isErrorType(rejection.error.type)

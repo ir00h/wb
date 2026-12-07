@@ -46,7 +46,7 @@ export const channelToken: Journey = {
       false,
       "a request without the right token ended the app",
     );
-    assert.equal(
+    assert.deepEqual(
       await editorText(app, note),
       before,
       "a request without the right token changed the editor",

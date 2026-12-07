@@ -20,7 +20,9 @@ body {
   -webkit-user-select: none;
 }
 button,
-textarea {
+input,
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
@@ -30,20 +32,22 @@ button {
   cursor: pointer;
   padding: 0;
 }
-textarea {
+textarea,
+input {
   user-select: text;
   -webkit-user-select: text;
 }
 
 .app {
   display: flex;
-  flex-direction: column;
   height: 100%;
 }
-.page {
+.stage {
   position: relative;
   flex: 1;
-  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .notice {
   display: grid;
@@ -52,4 +56,110 @@ textarea {
   color: var(--muted);
   padding: 40px;
   text-align: center;
+}
+
+.icon-button {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.icon-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.icon-button:active {
+  background: #ffffff18;
+}
+.icon-button:disabled {
+  opacity: 0.28;
+  background: none;
+  cursor: default;
+}
+.icon-button.active {
+  color: var(--text);
+  background: #ffffff0c;
+}
+.icon-button.primary {
+  color: var(--accent);
+}
+.icon-button:focus-visible,
+.crumb button:focus-visible,
+.setting-action:focus-visible,
+.setting-danger:focus-visible,
+.setting-toggle:focus-visible,
+.choice button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.menu-item:focus-visible {
+  box-shadow: inset 0 0 0 1px #9eb8fa66;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.save-status {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 7px;
+  color: var(--dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.save-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dot, #666);
+  transition:
+    background 0.3s,
+    opacity 0.3s;
+}
+.save-status.saved::before {
+  --dot: var(--ok);
+  opacity: 0.45;
+}
+.save-status.saved:hover::before {
+  opacity: 1;
+}
+.save-status.saving::before {
+  --dot: var(--warning);
+  animation: save-pulse 1s ease-in-out infinite;
+}
+.save-status.error {
+  --dot: var(--danger);
+  color: var(--danger);
+}
+@keyframes save-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .save-status.saving::before {
+    animation: none;
+  }
 }

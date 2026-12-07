@@ -1,193 +1,167 @@
-import type { BoardSnapshot } from "../bindings/BoardSnapshot";
-import type { Canvas } from "../bindings/Canvas";
-import type { CardPlace } from "../bindings/CardPlace";
-import type { CardPosition } from "../bindings/CardPosition";
-import type { Frame } from "../bindings/Frame";
-import type { NoteId } from "../bindings/NoteId";
-import type { SectionId } from "../bindings/SectionId";
-import type { SectionPosition } from "../bindings/SectionPosition";
-import type { StoredIn } from "../bindings/StoredIn";
-import { type Heights, NOTHING_HELD } from "./layout";
-import { layoutEngine } from "./layoutEngine";
-import type { Point } from "./view";
+import type { CardHeights } from "./geometry";
+import {
+  isWithin,
+  liveCards,
+  membership,
+  parentSection,
+  sectionOfCard,
+  sectionUnderCard,
+  sectionUnderSection,
+} from "./geometry";
+import { moveSectionInto, placeCard } from "./layout";
+import { byPlace, byStackPlace } from "./order";
+import type { Board } from "./types";
+import { BOARD_VERSION } from "./types";
 
-export type Landing = {
-  readonly note: NoteId;
-  readonly to: Point;
-  readonly section: { readonly to: SectionId | null } | null;
-};
+export const ORDER_STEP = 1024;
+const MIN_GAP = 1e-6;
 
-export type Placement = {
-  readonly cards: readonly CardPosition[];
-  readonly sections: readonly SectionPosition[];
-  readonly moves: ReadonlyMap<NoteId, SectionId | null>;
-  readonly dropped: ReadonlyMap<NoteId, string>;
-};
+export type Node = { kind: "card"; id: string } | { kind: "section"; id: string };
 
-export const NOTHING_DROPPED: ReadonlyMap<NoteId, string> = new Map();
-
-export function storedIn(section: SectionId | null): StoredIn {
-  return section === null ? { type: "loose" } : { type: "section", id: section };
+export function containerCards(
+  board: Pick<Board, "cards" | "sections">,
+  section: string | null,
+  stack: string | null = null,
+): string[] {
+  return liveCards(board)
+    .filter(([id, card]) => sectionOfCard(board, id) === section && (card.stack ?? null) === stack)
+    .sort(([, a], [, b]) => (stack === null ? byPlace(a, b) : byStackPlace(a, b)))
+    .map(([id]) => id);
 }
 
-const sameIn = (a: StoredIn, b: StoredIn): boolean =>
-  a.type === b.type && (a.type !== "section" || (b.type === "section" && a.id === b.id));
-
-const samePlace = (a: CardPlace, b: CardPlace): boolean =>
-  a.x === b.x && a.y === b.y && sameIn(a.section, b.section);
-
-const sameFrame = (a: Frame, b: Frame): boolean =>
-  a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
-
-function drawnCanvas(
-  snapshot: BoardSnapshot,
-  heights: Heights,
-  held: ReadonlySet<NoteId> = NOTHING_HELD,
-): Canvas {
-  const drawn = layoutEngine.arrange(snapshot, heights, held);
-  return {
-    cards: drawn.cards.map((card) => ({
-      note: card.note,
-      x: card.rect.x,
-      y: card.rect.y,
-      section: storedIn(card.section),
-    })),
-    sections: drawn.frames.map((frame) => ({
-      section: frame.section.id,
-      x: frame.rect.x,
-      y: frame.rect.y,
-      w: frame.rect.width,
-      h: frame.rect.height,
-    })),
-  };
-}
-
-export function placementOf(
-  snapshot: BoardSnapshot,
-  heights: Heights,
-  landings: readonly Landing[],
-): Placement {
-  const moves = new Map<NoteId, SectionId | null>();
-  const to = new Map<NoteId, Point>();
-  for (const landing of landings) {
-    to.set(landing.note, landing.to);
-    if (landing.section !== null) {
-      moves.set(landing.note, landing.section.to);
-    }
+function number(board: Board, ids: readonly string[]): void {
+  for (const [index, id] of ids.entries()) {
+    const card = board.cards[id];
+    if (card) card.order = (index + 1) * ORDER_STEP;
   }
-  const now = drawnCanvas(snapshot, heights);
-  const after = drawnCanvas(
-    {
-      ...snapshot,
-      notes: snapshot.notes.map((note) =>
-        moves.has(note.id) ? { ...note, section: moves.get(note.id) ?? null } : note,
-      ),
-      canvas: {
-        cards: now.cards.map((card) => ({
-          ...card,
-          ...to.get(card.note),
-          ...(moves.has(card.note) ? { section: storedIn(moves.get(card.note) ?? null) } : {}),
-        })),
-        sections: now.sections,
-      },
-    },
-    heights,
-    new Set(to.keys()),
+}
+
+export function orderAt(board: Board, id: string, index: number): void {
+  const card = board.cards[id];
+  if (!card || card.deleted) return;
+  const others = containerCards(board, sectionOfCard(board, id), card.stack ?? null).filter(
+    (other) => other !== id,
   );
-  const storedCards = new Map(snapshot.canvas.cards.map((card) => [card.note, card]));
-  const storedFrames = new Map(snapshot.canvas.sections.map((frame) => [frame.section, frame]));
-  const cards: CardPosition[] = [];
-  for (const card of after.cards) {
-    const stored = storedCards.get(card.note);
-    const from =
-      stored === undefined ? null : { x: stored.x, y: stored.y, section: stored.section };
-    const to = { x: card.x, y: card.y, section: card.section };
-    if (from === null || !samePlace(from, to)) {
-      cards.push({ note: card.note, from, to });
-    }
+  const at = Math.max(0, Math.min(Math.round(index), others.length));
+  const orders = others.map((other) => board.cards[other]?.order);
+  if (orders.some((order) => order === undefined)) {
+    number(board, [...others.slice(0, at), id, ...others.slice(at)]);
+    return;
   }
-  const sections: SectionPosition[] = [];
-  for (const frame of after.sections) {
-    const stored = storedFrames.get(frame.section);
-    const from =
-      stored === undefined ? null : { x: stored.x, y: stored.y, w: stored.w, h: stored.h };
-    const box = { x: frame.x, y: frame.y, w: frame.w, h: frame.h };
-    if (from === null || !sameFrame(from, box)) {
-      sections.push({ section: frame.section, from, to: box });
-    }
+  const before = at > 0 ? orders[at - 1] : undefined;
+  const after = at < others.length ? orders[at] : undefined;
+  if (before === undefined) card.order = after === undefined ? ORDER_STEP : after - ORDER_STEP;
+  else if (after === undefined) card.order = before + ORDER_STEP;
+  else if (after - before < MIN_GAP)
+    number(board, [...others.slice(0, at), id, ...others.slice(at)]);
+  else card.order = (before + after) / 2;
+}
+
+export function moveNode(
+  board: Board,
+  heights: CardHeights,
+  node: Node,
+  parent: string | null,
+  index?: number,
+): boolean {
+  const target = parent && board.sections[parent] ? parent : null;
+  if (node.kind === "section") {
+    if (!board.sections[node.id] || parentSection(board.sections, node.id) === target) return false;
+    if (target && isWithin(membership(board), target, node.id)) return false;
+    moveSectionInto(board, heights, node.id, target);
+    return true;
   }
-  const titles = new Map(snapshot.notes.map((note) => [note.id, note.title]));
-  const dropped = new Map(
-    landings.map((landing) => [landing.note, titles.get(landing.note) ?? ""]),
+  const card = board.cards[node.id];
+  if (!card || card.deleted) return false;
+  let changed = false;
+  if (sectionOfCard(board, node.id) !== target) {
+    delete card.stack;
+    delete card.order;
+    placeCard(board, heights, node.id, target);
+    changed = true;
+  }
+  if (index !== undefined) {
+    const before = card.order;
+    orderAt(board, node.id, index);
+    changed ||= card.order !== before;
+  }
+  return changed;
+}
+
+export function dropCards(board: Board, heights: CardHeights, ids: readonly string[]): string[] {
+  const moved: string[] = [];
+  for (const id of ids) {
+    const card = board.cards[id];
+    if (!card || card.deleted) continue;
+    const under = sectionUnderCard(board, id, heights);
+    if (under === sectionOfCard(board, id)) continue;
+    if (under) card.section = under;
+    else delete card.section;
+    delete card.stack;
+    delete card.order;
+    moved.push(id);
+  }
+  return moved;
+}
+
+export function dropSection(board: Board, id: string): boolean {
+  const section = board.sections[id];
+  if (!section) return false;
+  const members = membership(board);
+  const inside = new Set(
+    Object.keys(board.sections).filter((other) => isWithin(members, other, id)),
   );
-  return { cards, sections, moves, dropped };
+  const under = sectionUnderSection(board.sections, id, inside);
+  if (under === parentSection(board.sections, id)) return false;
+  if (under) section.parent = under;
+  else delete section.parent;
+  return true;
 }
 
-export function withoutNotes(placement: Placement, notes: ReadonlySet<NoteId>): Placement {
-  if (notes.size === 0) {
-    return placement;
+export function placeNewSection(board: Board, heights: CardHeights, id: string): void {
+  const section = board.sections[id];
+  if (!section) return;
+  dropSection(board, id);
+  const parent = parentSection(board.sections, id);
+  for (const [cardId, card] of Object.entries(board.cards)) {
+    if (card.deleted || sectionOfCard(board, cardId) !== parent) continue;
+    if (
+      sectionUnderCard({ cards: board.cards, sections: { [id]: section } }, cardId, heights) === id
+    )
+      wrapCards(board, id, [cardId]);
   }
-  return {
-    cards: placement.cards.filter((card) => !notes.has(card.note)),
-    sections: placement.sections,
-    moves: new Map([...placement.moves].filter(([note]) => !notes.has(note))),
-    dropped: placement.dropped,
-  };
+  for (const [other, box] of Object.entries(board.sections)) {
+    if (other === id || parentSection(board.sections, other) !== parent) continue;
+    if (sectionUnderSection({ [id]: section, [other]: box }, other) === id) box.parent = id;
+  }
 }
 
-function shownWith(snapshot: BoardSnapshot, placing: Placement): BoardSnapshot {
-  const cards = new Map(snapshot.canvas.cards.map((card) => [card.note, card]));
-  for (const card of placing.cards) {
-    if (card.to === null) {
-      cards.delete(card.note);
-    } else {
-      cards.set(card.note, { note: card.note, ...card.to });
-    }
+export function wrapCards(board: Board, section: string, ids: readonly string[]): void {
+  if (!board.sections[section]) return;
+  for (const id of ids) {
+    const card = board.cards[id];
+    if (!card || card.deleted || card.section === section) continue;
+    card.section = section;
+    delete card.stack;
+    delete card.order;
   }
-  const sections = new Map(snapshot.canvas.sections.map((frame) => [frame.section, frame]));
-  for (const frame of placing.sections) {
-    if (frame.to === null) {
-      sections.delete(frame.section);
-    } else {
-      sections.set(frame.section, { section: frame.section, ...frame.to });
-    }
-  }
-  return {
-    ...snapshot,
-    notes: snapshot.notes.map((note) =>
-      placing.moves.has(note.id) ? { ...note, section: placing.moves.get(note.id) ?? null } : note,
-    ),
-    canvas: { cards: [...cards.values()], sections: [...sections.values()] },
-  };
 }
 
-export function shownPlacing(
-  snapshot: BoardSnapshot,
-  placing: readonly Placement[],
-): BoardSnapshot {
-  return placing.reduce(shownWith, snapshot);
-}
-
-export function joined(parts: readonly Placement[]): Placement {
-  const cards = new Map<NoteId, CardPosition>();
-  const sections = new Map<SectionId, SectionPosition>();
-  const moves = new Map<NoteId, SectionId | null>();
-  const dropped = new Map<NoteId, string>();
-  for (const part of parts) {
-    for (const [note, title] of part.dropped) {
-      dropped.set(note, title);
-    }
-    for (const card of part.cards) {
-      const first = cards.get(card.note);
-      cards.set(card.note, first === undefined ? card : { ...card, from: first.from });
-    }
-    for (const frame of part.sections) {
-      const first = sections.get(frame.section);
-      sections.set(frame.section, first === undefined ? frame : { ...frame, from: first.from });
-    }
-    for (const [note, to] of part.moves) {
-      moves.set(note, to);
-    }
+export function migrateMembership(board: Board, heights: CardHeights): boolean {
+  if ((board.version ?? 1) >= BOARD_VERSION) return false;
+  const parents = Object.entries(board.sections).map(
+    ([id, section]) => [section, sectionUnderSection(board.sections, id)] as const,
+  );
+  for (const [section, parent] of parents) {
+    if (parent) section.parent = parent;
+    else delete section.parent;
   }
-  return { cards: [...cards.values()], sections: [...sections.values()], moves, dropped };
+  for (const [id, card] of Object.entries(board.cards)) {
+    if (card.deleted) continue;
+    const section = sectionUnderCard(board, id, heights);
+    if (section) card.section = section;
+    else delete card.section;
+  }
+  board.version = BOARD_VERSION;
+  return true;
 }

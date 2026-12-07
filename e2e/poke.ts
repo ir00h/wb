@@ -10,7 +10,8 @@ const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <comm
   eval <body>                run <body> as an async function in the page and print its value
   type <text>                type <text> one character at a time as system text input
   key <key> [modifier ..] [down|up]
-                             press one key (Escape, Enter, Tab, Backspace, Space, ArrowUp, ArrowDown, Equal, Minus, Digit0, Digit1, Digit2, KeyA, Slash),
+                             press one key (Escape, Enter, Tab, Backspace, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Equal, Minus, Digit0, Digit1,
+                             Digit2, KeyA, Slash, BracketRight, KeyQ, KeyZ, KeyK, KeyG, KeyN, Backslash),
                              with Meta, Control, Alt or Shift held; down or up sends only that half
   click <selector> [count]   click the centre of the first element matching <selector>; count 2 double-clicks
   drag <x> <y> <to x> <to y> [right] [space] [modifier ..]
@@ -33,6 +34,8 @@ const KEYS: readonly Key[] = [
   "Space",
   "ArrowUp",
   "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
   "Equal",
   "Minus",
   "Digit0",
@@ -40,6 +43,13 @@ const KEYS: readonly Key[] = [
   "Digit2",
   "KeyA",
   "Slash",
+  "BracketRight",
+  "KeyQ",
+  "KeyZ",
+  "KeyK",
+  "KeyG",
+  "KeyN",
+  "Backslash",
 ];
 const MODIFIERS: readonly Modifier[] = ["Meta", "Control", "Alt", "Shift"];
 const DRAG_STEPS = 10;
@@ -105,16 +115,18 @@ async function evaluate(base: string, body: string): Promise<unknown> {
 
 const PAGE_FACTS = `return {
   title: document.title,
-  heading: document.querySelector("h1")?.textContent ?? null,
-  cardCount: document.querySelector(".card-count")?.textContent ?? null,
+  board: document.querySelector(".crumbs .crumb-current")?.textContent ?? null,
+  cardCount: document.querySelector(".outline-header span")?.textContent ?? null,
   cards: document.querySelectorAll("[data-card]").length,
   sections: Array.from(document.querySelectorAll(".section-title"), (title) => title.textContent),
-  notice: document.querySelector(".notice")?.textContent ?? null,
+  layout: document.querySelector(".world")?.getAttribute("data-layout") ?? null,
+  notice: document.querySelector("main.notice")?.textContent ?? null,
   editor: document.querySelector("[data-editor]")?.getAttribute("data-editor") ?? null,
-  zoom: document.querySelector("[data-zoom-level]")?.textContent ?? null,
+  panel: document.querySelector(".panel") !== null,
+  outline: document.querySelector(".outline") !== null,
+  zoom: document.querySelector(".zoom-level")?.textContent ?? null,
   save: document.querySelector("[data-save]")?.getAttribute("data-save") ?? null,
   line: document.querySelector(".toast")?.textContent ?? null,
-  list: document.querySelector("[data-shortcut-list]") !== null,
   visibility: document.visibilityState,
 };`;
 

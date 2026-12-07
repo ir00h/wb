@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { launchGarden, openEditor } from "../board-page.ts";
+import {
+  caretAtEndOfBody,
+  fitAll,
+  launchGarden,
+  noteSays,
+  openEditor,
+  SHOWN_WAIT,
+} from "../board-page.ts";
 import type { Journey, RunningApp } from "../driver.ts";
 import { plantGarden } from "../garden.ts";
 
-const WAIT = { timeout: 5_000 };
 const READ_ONLY = 0o555;
 const WRITABLE = 0o755;
 
@@ -31,25 +37,36 @@ function saveStates(app: RunningApp): Promise<readonly string[]> {
   return app.evaluate(() => (window as unknown as { saveStates: string[] }).saveStates);
 }
 
+type Failure = { readonly words: string; readonly tip: string };
+
+async function failureShown(app: RunningApp): Promise<Failure> {
+  const shown: Failure | null = await app.waitFor(() => {
+    const dot = document.querySelector("[data-save]");
+    return dot?.getAttribute("data-save") === "error"
+      ? { words: dot.textContent ?? "", tip: dot.getAttribute("data-tip") ?? "" }
+      : null;
+  }, SHOWN_WAIT);
+  if (shown === null) {
+    throw new Error("the save dot never said that a save failed");
+  }
+  return shown;
+}
+
 export const saveFailure: Journey = {
-  name: "a failed save keeps the text, says what tries again, and a board unread at launch is named",
+  name: "a failed save says so and keeps the text, and a board whose config cannot be read is not opened",
   async run(driver) {
     const { app, garden } = await launchGarden(driver);
+    const note = garden.notes.plants;
     const board = join(garden.workspace, "garden");
-    await openEditor(app, garden.notes.plants);
+    await fitAll(app);
+    await openEditor(app, note);
+    await caretAtEndOfBody(app, `[data-editor="${note}"]`);
     await chmod(board, READ_ONLY);
     try {
       await app.typeText(" And chard.");
-      const notice = await app.waitFor(
-        () =>
-          document.querySelector("[data-save]")?.getAttribute("data-save") === "failed" &&
-          (document.querySelector('.toast[data-notice="notSaved"]')?.textContent ?? false),
-        WAIT,
-      );
-      assert.match(
-        String(notice),
-        /^Your change was not saved\. [A-Z][^`/]*\. Your text is kept in the card: type on, or close the card, to try again\.$/,
-      );
+      const failed = await failureShown(app);
+      assert.match(failed.words, /Not saved/, "the save dot does not say Not saved in words");
+      assert.notEqual(failed.tip, "", "the save dot does not say why the save failed");
     } finally {
       await chmod(board, WRITABLE);
     }
@@ -57,13 +74,14 @@ export const saveFailure: Journey = {
     await app.typeText(" More.");
     await app.waitFor(
       () => document.querySelector("[data-save]")?.getAttribute("data-save") === "saved",
-      WAIT,
+      SHOWN_WAIT,
     );
     assert.deepEqual(
       await saveStates(app),
-      ["failed", "saving", "saved"],
+      ["error", "saving", "saved"],
       "the save state did not read saving while the second try was in flight",
     );
+    await noteSays(garden.workspace, note, /^Tomatoes, basil and beans\. And chard\. More\.$/m);
     await app.quit();
 
     const unread = await driver.launch({
@@ -72,13 +90,19 @@ export const saveFailure: Journey = {
         await writeFile(join(workspace, "garden", "board.config.json"), "{ not json");
       },
     });
-    const page = await unread.waitFor(() => {
-      const text = document.querySelector(".page .notice")?.textContent ?? "";
-      return text !== "" && text !== "Opening…" ? text : false;
-    }, WAIT);
-    assert.equal(
-      page,
-      "This board cannot be read: board.config.json cannot be read as written. Repair it and open Whiteboard again.",
+    const said = await unread
+      .waitFor(() => {
+        const text = document.querySelector("main.notice")?.textContent ?? "";
+        return text !== "" && text !== "Opening…" ? text : null;
+      }, SHOWN_WAIT)
+      .catch((cause: unknown) => {
+        throw new Error("a board whose config cannot be read opened as if nothing were wrong", {
+          cause,
+        });
+      });
+    assert.match(
+      said ?? "",
+      /^The board could not be opened\. .*board\.config\.json.* cannot be read as written/,
     );
     await unread.quit();
   },

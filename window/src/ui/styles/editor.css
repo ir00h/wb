@@ -1,0 +1,924 @@
+.note-editor {
+  cursor: text;
+}
+.note-editor .milkdown {
+  --crepe-color-background: transparent;
+  --crepe-color-on-background: var(--text);
+  --crepe-color-surface: var(--surface-2);
+  --crepe-color-surface-low: var(--surface-1);
+  --crepe-color-on-surface: var(--item-text);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--muted);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: var(--item-active);
+  --crepe-color-on-secondary: var(--text);
+  --crepe-color-inverse: var(--text);
+  --crepe-color-on-inverse: var(--canvas);
+  --crepe-color-inline-code: var(--text);
+  --crepe-color-error: var(--danger);
+  --crepe-color-hover: var(--item-hover);
+  --crepe-color-selected: var(--item-active);
+  --crepe-color-inline-area: #ffffff12;
+  --crepe-font-title: var(--font);
+  --crepe-font-default: var(--font);
+  --crepe-font-code: var(--mono);
+  --crepe-base-font-size: 14px;
+  --crepe-shadow-1: var(--menu-shadow);
+  --crepe-shadow-2: var(--menu-shadow);
+  position: relative;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: inherit;
+}
+
+.note-editor .ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+}
+.note-editor .ProseMirror-focused {
+  caret-color: var(--accent-strong);
+}
+.note-editor .ProseMirror ::selection {
+  background: var(--selection);
+}
+.note-editor .rich-text::selection,
+.note-editor .rich-text :not(input, textarea)::selection {
+  background: transparent;
+}
+.note-editor .selection-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.note-editor .selection-layer > div {
+  position: absolute;
+  background: var(--selection);
+}
+.note-editor .rich-text .in-selection {
+  background-image: linear-gradient(var(--selection), var(--selection));
+}
+.note-editor .milkdown-code-block.in-selection .tools {
+  background: none;
+}
+.note-editor .rich-text .ProseMirror-selectednode {
+  border-radius: 4px;
+  outline: none;
+  background-image: linear-gradient(var(--selection-block), var(--selection-block));
+  box-shadow: 0 0 0 3px var(--selection-block);
+}
+.note-editor .rich-text li.ProseMirror-selectednode::after {
+  display: none;
+}
+.note-editor .rich-text .ProseMirror-selectednode ::selection {
+  background: transparent;
+}
+.note-editor .milkdown-image-block.selected > .image-wrapper::before {
+  background: var(--selection-block);
+}
+.note-fields textarea::placeholder,
+.note-fields .crepe-placeholder::before {
+  color: var(--dim);
+  opacity: 1;
+}
+.note-editor .ProseMirror .crepe-placeholder::before {
+  position: absolute;
+  height: 0;
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+.note-editor .ProseMirror br[data-is-inline="true"] {
+  display: inline;
+}
+
+.note-editor .md ul,
+.note-editor .md ol {
+  padding-left: 0.3em;
+}
+.note-editor .milkdown-list-item-block {
+  display: block;
+}
+.note-editor .milkdown-list-item-block > .list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4em;
+}
+.note-editor .milkdown-list-item-block > .list-item > .children {
+  flex: 1;
+  min-width: 0;
+}
+.note-editor .milkdown-list-item-block li .label-wrapper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  width: 1.1em;
+  height: 1.5em;
+  color: var(--muted);
+}
+.note-editor .milkdown-list-item-block li .label-wrapper .label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: auto;
+  height: auto;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+.note-editor .milkdown-list-item-block li .label-wrapper svg {
+  width: 1.05em;
+  height: 1.05em;
+  fill: none;
+}
+.note-editor .milkdown-list-item-block li .label-wrapper .label.bullet svg {
+  color: var(--muted);
+}
+.note-editor .milkdown-list-item-block > .list-item:has(> .label-wrapper .checked) > .children {
+  color: var(--muted);
+}
+
+.note-editor .ProseMirror code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: #ffffff12;
+  color: inherit;
+  font: 0.87em var(--mono);
+}
+
+.note-editor .ProseMirror a {
+  cursor: text;
+}
+.note-editor .ProseMirror a.attachment {
+  cursor: pointer;
+}
+.note-editor .note-link-atom a.note-link {
+  cursor: pointer;
+}
+
+.note-editor .raw-markdown {
+  padding: 0.05em 0.3em;
+  border: 1px dashed var(--line);
+  border-radius: 3px;
+  color: var(--muted);
+  font: 0.85em var(--mono);
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.note-editor .raw-markdown.block {
+  display: block;
+  margin: 0 0 var(--block-gap);
+  padding: 0.4em 0.6em;
+}
+.note-editor .raw-markdown.selected,
+.note-editor .raw-markdown:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--text);
+}
+.note-editor .raw-markdown-field {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  resize: vertical;
+}
+.note-editor span.raw-markdown .raw-markdown-field {
+  width: auto;
+}
+
+.note-editor .ProseMirror sup[data-type="footnote_reference"] {
+  color: var(--accent);
+  font-size: 0.75em;
+  line-height: 0;
+}
+.note-editor .ProseMirror dl[data-type="footnote_definition"] {
+  display: flex;
+  gap: 0.5em;
+  margin: 0 0 0.3em;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.note-editor .ProseMirror dl[data-type="footnote_definition"]:first-of-type {
+  padding-top: 0.7em;
+  border-top: 1px solid var(--soft-line);
+}
+.note-editor .ProseMirror dl[data-type="footnote_definition"] dt {
+  flex: none;
+  min-width: 1.2em;
+  color: var(--dim);
+}
+.note-editor .ProseMirror dl[data-type="footnote_definition"] dd {
+  flex: 1;
+  margin: 0;
+}
+.note-editor .ProseMirror dl[data-type="footnote_definition"] dd > p {
+  margin: 0;
+}
+
+.note-editor span[data-type="math_inline"] {
+  display: inline-block;
+  padding: 0 0.15em;
+  color: inherit;
+  cursor: pointer;
+}
+
+.note-editor
+  :is(
+    .milkdown-slash-menu,
+    .milkdown-toolbar,
+    .milkdown-link-preview,
+    .milkdown-link-edit,
+    .milkdown-block-handle,
+    .milkdown-latex-inline-edit,
+    .milkdown-code-block .tools,
+    .milkdown-code-block .list-wrapper,
+    .milkdown-table-block .handle,
+    .milkdown-image-block,
+    .milkdown-image-inline,
+    .milkdown-list-item-block .label-wrapper
+  )
+  :is(ul, ol, li, h6, p, button, input) {
+  margin: 0;
+  padding: 0;
+}
+.note-editor
+  :is(
+    .milkdown-slash-menu,
+    .milkdown-toolbar,
+    .milkdown-link-preview,
+    .milkdown-link-edit,
+    .milkdown-block-handle,
+    .milkdown-latex-inline-edit,
+    .milkdown-code-block .tools,
+    .milkdown-code-block .list-wrapper,
+    .milkdown-table-block .handle,
+    .milkdown-image-block,
+    .milkdown-image-inline
+  )
+  :is(ul, ol) {
+  list-style: none;
+}
+.note-editor
+  :is(
+    .milkdown-slash-menu,
+    .milkdown-toolbar,
+    .milkdown-link-preview,
+    .milkdown-link-edit,
+    .milkdown-block-handle,
+    .milkdown-latex-inline-edit,
+    .milkdown-code-block .tools,
+    .milkdown-code-block .list-wrapper,
+    .milkdown-table-block .handle,
+    .milkdown-image-block,
+    .milkdown-image-inline
+  )
+  :is(button, input) {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.note-editor .milkdown .milkdown-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.note-editor .milkdown-slash-menu,
+.note-editor .milkdown-toolbar,
+.note-editor .milkdown-link-preview > .link-preview,
+.note-editor .milkdown-link-edit > .link-edit,
+.note-editor .milkdown-latex-inline-edit,
+.note-editor .milkdown-table-block .cell-handle .button-group,
+.note-editor .milkdown-code-block .list-wrapper {
+  border: 1px solid var(--menu-line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  box-shadow: var(--menu-shadow);
+  color: var(--item-text);
+  font-family: var(--font);
+  animation: editor-pop var(--motion-fast) var(--ease-out);
+}
+@keyframes editor-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-editor .milkdown-slash-menu,
+  .note-editor .milkdown-toolbar,
+  .note-editor .milkdown-link-preview > .link-preview,
+  .note-editor .milkdown-link-edit > .link-edit,
+  .note-editor .milkdown-latex-inline-edit {
+    animation: none;
+  }
+}
+
+.note-editor .milkdown-slash-menu {
+  z-index: 40;
+  width: 252px;
+  padding: 0;
+  overflow: hidden;
+}
+.note-editor .milkdown-slash-menu .tab-group {
+  padding: var(--menu-pad) var(--menu-pad) 0;
+  border-bottom: 1px solid var(--separator);
+}
+.note-editor .milkdown-slash-menu .tab-group ul {
+  gap: 2px;
+  padding: 0 0 var(--menu-pad);
+}
+.note-editor .milkdown-slash-menu .tab-group ul li {
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.note-editor .milkdown-slash-menu .tab-group ul li:hover {
+  background: var(--item-hover);
+}
+.note-editor .milkdown-slash-menu .tab-group ul li.selected {
+  background: var(--item-active);
+  color: var(--text);
+}
+.note-editor .milkdown-slash-menu .menu-groups {
+  max-height: 340px;
+  padding: 0 var(--menu-pad) var(--menu-pad);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group h6 {
+  margin: 0;
+  padding: 8px 8px 4px;
+  color: var(--group-label);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 14px;
+  text-transform: uppercase;
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li {
+  min-width: 0;
+  height: var(--item-height);
+  gap: 9px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--item-text);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li.hover {
+  background: var(--item-hover);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li.active {
+  background: var(--item-active);
+  color: var(--text);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li.active svg {
+  color: var(--text);
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group li > span {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+}
+.note-editor .milkdown-slash-menu .menu-groups .menu-group + .menu-group::before {
+  margin: var(--menu-pad) 4px 0;
+  background: var(--separator);
+}
+
+.note-editor .milkdown-toolbar {
+  z-index: 40;
+  align-items: center;
+  padding: 3px;
+  overflow: visible;
+}
+.note-editor .milkdown-toolbar .toolbar-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.note-editor .milkdown-toolbar .toolbar-item:hover {
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-toolbar .toolbar-item:active {
+  background: var(--item-active);
+}
+.note-editor .milkdown-toolbar .toolbar-item svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+  fill: none;
+}
+.note-editor .milkdown-toolbar .toolbar-item.active {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-strong);
+}
+.note-editor .milkdown-toolbar .toolbar-item.active svg {
+  color: inherit;
+  fill: none;
+}
+.note-editor .milkdown-toolbar .divider {
+  height: 16px;
+  margin: 0 3px;
+  background: var(--separator);
+}
+
+.note-editor .milkdown-link-preview,
+.note-editor .milkdown-link-edit {
+  z-index: 40;
+}
+.note-editor .milkdown-link-preview > .link-preview,
+.note-editor .milkdown-link-edit > .link-edit {
+  align-items: center;
+  height: 34px;
+  gap: 2px;
+  padding: 3px 3px 3px 10px;
+}
+.note-editor .milkdown-link-preview > .link-preview > .link-display {
+  width: auto;
+  max-width: 260px;
+  margin-right: 4px;
+  color: var(--accent);
+  font-size: 12.5px;
+  line-height: 26px;
+}
+.note-editor .milkdown-link-preview > .link-preview > .link-icon,
+.note-editor .milkdown-link-preview > .link-preview > .button,
+.note-editor .milkdown-link-edit > .link-edit > .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  line-height: 1;
+}
+.note-editor .milkdown-link-preview > .link-preview > .link-icon {
+  order: 3;
+}
+.note-editor .milkdown-link-preview > .link-preview > .link-icon:hover,
+.note-editor .milkdown-link-preview > .link-preview > .button:hover,
+.note-editor .milkdown-link-edit > .link-edit > .button:hover {
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-link-preview svg,
+.note-editor .milkdown-link-edit svg {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+  fill: none;
+}
+.note-editor .milkdown-link-edit > .link-edit > .input-area {
+  width: 240px;
+  color: var(--text);
+  font: 13px var(--font);
+}
+.note-editor .milkdown-link-edit > .link-edit > .input-area::placeholder {
+  color: var(--dim);
+}
+
+.note-editor .milkdown-block-handle {
+  z-index: 30;
+  gap: 0;
+  transition: opacity var(--motion) var(--ease-out);
+}
+.note-editor .milkdown-block-handle .operation-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--dim);
+}
+.note-editor .milkdown-block-handle .operation-item svg {
+  width: 15px;
+  height: 15px;
+  color: inherit;
+  fill: none;
+}
+.note-editor .milkdown-block-handle .operation-item:hover,
+.note-editor .milkdown-block-handle .operation-item.active {
+  background: var(--item-hover);
+  color: var(--text);
+}
+
+.note-editor .milkdown-code-block {
+  position: relative;
+  margin: 0 0 var(--block-gap);
+  padding: 0.6em 0.85em 0.7em;
+  border: 1px solid var(--soft-line);
+  border-radius: 4px;
+  background: #0a0a0a;
+}
+.note-editor .milkdown-code-block.selected {
+  outline: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.note-editor .milkdown-code-block .cm-editor {
+  background: transparent;
+  outline: none;
+}
+.note-editor .milkdown-code-block .cm-gutters {
+  display: none;
+}
+.note-editor .milkdown-code-block .tools {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px;
+  border-radius: var(--radius-sm);
+  background: #0a0a0a;
+  pointer-events: none;
+}
+.note-editor .milkdown-code-block .tools > * {
+  pointer-events: auto;
+}
+.note-editor .milkdown-code-block .tools .language-button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font: 11.5px var(--mono);
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.note-editor .milkdown-code-block:hover .tools .language-button,
+.note-editor .milkdown-code-block:focus-within .tools .language-button,
+.note-editor .milkdown-code-block.selected .tools .language-button,
+.note-editor .milkdown-code-block .tools .language-button[data-expanded="true"] {
+  opacity: 1;
+}
+.note-editor .milkdown-code-block .tools .language-button:hover,
+.note-editor .milkdown-code-block .tools .language-button[data-expanded="true"] {
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-code-block .tools .language-button .expand-icon svg {
+  width: 12px;
+  height: 12px;
+}
+.note-editor .milkdown-code-block .tools .tools-button-group {
+  display: flex;
+  gap: 2px;
+}
+.note-editor .milkdown-code-block .tools .tools-button-group button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dim);
+  font: 11.5px var(--font);
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.note-editor .milkdown-code-block:hover .tools .tools-button-group button,
+.note-editor .milkdown-code-block .tools .tools-button-group button:focus-visible {
+  opacity: 1;
+}
+.note-editor .milkdown-code-block .tools .tools-button-group button:hover {
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-code-block .tools .tools-button-group button svg {
+  width: 13px;
+  height: 13px;
+}
+.note-editor .milkdown-code-block .list-wrapper {
+  z-index: 40;
+  width: 220px;
+  padding: var(--menu-pad);
+}
+.note-editor .milkdown-code-block .search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin: 0 0 var(--menu-pad);
+  padding: 0 8px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-sm);
+  background: var(--field-bg);
+  color: var(--dim);
+}
+.note-editor .milkdown-code-block .search-box:has(input:focus) {
+  border-color: var(--field-focus);
+}
+.note-editor .milkdown-code-block .search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 13px var(--font);
+  outline: none;
+}
+.note-editor .milkdown-code-block .search-box svg {
+  width: 13px;
+  height: 13px;
+}
+.note-editor .milkdown-code-block .language-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+.note-editor .milkdown-code-block .language-list-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  color: var(--item-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.note-editor .milkdown-code-block .language-list-item:hover,
+.note-editor .milkdown-code-block .language-list-item:focus-visible {
+  background: var(--item-hover);
+  outline: none;
+}
+.note-editor .milkdown-code-block .language-list-item .leading svg {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+.note-editor .milkdown-code-block .preview-panel .preview-divider {
+  height: 1px;
+  margin: 0.6em 0;
+  background: var(--soft-line);
+}
+.note-editor .milkdown-code-block .preview-panel .preview-label {
+  color: var(--group-label);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.note-editor .milkdown-code-block .preview-panel .preview {
+  overflow-x: auto;
+  color: var(--text);
+}
+
+.note-editor .milkdown-code-block:has(> .codemirror-host.hidden) {
+  padding: 0.2em 0;
+  border-color: transparent;
+  background: none;
+}
+.note-editor .milkdown-code-block:has(> .codemirror-host.hidden):hover {
+  border-color: var(--soft-line);
+}
+.note-editor .milkdown-code-block:has(> .codemirror-host.hidden) .preview-panel .preview-divider,
+.note-editor .milkdown-code-block:has(> .codemirror-host.hidden) .preview-panel .preview-label {
+  display: none;
+}
+
+.note-editor .milkdown-latex-inline-edit[data-show="false"] {
+  display: none;
+}
+.note-editor .milkdown-latex-inline-edit {
+  position: absolute;
+  z-index: 40;
+  padding: 4px 4px 4px 10px;
+}
+.note-editor .milkdown-latex-inline-edit .ProseMirror {
+  color: var(--text);
+  font: 13px / 1.5 var(--mono);
+}
+.note-editor .milkdown-latex-inline-edit .container {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.note-editor .milkdown-latex-inline-edit .ProseMirror {
+  min-width: 174px;
+  max-width: 294px;
+  padding: 0;
+}
+.note-editor .milkdown-latex-inline-edit .container button {
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.note-editor .milkdown-latex-inline-edit .container button:hover {
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-latex-inline-edit .container button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.note-editor .milkdown-table-block {
+  margin: 0 0 var(--block-gap);
+}
+.note-editor .milkdown-table-block table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+}
+.note-editor .milkdown-table-block th,
+.note-editor .milkdown-table-block td {
+  min-width: 3em;
+  padding: 0.3em 0.65em;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.note-editor .milkdown-table-block th {
+  background: #ffffff0a;
+  font-weight: 600;
+}
+.note-editor .milkdown-table-block th p,
+.note-editor .milkdown-table-block td p {
+  margin: 0;
+}
+.note-editor .milkdown-table-block th:has(.ProseMirror-selectednode),
+.note-editor .milkdown-table-block td:has(.ProseMirror-selectednode) {
+  outline: 1px solid var(--accent);
+}
+.note-editor .milkdown-table-block .selectedCell::after {
+  background: #9eb8fa26;
+  opacity: 1;
+}
+.note-editor .milkdown-table-block svg {
+  fill: none;
+}
+.note-editor .milkdown-table-block .cell-handle {
+  border: 1px solid var(--menu-line);
+  background: var(--surface-2);
+  box-shadow: var(--menu-shadow);
+  color: var(--muted);
+}
+.note-editor .milkdown-table-block .cell-handle:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.note-editor .milkdown-table-block .cell-handle svg {
+  width: 12px;
+  height: 12px;
+}
+.note-editor .milkdown-table-block .cell-handle .button-group {
+  top: -40px;
+  padding: 3px;
+  gap: 2px;
+}
+.note-editor .milkdown-table-block .cell-handle .button-group button {
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.note-editor .milkdown-table-block .cell-handle .button-group button:hover {
+  border-radius: var(--radius-sm);
+  background: var(--item-hover);
+  color: var(--text);
+}
+.note-editor .milkdown-table-block .cell-handle .button-group button svg {
+  width: 14px;
+  height: 14px;
+}
+.note-editor .milkdown-table-block .line-handle {
+  background: var(--accent);
+}
+.note-editor .milkdown-table-block .line-handle .add-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--menu-line);
+  background: var(--surface-2);
+  box-shadow: var(--menu-shadow);
+  color: var(--muted);
+}
+.note-editor .milkdown-table-block .line-handle .add-button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.note-editor .milkdown-table-block .line-handle .add-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.note-editor .milkdown-image-block {
+  margin: 0 0 var(--block-gap);
+}
+.note-editor .milkdown-image-block > .image-wrapper img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+.note-editor .milkdown-image-block .image-wrapper .image-resize-handle {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.note-editor .milkdown-image-block .image-wrapper .operation > .operation-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--menu-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--menu-shadow);
+  color: var(--muted);
+}
+.note-editor .milkdown-image-block .image-wrapper .operation > .operation-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.note-editor .milkdown-image-block .image-wrapper .operation > .operation-item svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+}
+.note-editor .milkdown-image-block > .image-edit,
+.note-editor .milkdown-image-inline > .empty-image-inline {
+  height: auto;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--muted);
+  font-size: 13px;
+}
+.note-editor .milkdown-image-block .image-edit .image-icon svg,
+.note-editor .milkdown-image-inline .empty-image-inline .image-icon svg {
+  color: var(--muted);
+}
+.note-editor .milkdown-image-block .image-edit .link-importer .link-input-area,
+.note-editor .milkdown-image-inline .empty-image-inline .link-importer .link-input-area {
+  color: var(--text);
+  font: 13px var(--font);
+}
+.note-editor .milkdown-image-block .image-edit .link-importer .placeholder,
+.note-editor .milkdown-image-inline .empty-image-inline .link-importer .placeholder {
+  color: var(--dim);
+}
+.note-editor .milkdown-image-block .image-edit .link-importer .placeholder .uploader,
+.note-editor .milkdown-image-inline .empty-image-inline .link-importer .placeholder .uploader {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--item-active);
+  color: var(--text);
+}
+.note-editor .milkdown-image-block .image-edit .confirm {
+  padding: 2px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--item-active);
+  color: var(--text);
+}
+.note-editor .milkdown-image-block .caption-input {
+  width: 100%;
+  margin-top: 4px;
+  color: var(--muted);
+  font: 12.5px var(--font);
+  text-align: center;
+}
+
+.note-editor.compact .milkdown-block-handle {
+  display: none;
+}
+.note-editor.compact .milkdown-code-block {
+  padding: 0.45em 0.6em;
+}

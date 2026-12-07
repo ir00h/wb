@@ -30,8 +30,16 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+const only = process.env.WB_E2E_ONLY;
+const chosen =
+  only === undefined ? JOURNEYS : JOURNEYS.filter((journey) => journey.name.includes(only));
+if (chosen.length === 0) {
+  console.error(`no journey's name holds "${only}"`);
+  process.exit(2);
+}
+
 let failures = 0;
-for (const journey of JOURNEYS) {
+for (const journey of chosen) {
   const driver = new ChannelDriver(shell, backgroundRequested(), scratch);
   drivers.add(driver);
   const started = performance.now();

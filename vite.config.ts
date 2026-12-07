@@ -4,6 +4,13 @@ import { defineConfig } from "vitest/config";
 
 const DEV_SERVER_PORT = 1520;
 const HOT_RELOAD_PORT = 1521;
+const WINDOW_TESTS = [
+  "src/ui/commands.test.ts",
+  "src/ui/Panel.test.tsx",
+  "src/ui/NoteFields.test.tsx",
+  "src/ui/editor/editor.test.ts",
+  "src/state/versions.test.ts",
+];
 
 export default defineConfig({
   root: fileURLToPath(new URL("./window", import.meta.url)),
@@ -21,7 +28,17 @@ export default defineConfig({
     target: "safari16",
   },
   test: {
-    include: ["src/**/*.test.ts"],
-    environment: "node",
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "node",
+          environment: "node",
+          include: ["src/**/*.test.{ts,tsx}"],
+          exclude: WINDOW_TESTS,
+        },
+      },
+      { extends: true, test: { name: "dom", environment: "jsdom", include: WINDOW_TESTS } },
+    ],
   },
 });

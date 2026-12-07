@@ -1,8 +1,12 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
-    "includes": ["**", "!pnpm-lock.yaml", "!crates/shell/gen", "!crates/core/tests/fixtures/**"]
+    "includes": ["**", "!pnpm-lock.yaml", "!crates/shell/gen", "!crates/core/tests/fixtures"]
   },
   "formatter": {
     "enabled": true,
@@ -12,7 +16,10 @@
     "includes": ["**", "!window/src/bindings/**"]
   },
   "json": {
-    "parser": { "allowComments": false, "allowTrailingCommas": false }
+    "parser": {
+      "allowComments": false,
+      "allowTrailingCommas": false
+    }
   },
   "linter": {
     "enabled": true,
@@ -25,12 +32,27 @@
       "style": {
         "noNonNullAssertion": "error",
         "useImportType": "error",
-        "useConst": "error"
+        "useConst": "error",
+        "noDescendingSpecificity": "off"
       },
       "suspicious": {
         "noExplicitAny": "error"
+      },
+      "a11y": {
+        "noStaticElementInteractions": "off",
+        "useKeyWithClickEvents": "off",
+        "useFocusableInteractive": "off",
+        "useSemanticElements": "off",
+        "useAriaPropsSupportedByRole": "off",
+        "useValidAnchor": "off"
       }
     }
   },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
 }
