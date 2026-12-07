@@ -159,7 +159,30 @@ export async function settledOn(app: RunningApp, card: string): Promise<void> {
   throw new Error("the boxes of the cards and sections kept moving");
 }
 
-export async function openGardenFixture(driver: Driver, workspace: string): Promise<RunningApp> {
+export type PageSize = readonly [width: number, height: number];
+
+export function pageSize(app: RunningApp): Promise<PageSize> {
+  return app.evaluate(() => [innerWidth, innerHeight] as const);
+}
+
+async function sizeAtRest(app: RunningApp): Promise<void> {
+  let last = "";
+  for (let read = 0; read < STABLE_READS; read += 1) {
+    const now = JSON.stringify(await pageSize(app));
+    if (now === last) {
+      return;
+    }
+    last = now;
+    await new Promise((done) => setTimeout(done, STABLE_PAUSE_MS));
+  }
+  throw new Error("the window kept changing its size");
+}
+
+export async function openGardenFixture(
+  driver: Driver,
+  workspace: string,
+  size: "exact" | "asLargeAsTheScreenAllows" = "exact",
+): Promise<RunningApp> {
   const app = await driver.launch({
     prepare: async (copy) => {
       await cp(workspace, copy, { recursive: true });
@@ -167,11 +190,15 @@ export async function openGardenFixture(driver: Driver, workspace: string): Prom
     },
   });
   await app.resize(WIDTH, HEIGHT);
-  await app.waitFor(
-    ([width, height]) => innerWidth === width && innerHeight === height,
-    { timeout: SHOWN_MS },
-    [WIDTH, HEIGHT] as const,
-  );
+  if (size === "exact") {
+    await app.waitFor(
+      ([width, height]) => innerWidth === width && innerHeight === height,
+      { timeout: SHOWN_MS },
+      [WIDTH, HEIGHT] as const,
+    );
+  } else {
+    await sizeAtRest(app);
+  }
   await settledOn(app, CARD);
   return app;
 }
@@ -197,17 +224,21 @@ export function lookSpec(elements: Readonly<Record<string, StyledElement>>): Loo
   );
 }
 
-function sameBox(seen: Region, wanted: Region): boolean {
-  return (["x", "y", "width", "height"] as const).every(
-    (side) => Math.abs(seen[side] - wanted[side]) <= BOX_TOLERANCE,
-  );
+const BOX_SIDES = ["x", "y", "width", "height"] as const;
+const BOX_CORNER = ["x", "y"] as const;
+const SIZED_BY_THE_WINDOW = new Set(["canvas"]);
+
+function sameBox(seen: Region, wanted: Region, sides: readonly (keyof Region)[]): boolean {
+  return sides.every((side) => Math.abs(seen[side] - wanted[side]) <= BOX_TOLERANCE);
 }
 
 export function departures(
   spec: LookSpec,
   elements: Readonly<Record<string, StyledElement>>,
+  page: PageSize = [WIDTH, HEIGHT],
 ): readonly string[] {
   const found: string[] = [];
+  const atTheStatedSize = page[0] === WIDTH && page[1] === HEIGHT;
   for (const [name, wanted] of Object.entries(spec)) {
     const element = elements[name];
     if (element === undefined || "missing" in element) {
@@ -222,7 +253,8 @@ export function departures(
       }
     }
     const box = wanted.box;
-    if (box !== undefined && !sameBox(element.rect, box)) {
+    const sides = SIZED_BY_THE_WINDOW.has(name) && !atTheStatedSize ? BOX_CORNER : BOX_SIDES;
+    if (box !== undefined && !sameBox(element.rect, box, sides)) {
       found.push(
         `${name} box: ${JSON.stringify(element.rect)}, the look says ${JSON.stringify(wanted.box)}`,
       );
