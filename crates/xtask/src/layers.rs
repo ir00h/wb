@@ -51,6 +51,7 @@ const LAYERS: &[Layer] = &[
             "objc2",
             "notify",
             "objc2-foundation",
+            "rfd",
             "rustix",
             "serde",
             "serde_json",

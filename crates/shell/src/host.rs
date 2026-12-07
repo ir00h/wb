@@ -1,9 +1,8 @@
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
-use wb_core::Workspace;
 use wb_model::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, Backlink, Base64Bytes, BoardHealth, BoardId,
     BoardSettings, BoardSnapshot, BoardUpdate, Boards, CallFailure, Change, CloseAnswer,
@@ -15,14 +14,14 @@ use wb_model::{
 };
 
 use crate::closing::Closing;
+use crate::current::Current;
 use crate::links::{self, Run};
 use crate::watch::{BoardWatch, Publish};
 
-const LOCK_DEADLINE: Duration = Duration::from_secs(2);
+const CHOOSE_WORKSPACE_TITLE: &str = "Choose the workspace folder";
 
 pub struct Host {
-    workspace: Workspace,
-    first_board: Option<BoardId>,
+    current: Current,
     watch: BoardWatch,
     closing: Arc<Closing>,
     run: Box<Run>,
@@ -41,15 +40,9 @@ impl Publish for Window {
 }
 
 impl Host {
-    pub fn new(
-        workspace: Workspace,
-        first_board: Option<BoardId>,
-        app: AppHandle,
-        closing: Arc<Closing>,
-    ) -> Host {
+    pub fn new(current: Current, app: AppHandle, closing: Arc<Closing>) -> Host {
         Host::serving(
-            workspace,
-            first_board,
+            current,
             Window(app),
             Box::new(links::with_the_system),
             closing,
@@ -57,41 +50,46 @@ impl Host {
     }
 
     fn serving(
-        workspace: Workspace,
-        first_board: Option<BoardId>,
+        current: Current,
         publisher: impl Publish,
         run: Box<Run>,
         closing: Arc<Closing>,
     ) -> Host {
         Host {
-            workspace: workspace.with_lock_deadline(LOCK_DEADLINE),
-            first_board,
+            current,
             watch: BoardWatch::start(publisher),
             closing,
             run,
         }
+    }
+
+    fn show_workspace(&self, folder: &Path) -> Result<String, Error> {
+        let _in_flight = self.closing.operation();
+        let chosen = self.current.choose(folder)?;
+        self.watch.close();
+        Ok(chosen)
     }
 }
 
 impl Handler for Host {
     fn list_boards(&self, (): ()) -> Result<Boards, Error> {
         Ok(Boards {
-            boards: self.workspace.listed_boards()?,
+            boards: self.current.workspace().listed_boards()?,
         })
     }
 
     fn open_board(&self, args: OpenBoard) -> Result<BoardSnapshot, Error> {
-        let id = match args.board.or_else(|| self.first_board.clone()) {
+        let workspace = self.current.workspace();
+        let id = match args.board.or_else(|| self.current.first_board()) {
             Some(id) => id,
-            None => self
-                .workspace
+            None => workspace
                 .boards()?
                 .into_iter()
                 .next()
                 .map(|board| board.id)
                 .ok_or(Error::NoBoardToOpen)?,
         };
-        self.watch.open(self.workspace.board(&id)?)
+        self.watch.open(workspace.board(&id)?)
     }
 
     fn apply(&self, args: ApplyOp) -> Result<Outcome, Error> {
@@ -99,7 +97,8 @@ impl Handler for Host {
         #[cfg(feature = "automation")]
         let operation = crate::automation::Operation::of(&args.op);
         let outcome = self
-            .workspace
+            .current
+            .workspace()
             .board(&args.board)
             .and_then(|board| board.apply(args.op));
         #[cfg(feature = "automation")]
@@ -113,27 +112,34 @@ impl Handler for Host {
     }
 
     fn load_board(&self, args: OneBoard) -> Result<Value, Error> {
-        let board = self.workspace.board(&args.board)?;
+        let board = self.current.workspace().board(&args.board)?;
         self.watch.open(board.clone())?;
         board.whole()
     }
 
     fn save_board(&self, args: SaveBoard) -> Result<(), Error> {
         let _in_flight = self.closing.operation();
-        self.workspace.board(&args.board)?.save_whole(&args.content)
+        self.current
+            .workspace()
+            .board(&args.board)?
+            .save_whole(&args.content)
     }
 
     fn load_config(&self, args: OneBoard) -> Result<Option<Value>, Error> {
-        self.workspace.board(&args.board)?.stored_config()
+        self.current.workspace().board(&args.board)?.stored_config()
     }
 
     fn update_config(&self, args: UpdateConfig) -> Result<Value, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace.board(&args.board)?.update_config(&args.edit)
+        self.current
+            .workspace()
+            .board(&args.board)?
+            .update_config(&args.edit)
     }
 
     fn workspace_path(&self, (): ()) -> Result<String, Error> {
-        let root = self.workspace.root();
+        let workspace = self.current.workspace();
+        let root = workspace.root();
         Ok(std::path::absolute(root)
             .unwrap_or_else(|_| root.to_path_buf())
             .display()
@@ -143,14 +149,15 @@ impl Handler for Host {
     fn create_board(&self, args: CreateBoard) -> Result<BoardId, Error> {
         let _in_flight = self.closing.operation();
         Ok(self
-            .workspace
+            .current
+            .workspace()
             .add_board(&args.name, args.parent.as_ref())?
             .id)
     }
 
     fn delete_board(&self, args: OneBoard) -> Result<(), Error> {
         let _in_flight = self.closing.operation();
-        self.workspace.apply(WorkspaceOp::RemoveBoard {
+        self.current.workspace().apply(WorkspaceOp::RemoveBoard {
             board: args.board,
             card: None,
         })?;
@@ -159,7 +166,7 @@ impl Handler for Host {
 
     fn duplicate_board(&self, args: OneBoard) -> Result<BoardId, Error> {
         let _in_flight = self.closing.operation();
-        Ok(self.workspace.copy_board(&args.board)?.id)
+        Ok(self.current.workspace().copy_board(&args.board)?.id)
     }
 
     fn rename_board(&self, args: RenameBoard) -> Result<(), Error> {
@@ -172,7 +179,8 @@ impl Handler for Host {
             hue: None,
             layout: None,
         };
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .apply(Op::SetBoard { settings })?;
         Ok(())
@@ -180,13 +188,14 @@ impl Handler for Host {
 
     fn note_titles(&self, args: OneBoard) -> Result<NoteTitles, Error> {
         Ok(NoteTitles(
-            self.workspace.board(&args.board)?.note_titles()?,
+            self.current.workspace().board(&args.board)?.note_titles()?,
         ))
     }
 
     fn note_file(&self, args: NoteOfBoard) -> Result<Option<String>, Error> {
         Ok(self
-            .workspace
+            .current
+            .workspace()
             .board(&args.board)?
             .note_path(&args.note)?
             .map(|path| path.display().to_string()))
@@ -197,46 +206,56 @@ impl Handler for Host {
     }
 
     fn note_history(&self, args: NoteOfBoard) -> Result<ShownHistory, Error> {
-        self.workspace.board(&args.board)?.note_history(&args.note)
+        self.current
+            .workspace()
+            .board(&args.board)?
+            .note_history(&args.note)
     }
 
     fn note_version(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .note_version(&args.note, &args.v)
     }
 
     fn seal_note(&self, args: NoteOfBoard) -> Result<bool, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace.board(&args.board)?.seal_note(&args.note)
+        self.current
+            .workspace()
+            .board(&args.board)?
+            .seal_note(&args.note)
     }
 
     fn move_head(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .set_head_to(&args.note, &args.v)
     }
 
     fn merge_draft(&self, args: TwoVersions) -> Result<MergeDraft, Error> {
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .merge_draft(&args.note, &args.a, &args.b)
     }
 
     fn merge_versions(&self, args: MergeVersions) -> Result<NoteContent, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .merge_versions(&args.note, &args.a, &args.b, &args.text)
     }
 
     fn backlinks(&self, args: NoteOfBoard) -> Result<Vec<Backlink>, Error> {
-        self.workspace.backlinks(&args.board, &args.note)
+        self.current.workspace().backlinks(&args.board, &args.note)
     }
 
     fn search_notes(&self, args: SearchNotes) -> Result<Vec<WorkspaceHit>, Error> {
-        self.workspace.search_notes(
+        self.current.workspace().search_notes(
             &args.text,
             args.except.as_ref(),
             usize::try_from(args.limit).unwrap_or(usize::MAX),
@@ -245,13 +264,18 @@ impl Handler for Host {
 
     fn save_image(&self, args: SaveImage) -> Result<String, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace
+        self.current
+            .workspace()
             .board(&args.board)?
             .save_image(&args.extension, &args.bytes.0)
     }
 
     fn read_image(&self, args: ReadImage) -> Result<Picture, Error> {
-        let bytes = self.workspace.board(&args.board)?.read_image(&args.name)?;
+        let bytes = self
+            .current
+            .workspace()
+            .board(&args.board)?
+            .read_image(&args.name)?;
         let media_type = picture_media_type(&args.name).ok_or_else(|| Error::BadCall {
             call: "readImage".to_owned(),
             message: format!("`{}` is not the name of a picture", args.name),
@@ -263,18 +287,37 @@ impl Handler for Host {
     }
 
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
-        let opening = self.workspace.board(&args.board)?.board_file(&args.path)?;
+        let opening = self
+            .current
+            .workspace()
+            .board(&args.board)?
+            .board_file(&args.path)?;
         links::open_file(&opening, &self.run)
     }
 
     fn starter_rules(&self, args: OneBoard) -> Result<StarterRules, Error> {
-        self.workspace.board(&args.board)?.starter_rules()
+        self.current.workspace().board(&args.board)?.starter_rules()
     }
 
     fn copy_notes(&self, args: CopyNotes) -> Result<Vec<CopiedNote>, Error> {
         let _in_flight = self.closing.operation();
-        self.workspace
+        self.current
+            .workspace()
             .copy_notes(&args.board, &args.to, &args.copies)
+    }
+
+    fn foreign_workspace(&self, (): ()) -> Result<Option<String>, Error> {
+        Ok(self.current.foreign())
+    }
+
+    fn choose_workspace(&self, (): ()) -> Result<Option<String>, Error> {
+        let Some(folder) = rfd::FileDialog::new()
+            .set_title(CHOOSE_WORKSPACE_TITLE)
+            .pick_folder()
+        else {
+            return Ok(None);
+        };
+        self.show_workspace(&folder).map(Some)
     }
 }
 
@@ -306,7 +349,7 @@ mod tests {
     use std::time::Duration;
 
     use serde_json::{Value, json};
-    use wb_core::{Board, Workspace};
+    use wb_core::{Board, Machine, Workspace};
     use wb_model::{
         BoardHealth, BoardUpdate, BodyChange, Change, NoteDraft, NoteEdit, NoteId, Op, Outcome,
         dispatch, picture_media_type,
@@ -314,6 +357,7 @@ mod tests {
 
     use super::Host;
     use crate::closing::Closing;
+    use crate::current::Current;
     use crate::watch::Publish;
 
     static SCRATCH_FOLDERS: AtomicUsize = AtomicUsize::new(0);
@@ -359,7 +403,9 @@ mod tests {
                 Ok(ExitStatus::from_raw(0))
             };
             let closing = Closing::new(|| {}, |_| {}, Duration::from_secs(1));
-            let host = Host::serving(workspace, None, Quiet, Box::new(record), closing);
+            let machine = Machine::of_home(&root.join("house"));
+            let current = Current::new(&root, None, Some(machine)).expect("the shown workspace");
+            let host = Host::serving(current, Quiet, Box::new(record), closing);
             Scratch { root, ran, host }
         }
 
@@ -620,5 +666,54 @@ mod tests {
         );
         let titles = scratch.answered("noteTitles", json!({ "board": "kitchen" }));
         assert_eq!(titles, json!({ "ncopied": "Plant list" }));
+    }
+
+    #[test]
+    fn every_call_serves_the_workspace_chosen_last() {
+        let scratch = Scratch::new("chosen");
+        add_note(&scratch.board("garden"), "Beds", "tomatoes in rows");
+        let boards = |scratch: &Scratch| {
+            scratch.answered("listBoards", Value::Null)["boards"]
+                .as_array()
+                .expect("boards")
+                .iter()
+                .map(|board| board["id"].as_str().unwrap_or_default().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(boards(&scratch), ["garden", "kitchen"]);
+        scratch.answered("loadBoard", json!({ "board": "garden" }));
+
+        let chosen = scratch.root.join("chosen");
+        fs::create_dir_all(&chosen).expect("a chosen folder");
+        let shed = Workspace::open(&chosen).expect("a workspace");
+        let tools = shed.add_board("Tools", None).expect("a board");
+        add_note(
+            &shed.board(&tools.id).expect("a board"),
+            "Spade",
+            "tomatoes need a spade",
+        );
+
+        let shown = scratch.host.show_workspace(&chosen).expect("chosen");
+        assert_eq!(shown, chosen.display().to_string());
+        assert_eq!(boards(&scratch), ["tools"]);
+        assert_eq!(scratch.answered("workspacePath", Value::Null), json!(shown));
+        assert_eq!(
+            scratch.answered("loadBoard", json!({ "board": "tools" }))["name"],
+            "Tools"
+        );
+        assert_eq!(
+            scratch.failure("loadBoard", json!({ "board": "garden" })).0,
+            "boardNotFound"
+        );
+        let hits = scratch.answered(
+            "searchNotes",
+            json!({ "text": "tomatoes", "except": null, "limit": 10 }),
+        );
+        assert_eq!(hits.as_array().map(Vec::len), Some(1), "{hits}");
+        assert_eq!(hits[0]["title"], "Spade");
+        assert_eq!(
+            scratch.answered("foreignWorkspace", Value::Null),
+            Value::Null
+        );
     }
 }

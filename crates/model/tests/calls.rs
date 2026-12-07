@@ -8,7 +8,7 @@ use wb_model::{
     WorkspaceHit, dispatch,
 };
 
-const EVERY_CALL: [&str; 29] = [
+const EVERY_CALL: [&str; 31] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -38,6 +38,8 @@ const EVERY_CALL: [&str; 29] = [
     "openBoardFile",
     "starterRules",
     "copyNotes",
+    "foreignWorkspace",
+    "chooseWorkspace",
 ];
 
 fn content(body: &str) -> NoteContent {
@@ -258,6 +260,13 @@ impl Handler for Garden {
             })
             .collect())
     }
+    fn foreign_workspace(&self, (): ()) -> Result<Option<String>, Error> {
+        Ok(Some("/srv/boards".to_owned()))
+    }
+
+    fn choose_workspace(&self, (): ()) -> Result<Option<String>, Error> {
+        Ok(None)
+    }
 }
 
 fn failure(outcome: Result<Value, CallFailure>) -> Value {
@@ -286,6 +295,14 @@ fn every_call_of_the_table_reaches_its_handler() {
     assert_eq!(
         failure(dispatch(&Garden, "answerClose", json!({ "type": "stay" })))["error"]["type"],
         "noBoardToOpen"
+    );
+    assert_eq!(
+        dispatch(&Garden, "foreignWorkspace", Value::Null).expect("answered"),
+        json!("/srv/boards")
+    );
+    assert_eq!(
+        dispatch(&Garden, "chooseWorkspace", Value::Null).expect("answered"),
+        Value::Null
     );
 }
 

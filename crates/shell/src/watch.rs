@@ -71,6 +71,12 @@ impl BoardWatch {
         });
         Ok(sent)
     }
+
+    pub fn close(&self) {
+        let mut current = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        *current = None;
+        *self.watcher.lock().unwrap_or_else(PoisonError::into_inner) = None;
+    }
 }
 
 fn arm(folder: &Path, changed: &Sender<()>) -> Result<RecommendedWatcher, Error> {

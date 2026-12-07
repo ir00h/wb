@@ -24,6 +24,7 @@ tauri-build.workspace = true
 
 [dependencies]
 notify.workspace = true
+rfd.workspace = true
 serde = { workspace = true, optional = true }
 serde_json.workspace = true
 tauri.workspace = true

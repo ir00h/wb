@@ -193,6 +193,8 @@ call_table! {
         open_board_file = "openBoardFile" (OpenBoardFile) -> FileOpening;
         starter_rules = "starterRules" (OneBoard) -> StarterRules;
         copy_notes = "copyNotes" (CopyNotes) -> Vec<CopiedNote>;
+        foreign_workspace = "foreignWorkspace" (()) -> Option<String>;
+        choose_workspace = "chooseWorkspace" (()) -> Option<String>;
     }
     events {
         BOARD_EVENT = "board" (BoardUpdate);

@@ -63,6 +63,8 @@ export type Calls = {
   openBoardFile: { args: OpenBoardFile, reply: FileOpening };
   starterRules: { args: OneBoard, reply: StarterRules };
   copyNotes: { args: CopyNotes, reply: Array<CopiedNote> };
+  foreignWorkspace: { args: null, reply: string | null };
+  chooseWorkspace: { args: null, reply: string | null };
 };
 
 export type Events = {

@@ -3,6 +3,7 @@
 #[cfg(feature = "automation")]
 mod automation;
 mod closing;
+mod current;
 mod host;
 mod links;
 #[cfg(target_os = "macos")]
@@ -15,9 +16,10 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
-use wb_core::{Machine, Workspace};
+use wb_core::Machine;
 
 use crate::closing::{Closing, ExitRequest, Settle};
+use crate::current::Current;
 use crate::host::Host;
 use crate::settings::{BOARD_VARIABLE, WORKSPACE_VARIABLE, settings};
 
@@ -44,7 +46,7 @@ fn run() -> Result<(), Box<dyn Error>> {
     if !settings.named {
         std::fs::create_dir_all(&settings.workspace)?;
     }
-    let workspace = Workspace::open(&settings.workspace)?;
+    let current = Current::new(&settings.workspace, settings.board, machine)?;
 
     #[cfg(feature = "automation")]
     let automation = automation::Automation::from_env()?;
@@ -73,12 +75,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             #[cfg(target_os = "macos")]
             macos::route_quit_requests(&closing)?;
             app.manage(Arc::clone(&closing));
-            app.manage(Arc::new(Host::new(
-                workspace,
-                settings.board,
-                app.handle().clone(),
-                closing,
-            )));
+            app.manage(Arc::new(Host::new(current, app.handle().clone(), closing)));
             let window = main_window(app)?;
             #[cfg(feature = "automation")]
             window_automation.open_window(window)?;
