@@ -8,7 +8,8 @@ use serde_json::Value;
 
 use crate::board_calls::{
     CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
-    OpenLink, RenameBoard, SaveBoard, SearchNotes, TwoVersions, UpdateConfig, VersionOfNote,
+    OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes, TwoVersions,
+    UpdateConfig, VersionOfNote,
 };
 use crate::board_files::FileOpening;
 use crate::error::Error;
@@ -187,6 +188,8 @@ call_table! {
         merge_versions = "mergeVersions" (MergeVersions) -> NoteContent;
         backlinks = "backlinks" (NoteOfBoard) -> Vec<Backlink>;
         search_notes = "searchNotes" (SearchNotes) -> Vec<WorkspaceHit>;
+        save_image = "saveImage" (SaveImage) -> String;
+        read_image = "readImage" (ReadImage) -> Picture;
         open_board_file = "openBoardFile" (OpenBoardFile) -> FileOpening;
         starter_rules = "starterRules" (OneBoard) -> StarterRules;
     }

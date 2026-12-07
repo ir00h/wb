@@ -5,12 +5,12 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 use wb_core::Workspace;
 use wb_model::{
-    ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, Backlink, BoardHealth, BoardId, BoardSettings,
-    BoardSnapshot, BoardUpdate, Boards, CallFailure, Change, CloseAnswer, CreateBoard, Error,
-    FileOpening, Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard, NoteTitles,
-    OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, SearchNotes,
-    ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit,
-    WorkspaceOp, dispatch,
+    ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, Backlink, Base64Bytes, BoardHealth, BoardId,
+    BoardSettings, BoardSnapshot, BoardUpdate, Boards, CallFailure, Change, CloseAnswer,
+    CreateBoard, Error, FileOpening, Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard,
+    NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, ReadImage,
+    RenameBoard, SaveBoard, SaveImage, SearchNotes, ShownHistory, StarterRules, TwoVersions,
+    UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp, dispatch, picture_media_type,
 };
 
 use crate::closing::Closing;
@@ -242,6 +242,25 @@ impl Handler for Host {
         )
     }
 
+    fn save_image(&self, args: SaveImage) -> Result<String, Error> {
+        let _in_flight = self.closing.operation();
+        self.workspace
+            .board(&args.board)?
+            .save_image(&args.extension, &args.bytes.0)
+    }
+
+    fn read_image(&self, args: ReadImage) -> Result<Picture, Error> {
+        let bytes = self.workspace.board(&args.board)?.read_image(&args.name)?;
+        let media_type = picture_media_type(&args.name).ok_or_else(|| Error::BadCall {
+            call: "readImage".to_owned(),
+            message: format!("`{}` is not the name of a picture", args.name),
+        })?;
+        Ok(Picture {
+            media_type: media_type.to_owned(),
+            bytes: Base64Bytes(bytes),
+        })
+    }
+
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
         let opening = self.workspace.board(&args.board)?.board_file(&args.path)?;
         links::open_file(&opening, &self.run)
@@ -283,7 +302,7 @@ mod tests {
     use wb_core::{Board, Workspace};
     use wb_model::{
         BoardHealth, BoardUpdate, BodyChange, Change, NoteDraft, NoteEdit, NoteId, Op, Outcome,
-        dispatch,
+        dispatch, picture_media_type,
     };
 
     use super::Host;
@@ -499,6 +518,47 @@ mod tests {
             json!({ "text": "tomatoes", "except": null, "limit": 1 }),
         );
         assert_eq!(everywhere.as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn a_picture_crosses_as_base64_and_reads_back_with_its_type() {
+        let scratch = Scratch::new("pictures");
+        let saved = scratch.answered(
+            "saveImage",
+            json!({ "board": "garden", "extension": "png", "bytes": "iVBORw0KGgo=" }),
+        );
+        let name = saved.as_str().expect("a picture name").to_owned();
+        assert!(
+            name.starts_with("assets/") && picture_media_type(&name) == Some("image/png"),
+            "{name}"
+        );
+        assert_eq!(
+            fs::read(scratch.root.join("garden").join(&name)).expect("the picture"),
+            b"\x89PNG\r\n\x1a\n"
+        );
+        assert_eq!(
+            scratch.answered("readImage", json!({ "board": "garden", "name": name })),
+            json!({ "mediaType": "image/png", "bytes": "iVBORw0KGgo=" })
+        );
+        assert_eq!(
+            scratch.failure(
+                "saveImage",
+                json!({ "board": "garden", "extension": "exe", "bytes": "TVo=" })
+            ),
+            (
+                "pictureRefused".to_owned(),
+                "a picture is kept only as png, jpg, gif, webp, avif or svg and not empty; this one is `exe` with 2 bytes".to_owned()
+            )
+        );
+        assert_eq!(
+            scratch
+                .failure(
+                    "saveImage",
+                    json!({ "board": "garden", "extension": "png", "bytes": "not base64" })
+                )
+                .0,
+            "badCall"
+        );
     }
 
     #[test]

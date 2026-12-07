@@ -1,13 +1,13 @@
 use serde_json::{Value, json};
 use wb_model::{
-    ApplyOp, Backlink, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer,
-    CreateBoard, Error, FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions, NoteCard,
-    NoteContent, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile, OpenLink,
-    Outcome, RenameBoard, SaveBoard, SearchNotes, ShownHistory, StarterRules, TwoVersions,
-    UpdateConfig, VersionOfNote, WorkspaceHit, dispatch,
+    ApplyOp, Backlink, Base64Bytes, BoardId, BoardSnapshot, Boards, CALLS, CallFailure,
+    CloseAnswer, CreateBoard, Error, FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions,
+    NoteCard, NoteContent, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile,
+    OpenLink, Outcome, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes,
+    ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, dispatch,
 };
 
-const EVERY_CALL: [&str; 26] = [
+const EVERY_CALL: [&str; 28] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -32,6 +32,8 @@ const EVERY_CALL: [&str; 26] = [
     "mergeVersions",
     "backlinks",
     "searchNotes",
+    "saveImage",
+    "readImage",
     "openBoardFile",
     "starterRules",
 ];
@@ -217,6 +219,17 @@ impl Handler for Garden {
         ])
     }
 
+    fn save_image(&self, args: SaveImage) -> Result<String, Error> {
+        Ok(format!("assets/{}.{}", args.bytes.0.len(), args.extension))
+    }
+
+    fn read_image(&self, args: ReadImage) -> Result<Picture, Error> {
+        Ok(Picture {
+            media_type: "image/png".to_owned(),
+            bytes: Base64Bytes(args.name.into_bytes()),
+        })
+    }
+
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
         Ok(if args.path.contains("setup") {
             FileOpening::Revealed
@@ -390,6 +403,17 @@ fn the_note_tool_calls_take_and_answer_the_window_shapes() {
     );
     assert_eq!(
         answered(
+            "saveImage",
+            json!({ "board": "garden", "extension": "png", "bytes": "iVBORw==" })
+        ),
+        json!("assets/4.png")
+    );
+    assert_eq!(
+        answered("readImage", json!({ "board": "garden", "name": "foo" })),
+        json!({ "mediaType": "image/png", "bytes": "Zm9v" })
+    );
+    assert_eq!(
+        answered(
             "openBoardFile",
             json!({ "board": "garden", "path": "files/n1/setup.sh" })
         ),
@@ -399,6 +423,17 @@ fn the_note_tool_calls_take_and_answer_the_window_shapes() {
         answered("starterRules", json!({ "board": "garden" })),
         json!({ "title": "Rules for this board", "body": "garden" })
     );
+}
+
+#[test]
+fn bytes_that_are_not_base64_are_refused_before_the_handler() {
+    let refused = failure(dispatch(
+        &Garden,
+        "saveImage",
+        json!({ "board": "garden", "extension": "png", "bytes": "iVBOR" }),
+    ));
+    assert_eq!(refused["error"]["type"], "badCall");
+    assert_eq!(refused["error"]["call"], "saveImage");
 }
 
 #[test]

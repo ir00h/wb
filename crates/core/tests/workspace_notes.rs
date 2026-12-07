@@ -1,7 +1,7 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{Scratch, add_note, add_section};
 use wb_core::{Board, Opening, Workspace};
@@ -99,6 +99,63 @@ fn backlinks_come_from_the_other_boards_only() {
     assert_eq!(found[0].id, from_kitchen.as_str());
     assert_eq!(found[0].board, "kitchen");
     assert_eq!(found[0].label.as_deref(), Some("the beds"));
+}
+
+#[test]
+fn a_picture_is_kept_once_in_the_assets_folder_and_read_back() {
+    let scratch = Scratch::new("pictures");
+    let board = scratch.garden();
+    let bytes = b"\x89PNG not really";
+    let name = board.save_image("PNG", bytes).expect("a picture");
+    assert!(
+        name.starts_with("assets/")
+            && Path::new(&name).extension().and_then(|kept| kept.to_str()) == Some("png"),
+        "{name}"
+    );
+    assert_eq!(board.save_image("png", bytes).expect("the same"), name);
+    assert_eq!(
+        fs::read_dir(board.folder().join("assets"))
+            .expect("assets")
+            .count(),
+        1
+    );
+    let bare = name.trim_start_matches("assets/");
+    assert_eq!(board.read_image(bare).expect("the bytes"), bytes);
+    assert_eq!(board.read_image(&name).expect("the bytes"), bytes);
+    assert!(matches!(
+        board.save_image("exe", bytes),
+        Err(Error::PictureRefused { extension, size: 15 }) if extension == "exe"
+    ));
+    assert!(matches!(
+        board.save_image("png", b""),
+        Err(Error::PictureRefused { size: 0, .. })
+    ));
+}
+
+#[test]
+fn a_picture_name_that_tries_to_leave_the_assets_folder_is_refused() {
+    let scratch = Scratch::new("pictures-out");
+    let board = scratch.garden();
+    fs::write(board.folder().join("secret.png"), "x").expect("a file beside assets");
+    for name in [
+        "../secret.png",
+        "assets/../secret.png",
+        "/etc/hosts.png",
+        ".hidden.png",
+    ] {
+        assert!(
+            matches!(board.read_image(name), Err(Error::BadCall { .. })),
+            "{name}"
+        );
+    }
+    let assets = board.folder().join("assets");
+    fs::create_dir_all(&assets).expect("assets");
+    std::os::unix::fs::symlink(board.folder().join("secret.png"), assets.join("link.png"))
+        .expect("a link");
+    assert!(matches!(
+        board.read_image("link.png"),
+        Err(Error::NotAPlainFile { .. })
+    ));
 }
 
 fn attach(board: &Board, note: &str, name: &str) -> PathBuf {

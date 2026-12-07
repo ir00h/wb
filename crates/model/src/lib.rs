@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+mod base64;
 mod board_calls;
 mod board_edit;
 mod board_file;
@@ -33,13 +34,18 @@ pub mod text;
 mod wire;
 mod workspace_edit;
 
+pub use base64::Base64Bytes;
 pub use board_calls::{
     CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
-    OpenLink, RenameBoard, SaveBoard, SearchNotes, TwoVersions, UpdateConfig, VersionOfNote,
+    OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes, TwoVersions,
+    UpdateConfig, VersionOfNote,
 };
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
-pub use board_files::{FileKind, FileOpening, NotAnAttachment, attachment_parts, runs_when_opened};
+pub use board_files::{
+    ASSETS_FOLDER, FileKind, FileOpening, NotAnAttachment, attachment_parts, is_picture_name,
+    picture_extension, picture_media_type, picture_name, runs_when_opened,
+};
 pub use calls::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardUpdate, Boards, CALLS,
     CLOSE_REQUESTED_EVENT, CallFailure, CallShape, CloseAnswer, Handler, OpenBoard, TITLE_BAR,

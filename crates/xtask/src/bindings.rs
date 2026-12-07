@@ -7,17 +7,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
-    ApplyOp, Backlink, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot,
-    BoardState, BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind, CardPosition,
-    Change, CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening,
-    Frame, Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MergeDraft,
-    MergeVersions, MovedNote, NoteBack, NoteCard, NoteContent, NoteDraft, NoteEdit, NoteId,
-    NoteOfBoard, NoteTitles, NoteVersion, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
-    Outcome, Place, Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SearchNotes,
-    SectionChange, SectionId, SectionNode, SectionPath, SectionPosition, SectionRef,
-    SectionSettings, ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue,
-    TagsChange, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp,
-    WorkspaceOutcome,
+    ApplyOp, Backlink, Base64Bytes, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings,
+    BoardSnapshot, BoardState, BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind,
+    CardPosition, Change, CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey,
+    FileOpening, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard,
+    MergeDraft, MergeVersions, MovedNote, NoteBack, NoteCard, NoteContent, NoteDraft, NoteEdit,
+    NoteId, NoteOfBoard, NoteTitles, NoteVersion, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
+    Outcome, Picture, Place, Point, ReadImage, RemovedSection, RenameBoard, Role, SaveBoard,
+    SaveImage, SavedView, SearchNotes, SectionChange, SectionId, SectionNode, SectionPath,
+    SectionPosition, SectionRef, SectionSettings, ShownHistory, StarterRules, StoredCard,
+    StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, TwoVersions, UpdateConfig, VersionOfNote,
+    WorkspaceHit, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -104,10 +104,14 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     WorkspaceHit::export_all(config)?;
     StarterRules::export_all(config)?;
     FileOpening::export_all(config)?;
+    Base64Bytes::export_all(config)?;
     VersionOfNote::export_all(config)?;
     TwoVersions::export_all(config)?;
     MergeVersions::export_all(config)?;
     SearchNotes::export_all(config)?;
+    SaveImage::export_all(config)?;
+    ReadImage::export_all(config)?;
+    Picture::export_all(config)?;
     OpenBoardFile::export_all(config)?;
     Ok(())
 }
@@ -174,6 +178,9 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         list_of::<Backlink>(config),
         named::<SearchNotes>(config),
         list_of::<WorkspaceHit>(config),
+        named::<SaveImage>(config),
+        named::<ReadImage>(config),
+        named::<Picture>(config),
         named::<OpenBoardFile>(config),
         named::<FileOpening>(config),
         named::<StarterRules>(config),

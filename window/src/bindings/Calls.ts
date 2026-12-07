@@ -19,8 +19,11 @@ import type { OpenBoard } from "./OpenBoard";
 import type { OpenBoardFile } from "./OpenBoardFile";
 import type { OpenLink } from "./OpenLink";
 import type { Outcome } from "./Outcome";
+import type { Picture } from "./Picture";
+import type { ReadImage } from "./ReadImage";
 import type { RenameBoard } from "./RenameBoard";
 import type { SaveBoard } from "./SaveBoard";
+import type { SaveImage } from "./SaveImage";
 import type { SearchNotes } from "./SearchNotes";
 import type { StarterRules } from "./StarterRules";
 import type { TwoVersions } from "./TwoVersions";
@@ -53,6 +56,8 @@ export type Calls = {
   mergeVersions: { args: MergeVersions, reply: NoteContent };
   backlinks: { args: NoteOfBoard, reply: Array<Backlink> };
   searchNotes: { args: SearchNotes, reply: Array<WorkspaceHit> };
+  saveImage: { args: SaveImage, reply: string };
+  readImage: { args: ReadImage, reply: Picture };
   openBoardFile: { args: OpenBoardFile, reply: FileOpening };
   starterRules: { args: OneBoard, reply: StarterRules };
 };
@@ -63,6 +68,6 @@ export type Events = {
   closeRequested: null;
 };
 
-export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen", "outsideBoardFiles", "conflictLeft"] as const;
+export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen", "pictureRefused", "outsideBoardFiles", "conflictLeft"] as const;
 
 export const TITLE_BAR = { height: 48, buttonsX: 18, buttonsY: 26, contentInset: 94 } as const;
