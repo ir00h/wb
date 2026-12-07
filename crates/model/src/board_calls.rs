@@ -79,6 +79,36 @@ pub struct NoteTitles(pub BTreeMap<NoteId, String>);
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct VersionOfNote {
+    pub board: BoardId,
+    pub note: NoteId,
+    pub v: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct TwoVersions {
+    pub board: BoardId,
+    pub note: NoteId,
+    pub a: String,
+    pub b: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct MergeVersions {
+    pub board: BoardId,
+    pub note: NoteId,
+    pub a: String,
+    pub b: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct OpenBoardFile {
     pub board: BoardId,
     pub path: String,

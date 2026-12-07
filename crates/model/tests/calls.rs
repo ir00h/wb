@@ -1,12 +1,12 @@
 use serde_json::{Value, json};
 use wb_model::{
     ApplyOp, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer, CreateBoard, Error,
-    FileOpening, Handler, ListedBoard, NoteCard, NoteId, NoteOfBoard, NoteTitles, OneBoard,
-    OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, StarterRules,
-    UpdateConfig, dispatch,
+    FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions, NoteCard, NoteContent, NoteId,
+    NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard,
+    SaveBoard, ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, dispatch,
 };
 
-const EVERY_CALL: [&str; 18] = [
+const EVERY_CALL: [&str; 24] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -23,9 +23,23 @@ const EVERY_CALL: [&str; 18] = [
     "noteTitles",
     "noteFile",
     "openLink",
+    "noteHistory",
+    "noteVersion",
+    "sealNote",
+    "moveHead",
+    "mergeDraft",
+    "mergeVersions",
     "openBoardFile",
     "starterRules",
 ];
+
+fn content(body: &str) -> NoteContent {
+    NoteContent {
+        title: "Plant list".to_owned(),
+        body: body.to_owned(),
+        ..NoteContent::default()
+    }
+}
 
 struct Garden;
 
@@ -137,6 +151,42 @@ impl Handler for Garden {
         } else {
             Err(Error::NoBoardToOpen)
         }
+    }
+
+    fn note_history(&self, _: NoteOfBoard) -> Result<ShownHistory, Error> {
+        Ok(ShownHistory {
+            head: Some("v1".to_owned()),
+            created: Some(1.0),
+            versions: Vec::new(),
+        })
+    }
+
+    fn note_version(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
+        Ok(content(&args.v))
+    }
+
+    fn seal_note(&self, args: NoteOfBoard) -> Result<bool, Error> {
+        Ok(args.note.as_str() == "n1")
+    }
+
+    fn move_head(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
+        Ok(content(&format!("head {}", args.v)))
+    }
+
+    fn merge_draft(&self, args: TwoVersions) -> Result<MergeDraft, Error> {
+        Ok(MergeDraft {
+            a: args.a,
+            b: args.b,
+            base: None,
+            ours: String::new(),
+            theirs: String::new(),
+            text: String::new(),
+            conflicts: 0,
+        })
+    }
+
+    fn merge_versions(&self, args: MergeVersions) -> Result<NoteContent, Error> {
+        Ok(content(&args.text))
     }
 
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
@@ -263,6 +313,40 @@ fn the_board_calls_take_and_answer_the_window_shapes() {
 #[test]
 fn the_note_tool_calls_take_and_answer_the_window_shapes() {
     let answered = |call: &str, args: Value| dispatch(&Garden, call, args).expect(call);
+    let note = json!({ "board": "garden", "note": "n1" });
+    assert_eq!(
+        answered("noteHistory", note.clone()),
+        json!({ "head": "v1", "created": 1.0, "versions": [] })
+    );
+    assert_eq!(
+        answered(
+            "noteVersion",
+            json!({ "board": "garden", "note": "n1", "v": "v2" })
+        )["body"],
+        "v2"
+    );
+    assert_eq!(answered("sealNote", note.clone()), json!(true));
+    assert_eq!(
+        answered(
+            "moveHead",
+            json!({ "board": "garden", "note": "n1", "v": "v1" })
+        )["body"],
+        "head v1"
+    );
+    assert_eq!(
+        answered(
+            "mergeDraft",
+            json!({ "board": "garden", "note": "n1", "a": "v2", "b": "v3" })
+        ),
+        json!({ "a": "v2", "b": "v3", "base": null, "ours": "", "theirs": "", "text": "", "conflicts": 0 })
+    );
+    assert_eq!(
+        answered(
+            "mergeVersions",
+            json!({ "board": "garden", "note": "n1", "a": "v2", "b": "v3", "text": "both" })
+        ),
+        json!({ "tags": [], "title": "Plant list", "body": "both", "source": "" })
+    );
     assert_eq!(
         answered(
             "openBoardFile",

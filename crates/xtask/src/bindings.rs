@@ -8,14 +8,15 @@ use serde_json::Value;
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot, BoardState,
-    BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardPosition, Change, CloseAnswer,
-    CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening, Frame, Invalid, KeysEdit,
-    LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MovedNote, NoteBack, NoteCard, NoteDraft,
-    NoteEdit, NoteId, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
+    BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind, CardPosition, Change,
+    CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening, Frame,
+    Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MergeDraft,
+    MergeVersions, MovedNote, NoteBack, NoteCard, NoteContent, NoteDraft, NoteEdit, NoteId,
+    NoteOfBoard, NoteTitles, NoteVersion, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
     Outcome, Place, Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SectionChange,
     SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
-    StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, UpdateConfig,
-    WorkspaceOp, WorkspaceOutcome,
+    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange,
+    TwoVersions, UpdateConfig, VersionOfNote, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -93,8 +94,16 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteOfBoard::export_all(config)?;
     OpenLink::export_all(config)?;
     NoteTitles::export_all(config)?;
+    CardKind::export_all(config)?;
+    NoteContent::export_all(config)?;
+    NoteVersion::export_all(config)?;
+    ShownHistory::export_all(config)?;
+    MergeDraft::export_all(config)?;
     StarterRules::export_all(config)?;
     FileOpening::export_all(config)?;
+    VersionOfNote::export_all(config)?;
+    TwoVersions::export_all(config)?;
+    MergeVersions::export_all(config)?;
     OpenBoardFile::export_all(config)?;
     Ok(())
 }
@@ -146,6 +155,12 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         named::<BoardUpdate>(config),
         named::<CloseAnswer>(config),
         named::<BoardHealth>(config),
+        named::<ShownHistory>(config),
+        named::<VersionOfNote>(config),
+        named::<NoteContent>(config),
+        named::<TwoVersions>(config),
+        named::<MergeDraft>(config),
+        named::<MergeVersions>(config),
         named::<OpenBoardFile>(config),
         named::<FileOpening>(config),
         named::<StarterRules>(config),

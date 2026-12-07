@@ -27,6 +27,7 @@ export const CAUSES: Readonly<Record<ErrorKind, string>> = {
   historyTaken: "The other board has a history for this note already. Move or delete it first.",
   noBoardToOpen: "This workspace has no board yet. Make one with wb board add.",
   outsideBoardFiles: "That file is outside this board's note files, so it was not opened.",
+  conflictLeft: "The merged text still marks a conflict. Settle it first.",
 };
 
 export const PLACES_CHANGED_ELSEWHERE =

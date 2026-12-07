@@ -79,6 +79,10 @@ pub enum Error {
         "\"{path}\" is not a file in a note's folder of this board's files, so it was not opened"
     )]
     OutsideBoardFiles { path: String },
+    #[error(
+        "the merged text of `{note}` still has a conflict marked (<<<<<<< … >>>>>>>); settle it first"
+    )]
+    ConflictLeft { note: NoteId },
 }
 
 fn quoted(paths: &[String]) -> String {

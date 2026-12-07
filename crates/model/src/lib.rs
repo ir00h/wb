@@ -18,11 +18,14 @@ mod history;
 mod id;
 mod layout;
 pub mod log_line;
+mod merge;
 mod move_record;
 mod note;
+mod note_content;
 mod section_edit;
 mod section_path;
 mod sections;
+mod shown_history;
 mod starter_rules;
 mod tag;
 pub mod text;
@@ -30,8 +33,8 @@ mod wire;
 mod workspace_edit;
 
 pub use board_calls::{
-    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile, OpenLink,
-    RenameBoard, SaveBoard, UpdateConfig,
+    CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
+    OpenLink, RenameBoard, SaveBoard, TwoVersions, UpdateConfig, VersionOfNote,
 };
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
@@ -60,11 +63,13 @@ pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId
 pub use layout::{
     LayoutKey, LayoutSetting, MAX_COLUMNS, MAX_SIZE, adjusted, describe, layout_setting, tidied,
 };
+pub use merge::{MergeDraft, Merged, has_conflicts, merge_lines};
 pub use move_record::{MoveRecord, Spot};
 pub use note::{
     KNOWN_KEYS, Note, NoteKind, Parsed, Placement, attachments_retargeted, clean_body, clean_title,
     copy_as, file_name, is_plain_key, parse, render, render_content, slug, with_content,
 };
+pub use note_content::{CardKind, NoteContent};
 pub use section_edit::{
     LayoutChange, MovedNote, NoteBack, Removal, RemovedSection, Role, SectionChange,
     SectionSettings, change_sections, inside, layout_of, next_of, role_of, section_inverse,
@@ -73,6 +78,7 @@ pub use section_path::{
     EmptySectionPath, SECTION_SEPARATOR, SectionPath, same_section_name, section_name,
 };
 pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
+pub use shown_history::{MergeRefusal, NoteVersion, ShownHistory};
 pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, starter_rules};
 pub use tag::{EmptyTag, Tag};
 pub use wire::{

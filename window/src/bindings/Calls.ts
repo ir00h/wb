@@ -7,6 +7,10 @@ import type { BoardUpdate } from "./BoardUpdate";
 import type { CloseAnswer } from "./CloseAnswer";
 import type { CreateBoard } from "./CreateBoard";
 import type { FileOpening } from "./FileOpening";
+import type { MergeDraft } from "./MergeDraft";
+import type { MergeVersions } from "./MergeVersions";
+import type { NoteContent } from "./NoteContent";
+import type { NoteHistory } from "./NoteHistory";
 import type { NoteOfBoard } from "./NoteOfBoard";
 import type { NoteTitles } from "./NoteTitles";
 import type { OneBoard } from "./OneBoard";
@@ -17,7 +21,9 @@ import type { Outcome } from "./Outcome";
 import type { RenameBoard } from "./RenameBoard";
 import type { SaveBoard } from "./SaveBoard";
 import type { StarterRules } from "./StarterRules";
+import type { TwoVersions } from "./TwoVersions";
 import type { UpdateConfig } from "./UpdateConfig";
+import type { VersionOfNote } from "./VersionOfNote";
 
 export type Calls = {
   listBoards: { args: null, reply: Boards };
@@ -36,6 +42,12 @@ export type Calls = {
   noteTitles: { args: OneBoard, reply: NoteTitles };
   noteFile: { args: NoteOfBoard, reply: string | null };
   openLink: { args: OpenLink, reply: null };
+  noteHistory: { args: NoteOfBoard, reply: NoteHistory };
+  noteVersion: { args: VersionOfNote, reply: NoteContent };
+  sealNote: { args: NoteOfBoard, reply: boolean };
+  moveHead: { args: VersionOfNote, reply: NoteContent };
+  mergeDraft: { args: TwoVersions, reply: MergeDraft };
+  mergeVersions: { args: MergeVersions, reply: NoteContent };
   openBoardFile: { args: OpenBoardFile, reply: FileOpening };
   starterRules: { args: OneBoard, reply: StarterRules };
 };
@@ -46,6 +58,6 @@ export type Events = {
   closeRequested: null;
 };
 
-export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen", "outsideBoardFiles"] as const;
+export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen", "outsideBoardFiles", "conflictLeft"] as const;
 
 export const TITLE_BAR = { height: 48, buttonsX: 18, buttonsY: 26, contentInset: 94 } as const;

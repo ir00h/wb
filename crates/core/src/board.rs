@@ -30,6 +30,7 @@ mod crossing;
 mod listing;
 mod sections;
 mod settings;
+mod versions;
 mod whole;
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {

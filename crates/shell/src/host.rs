@@ -7,8 +7,9 @@ use wb_core::Workspace;
 use wb_model::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardId, BoardSettings, BoardSnapshot,
     BoardUpdate, Boards, CallFailure, Change, CloseAnswer, CreateBoard, Error, FileOpening,
-    Handler, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome,
-    RenameBoard, SaveBoard, StarterRules, UpdateConfig, WorkspaceOp, dispatch,
+    Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard, NoteTitles, OneBoard, Op,
+    OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, ShownHistory,
+    StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceOp, dispatch,
 };
 
 use crate::closing::Closing;
@@ -193,6 +194,41 @@ impl Handler for Host {
         links::open(&args.address, &self.run)
     }
 
+    fn note_history(&self, args: NoteOfBoard) -> Result<ShownHistory, Error> {
+        self.workspace.board(&args.board)?.note_history(&args.note)
+    }
+
+    fn note_version(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
+        self.workspace
+            .board(&args.board)?
+            .note_version(&args.note, &args.v)
+    }
+
+    fn seal_note(&self, args: NoteOfBoard) -> Result<bool, Error> {
+        let _in_flight = self.closing.operation();
+        self.workspace.board(&args.board)?.seal_note(&args.note)
+    }
+
+    fn move_head(&self, args: VersionOfNote) -> Result<NoteContent, Error> {
+        let _in_flight = self.closing.operation();
+        self.workspace
+            .board(&args.board)?
+            .set_head_to(&args.note, &args.v)
+    }
+
+    fn merge_draft(&self, args: TwoVersions) -> Result<MergeDraft, Error> {
+        self.workspace
+            .board(&args.board)?
+            .merge_draft(&args.note, &args.a, &args.b)
+    }
+
+    fn merge_versions(&self, args: MergeVersions) -> Result<NoteContent, Error> {
+        let _in_flight = self.closing.operation();
+        self.workspace
+            .board(&args.board)?
+            .merge_versions(&args.note, &args.a, &args.b, &args.text)
+    }
+
     fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
         let opening = self.workspace.board(&args.board)?.board_file(&args.path)?;
         links::open_file(&opening, &self.run)
@@ -231,8 +267,11 @@ mod tests {
     use std::time::Duration;
 
     use serde_json::{Value, json};
-    use wb_core::Workspace;
-    use wb_model::{BoardHealth, BoardUpdate, dispatch};
+    use wb_core::{Board, Workspace};
+    use wb_model::{
+        BoardHealth, BoardUpdate, BodyChange, Change, NoteDraft, NoteEdit, NoteId, Op, Outcome,
+        dispatch,
+    };
 
     use super::Host;
     use crate::closing::Closing;
@@ -285,6 +324,13 @@ mod tests {
             Scratch { root, ran, host }
         }
 
+        fn board(&self, name: &str) -> Board {
+            let workspace = Workspace::open(&self.root).expect("a workspace");
+            workspace
+                .board(&wb_model::BoardId::parse(name).expect("a board id"))
+                .expect("a board")
+        }
+
         fn answered(&self, call: &str, args: Value) -> Value {
             dispatch(&self.host, call, args).unwrap_or_else(|failure| {
                 panic!("{call} failed: {}", failure.message);
@@ -317,10 +363,97 @@ mod tests {
         }
     }
 
+    fn add_note(board: &Board, title: &str, body: &str) -> NoteId {
+        let draft = NoteDraft {
+            title: title.to_owned(),
+            body: body.to_owned(),
+            ..NoteDraft::default()
+        };
+        match board.apply(Op::AddNote { draft }).expect("a note") {
+            Outcome::Applied { note } => note.id,
+            other => panic!("adding a note answered {other:?}"),
+        }
+    }
+
+    fn write_body(board: &Board, note: &NoteId, body: &str) {
+        let edit = NoteEdit {
+            title: None,
+            body: Some(BodyChange::Set(Change {
+                base: None,
+                to: body.to_owned(),
+            })),
+        };
+        board
+            .apply(Op::EditNote {
+                note: note.clone(),
+                edit,
+            })
+            .expect("a body");
+    }
+
     fn file_of(root: &Path, note: &str) -> PathBuf {
         let folder = root.join("garden").join("files").join(note);
         fs::create_dir_all(&folder).expect("a files folder");
         folder
+    }
+
+    #[test]
+    fn the_version_calls_read_seal_move_and_merge_a_notes_history() {
+        let scratch = Scratch::new("versions");
+        let garden = scratch.board("garden");
+        let note = add_note(&garden, "Plan", "a\nb\nc");
+        let of = |more: Value| {
+            let mut args = json!({ "board": "garden", "note": note.as_str() });
+            if let (Some(args), Some(more)) = (args.as_object_mut(), more.as_object()) {
+                args.extend(more.clone());
+            }
+            args
+        };
+        let shown = scratch.answered("noteHistory", of(json!({})));
+        assert_eq!(shown["head"], "v1");
+        assert_eq!(shown["versions"][0]["sealed"], false);
+        assert_eq!(scratch.answered("sealNote", of(json!({}))), json!(true));
+        assert_eq!(scratch.answered("sealNote", of(json!({}))), json!(false));
+        write_body(&garden, &note, "a\nmine\nc");
+        let back = scratch.answered("moveHead", of(json!({ "v": "v1" })));
+        assert_eq!(
+            (back["title"].as_str(), back["body"].as_str()),
+            (Some("Plan"), Some("a\nb\nc"))
+        );
+        write_body(&garden, &note, "a\nb\nc\nd");
+        assert_eq!(
+            scratch.answered("noteVersion", of(json!({ "v": "v2" })))["body"],
+            "a\nmine\nc"
+        );
+        let draft = scratch.answered("mergeDraft", of(json!({ "a": "v2", "b": "v3" })));
+        assert_eq!(
+            (draft["base"].as_str(), draft["conflicts"].as_u64()),
+            (Some("v1"), Some(0))
+        );
+        let text = draft["text"].as_str().expect("the merged text").to_owned();
+        assert!(text.ends_with("a\nmine\nc\nd\n"), "{text}");
+        assert_eq!(
+            scratch.failure(
+                "mergeVersions",
+                of(json!({ "a": "v2", "b": "v3", "text": "<<<<<<< v2\nmine\n=======\nb\n>>>>>>> v3\n" }))
+            ),
+            (
+                "conflictLeft".to_owned(),
+                format!("the merged text of `{note}` still has a conflict marked (<<<<<<< … >>>>>>>); settle it first")
+            )
+        );
+        let merged = scratch.answered(
+            "mergeVersions",
+            of(json!({ "a": "v2", "b": "v3", "text": text })),
+        );
+        assert_eq!(merged["body"], "a\nmine\nc\nd");
+        let shown = scratch.answered("noteHistory", of(json!({})));
+        assert_eq!(shown["head"], "v4");
+        assert_eq!(shown["versions"][3]["parents"], json!(["v2", "v3"]));
+        assert_eq!(
+            scratch.failure("noteVersion", of(json!({ "v": "v9" }))).0,
+            "versionNotFound"
+        );
     }
 
     #[test]

@@ -7,12 +7,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::board_calls::{
-    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile, OpenLink,
-    RenameBoard, SaveBoard, UpdateConfig,
+    CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
+    OpenLink, RenameBoard, SaveBoard, TwoVersions, UpdateConfig, VersionOfNote,
 };
 use crate::board_files::FileOpening;
 use crate::error::Error;
 use crate::id::BoardId;
+use crate::merge::MergeDraft;
+use crate::note_content::NoteContent;
+use crate::shown_history::ShownHistory;
 use crate::starter_rules::StarterRules;
 use crate::wire::{BoardEvent, BoardSnapshot, Op, Outcome};
 
@@ -175,6 +178,12 @@ call_table! {
         note_titles = "noteTitles" (OneBoard) -> NoteTitles;
         note_file = "noteFile" (NoteOfBoard) -> Option<String>;
         open_link = "openLink" (OpenLink) -> ();
+        note_history = "noteHistory" (NoteOfBoard) -> ShownHistory;
+        note_version = "noteVersion" (VersionOfNote) -> NoteContent;
+        seal_note = "sealNote" (NoteOfBoard) -> bool;
+        move_head = "moveHead" (VersionOfNote) -> NoteContent;
+        merge_draft = "mergeDraft" (TwoVersions) -> MergeDraft;
+        merge_versions = "mergeVersions" (MergeVersions) -> NoteContent;
         open_board_file = "openBoardFile" (OpenBoardFile) -> FileOpening;
         starter_rules = "starterRules" (OneBoard) -> StarterRules;
     }

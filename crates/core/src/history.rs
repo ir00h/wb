@@ -51,7 +51,7 @@ fn random_bits() -> u64 {
     RandomState::new().hash_one(std::process::id())
 }
 
-fn new_version_id(moment: Moment) -> VersionId {
+pub(crate) fn new_version_id(moment: Moment) -> VersionId {
     VersionId::new(format!(
         "{:0width$x}-{:08x}",
         moment.millis(),
@@ -176,7 +176,7 @@ impl NoteHistory {
         Ok(history)
     }
 
-    fn check(&self, held: &Held) -> Result<(), Error> {
+    pub(crate) fn check(&self, held: &Held) -> Result<(), Error> {
         if held.covers(&LockKey::Note(self.note.clone())) {
             return Ok(());
         }
@@ -195,7 +195,7 @@ impl NoteHistory {
             .join(format!("{hash}.{OBJECT_EXTENSION}"))
     }
 
-    fn store_object(&self, hash: &str, content: &str) -> Result<(), Error> {
+    pub(crate) fn store_object(&self, hash: &str, content: &str) -> Result<(), Error> {
         let path = self.object_path(hash);
         if path.is_file() {
             return Ok(());
@@ -204,13 +204,13 @@ impl NoteHistory {
             .map_err(io_failure(&path))
     }
 
-    fn write_head(&self, id: &VersionId) -> Result<(), Error> {
+    pub(crate) fn write_head(&self, id: &VersionId) -> Result<(), Error> {
         let path = self.folder.join(HEAD_FILE);
         write_through_a_temporary_file(&path, id.as_str().as_bytes(), Durability::Cached)
             .map_err(io_failure(&path))
     }
 
-    fn append(&self, event: &Event) -> Result<(), Error> {
+    pub(crate) fn append(&self, event: &Event) -> Result<(), Error> {
         let path = self.folder.join(LOG_FILE);
         append_line(&path, &log_line::write(event)).map_err(io_failure(&path))
     }
