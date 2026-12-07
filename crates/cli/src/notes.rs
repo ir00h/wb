@@ -7,6 +7,7 @@ use crate::context::BoardRef;
 use crate::error::{Failure, Result};
 
 const LABEL_LENGTH: usize = 60;
+const BRANCH_NAMESPACE: &str = "branch";
 
 pub fn is_rules(file: &NoteFile) -> bool {
     file.note.is_rules()
@@ -27,6 +28,10 @@ pub fn label(note: &Note) -> String {
     }
     let cut: String = first.chars().take(LABEL_LENGTH - 1).collect();
     format!("{}…", cut.trim_end())
+}
+
+pub fn branch_tag(branch: &str) -> Option<String> {
+    Tag::new(branch).map(|tag| format!("{BRANCH_NAMESPACE}/{tag}"))
 }
 
 pub fn tag_names(note: &Note) -> Vec<String> {

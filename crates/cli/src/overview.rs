@@ -11,14 +11,13 @@ use wb_model::{BoardConfig, Note, SectionId, SectionPath, SectionTree, Tag, same
 use crate::context::Context;
 use crate::error::{Result, fail, sentence};
 use crate::git;
-use crate::notes::{self, label, malformed_tag, section_of, tag_names};
+use crate::notes::{self, branch_tag, label, malformed_tag, section_of, tag_names};
 use crate::output::emit;
 use crate::section::{self, SectionRow};
 
 const UNLINKED: u8 = 3;
 const QUESTION: &str = "question";
 const DONE: &str = "done";
-const BRANCH_NAMESPACE: &str = "branch";
 const SUMMARY_LENGTH: usize = 120;
 const DEEPEST_HEADING: usize = 6;
 const FENCES: [&str; 2] = ["```", "~~~"];
@@ -143,10 +142,6 @@ pub fn run(cx: &Context, args: &ContextArgs) -> Result<ExitCode> {
             Ok(ExitCode::from(UNLINKED))
         }
     }
-}
-
-fn branch_tag(branch: &str) -> Option<String> {
-    Tag::new(branch).map(|tag| format!("{BRANCH_NAMESPACE}/{tag}"))
 }
 
 fn is_within(sections: &SectionTree, id: &SectionId, outer: &SectionId) -> bool {

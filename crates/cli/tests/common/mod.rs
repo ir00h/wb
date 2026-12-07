@@ -327,3 +327,31 @@ impl Garden {
         .expect("config written");
     }
 }
+
+pub fn git(scratch: &Scratch, args: &[&str]) {
+    let status = Command::new("git")
+        .current_dir(scratch.path())
+        .env("HOME", scratch.path())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", scratch.path().join(".gitconfig"))
+        .env("GIT_AUTHOR_NAME", "Gardener")
+        .env("GIT_AUTHOR_EMAIL", "")
+        .env("GIT_COMMITTER_NAME", "Gardener")
+        .env("GIT_COMMITTER_EMAIL", "")
+        .args(args)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .expect("git runs");
+    assert!(status.success(), "git {args:?}");
+}
+
+pub fn wb_at(scratch: &Scratch, folder: &Path, args: &[&str]) -> Run {
+    let mut command = scratch.command();
+    command
+        .current_dir(folder)
+        .arg("--workspace")
+        .arg(scratch.workspace())
+        .args(args);
+    run(command, None)
+}

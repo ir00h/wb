@@ -6,9 +6,10 @@ use serde::Serialize;
 use wb_core::NoteFile;
 use wb_model::{NoteId, SectionPath, Tag, same_section_name};
 
-use crate::context::Context;
-use crate::error::Result;
-use crate::notes::{self, label, malformed_tag, section_of, tag_names};
+use crate::context::{BoardRef, Context};
+use crate::error::{Result, fail};
+use crate::git;
+use crate::notes::{self, branch_tag, label, malformed_tag, section_of, tag_names};
 use crate::output::{list_or_dash, or_dash, table};
 use crate::section::missing_section;
 
@@ -19,29 +20,46 @@ pub struct FilterArgs {
         value_name = "SECTION",
         help = "Only notes in this section (a path like `Beds / Spring`, or an id) and the sections inside it"
     )]
-    section: Option<String>,
+    pub section: Option<String>,
     #[arg(
         long,
         requires = "section",
         help = "With --section: leave out the sections inside it"
     )]
-    exact: bool,
+    pub exact: bool,
     #[arg(
         long = "tag",
         value_name = "TAG",
         help = "Only notes with this tag. Repeat it for notes that carry every one"
     )]
-    tags: Vec<String>,
+    pub tags: Vec<String>,
+    #[arg(
+        long,
+        help = "Only notes tagged with the current git branch (`branch/<name>`)"
+    )]
+    pub here: bool,
+    #[command(flatten)]
+    pub from: NotesFrom,
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Only the notes of the stack of this name, top first"
+    )]
+    pub stack: Option<String>,
+}
+
+#[derive(Args, Default)]
+pub struct NotesFrom {
     #[arg(
         long,
         help = "Notes in the board's trash instead of those on the board"
     )]
-    deleted: bool,
+    pub deleted: bool,
     #[arg(
         long,
         help = "Also the board's rules note, which is left out otherwise"
     )]
-    rules: bool,
+    pub rules: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -66,8 +84,30 @@ fn within(note: Option<&SectionPath>, wanted: &SectionPath, exact: bool) -> bool
         && (!exact || names.len() == wanted.len())
 }
 
-pub fn filtered(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
-    let board = cx.board()?;
+pub fn here_tag(cx: &Context) -> Result<String> {
+    if git::repository(cx.cwd()).is_none() {
+        fail!(
+            "--here needs a git repository, and {} is not inside one",
+            cx.cwd().display()
+        )
+    }
+    match git::current_branch(cx.cwd()).and_then(|branch| branch_tag(&branch)) {
+        Some(tag) => Ok(tag),
+        None => fail!("--here needs a branch, and the repository is on a detached HEAD"),
+    }
+}
+
+fn in_stack(file: &NoteFile, name: Option<&str>) -> bool {
+    name.is_none_or(|name| {
+        file.note
+            .placement
+            .stack
+            .as_deref()
+            .is_some_and(|stack| same_section_name(stack, name))
+    })
+}
+
+pub fn filtered(cx: &Context, board: &BoardRef, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
     let wanted = match &filter.section {
         Some(text) => {
             let sections = board.sections()?;
@@ -78,19 +118,23 @@ pub fn filtered(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
         }
         None => None,
     };
-    let tags = Tag::list(&filter.tags);
+    let mut tags = Tag::list(&filter.tags);
     if let Some(tag) = tags.iter().find(|tag| !tag.is_well_formed()) {
         return Err(malformed_tag(&filter.tags, tag.as_str()));
     }
-    let notes = if filter.deleted {
+    if filter.here {
+        tags.extend(Tag::new(&here_tag(cx)?));
+    }
+    let notes = if filter.from.deleted {
         board.board.trashed()?
     } else {
         board.board.notes()?
     };
     let mut files: Vec<NoteFile> = notes
         .into_iter()
-        .filter(|file| filter.rules || !notes::is_rules(file))
+        .filter(|file| filter.from.rules || !notes::is_rules(file))
         .filter(|file| tags.iter().all(|tag| file.note.shown_tags().contains(tag)))
+        .filter(|file| in_stack(file, filter.stack.as_deref()))
         .filter(|file| {
             wanted.as_ref().is_none_or(|wanted| {
                 within(file.note.placement.section.as_ref(), wanted, filter.exact)
@@ -133,7 +177,7 @@ pub fn filtered(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteFile>> {
 }
 
 pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
-    Ok(filtered(cx, filter)?
+    Ok(filtered(cx, &cx.board()?, filter)?
         .iter()
         .map(|file| NoteSummary {
             id: file.note.id.to_string(),

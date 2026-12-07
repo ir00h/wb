@@ -178,7 +178,7 @@ pub fn search(cx: &Context, text: &str, filter: &FilterArgs) -> Result<Vec<Hit>>
             "search needs some text; `wb note list` lists every note".to_owned(),
         ));
     }
-    Ok(filtered(cx, filter)?
+    Ok(filtered(cx, &cx.board()?, filter)?
         .into_iter()
         .filter_map(|file| {
             let line = line_holding(&file.note, text)?;
