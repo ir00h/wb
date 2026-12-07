@@ -8,22 +8,81 @@ const EMPTY_BOARD_FILE: &str =
     "{\n  \"version\": 2,\n  \"name\": \"garden\",\n  \"cards\": {},\n  \"sections\": {}\n}";
 
 #[test]
-fn without_a_workspace_wb_refuses_and_touches_nothing() {
-    let scratch = Scratch::new("no-workspace");
+fn without_a_workspace_wb_uses_the_whiteboard_folder_in_the_home_documents_folder() {
+    let scratch = Scratch::new("default-workspace");
+    let mut command = scratch.command();
+    command.args(["board", "list"]);
+    let missing = run(command, None);
+    assert_eq!(
+        (missing.code, scratch.normalise(&missing.stderr, &[])),
+        (
+            1,
+            "There is no workspace at <tmp>/Documents/Whiteboard; pass --workspace, set WHITEBOARD_WORKSPACE, or create a board with `wb board add`.\n".to_owned()
+        )
+    );
+    let left: Vec<_> = fs::read_dir(scratch.path()).expect("scratch").collect();
+    assert!(left.is_empty(), "wb wrote {left:?}");
+
+    let mut command = scratch.command();
+    command.args(["board", "add", "Orchard"]);
+    let added = run(command, None).ok();
+    assert_eq!(
+        scratch.normalise(&added.stdout, &[]),
+        "orchard\n<tmp>/Documents/Whiteboard/orchard\n"
+    );
+}
+
+#[test]
+fn the_workspace_the_app_remembers_comes_before_the_documents_folder() {
+    let scratch = Scratch::new("remembered-workspace");
+    let chosen = scratch.path().join("chosen");
+    fs::create_dir_all(&chosen).expect("chosen workspace");
+    let settings = scratch.settings_folder();
+    fs::create_dir_all(&settings).expect("settings folder");
+    fs::write(
+        settings.join("settings.json"),
+        format!("{{\"workspace\": \"{}\"}}", chosen.display()),
+    )
+    .expect("settings");
+    let mut command = scratch.command();
+    command.args(["board", "add", "Orchard"]);
+    let added = run(command, None).ok();
+    assert_eq!(
+        scratch.normalise(&added.stdout, &[]),
+        "orchard\n<tmp>/chosen/orchard\n"
+    );
+    fs::create_dir_all(scratch.workspace()).expect("workspace");
+    let mut command = scratch.command();
+    command
+        .env(WORKSPACE_ENV, scratch.workspace())
+        .args(["board", "list"]);
+    assert_eq!(
+        run(command, None).ok().stdout,
+        "No boards.\n",
+        "the variable comes before the remembered workspace"
+    );
+}
+
+#[test]
+fn without_a_workspace_or_a_home_folder_wb_refuses_and_touches_nothing() {
+    let scratch = Scratch::new("no-home");
     for args in [
         vec!["board", "list"],
         vec!["board", "add", "garden"],
         vec!["--board", "garden", "note", "add", "--title", "Plant list"],
     ] {
         let mut command = scratch.command();
-        command.args(&args);
+        command
+            .env_remove("HOME")
+            .env_remove("USERPROFILE")
+            .args(&args);
         let run = run(command, None);
         assert_eq!(
             (run.code, run.stdout.as_str(), run.stderr.as_str()),
             (
                 1,
                 "",
-                "No workspace given: pass --workspace <path> or set WHITEBOARD_WORKSPACE.\n"
+                "No workspace given and no home folder known: pass --workspace or set WHITEBOARD_WORKSPACE.\n"
             ),
             "{args:?}"
         );

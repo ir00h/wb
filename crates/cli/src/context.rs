@@ -2,12 +2,12 @@ use std::env;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use wb_core::{Board, Workspace};
+use wb_core::{Board, Machine, WORKSPACE_VARIABLE, Workspace};
 use wb_model::{Author, BoardId, Error, SectionTree};
 
 use crate::error::{Failure, Result, fail};
 
-pub const WORKSPACE_ENV: &str = "WHITEBOARD_WORKSPACE";
+pub const WORKSPACE_ENV: &str = WORKSPACE_VARIABLE;
 pub const BOARD_ENV: &str = "WB_BOARD";
 const BOARD_ID_EXAMPLE: &str = "kitchen/recipes";
 
@@ -38,10 +38,14 @@ fn given(value: Option<OsString>) -> Option<OsString> {
 
 impl Context {
     pub fn new(workspace: Option<PathBuf>, board: Option<String>, json: bool) -> Result<Context> {
-        let Some(workspace) =
-            given(workspace.map(OsString::from)).or_else(|| given(env::var_os(WORKSPACE_ENV)))
+        let machine = Machine::from_environment();
+        let Some(workspace) = given(workspace.map(OsString::from))
+            .or_else(|| given(env::var_os(WORKSPACE_ENV)))
+            .or_else(|| machine.as_ref().map(|machine| machine.workspace().into()))
         else {
-            fail!("no workspace given: pass --workspace <path> or set {WORKSPACE_ENV}")
+            fail!(
+                "no workspace given and no home folder known: pass --workspace or set {WORKSPACE_ENV}"
+            )
         };
         let root = match env::current_dir() {
             Ok(cwd) => cwd.join(workspace),

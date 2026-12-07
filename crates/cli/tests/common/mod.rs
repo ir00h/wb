@@ -69,6 +69,15 @@ impl Scratch {
         self.path.join("ws")
     }
 
+    pub fn settings_folder(&self) -> PathBuf {
+        let base = if cfg!(target_os = "macos") {
+            self.path.join("Library/Application Support")
+        } else {
+            self.path.join(".config")
+        };
+        base.join("dev.whiteboard.app")
+    }
+
     pub fn wb(&self, args: &[&str]) -> Run {
         self.wb_in(&self.workspace(), args, None)
     }

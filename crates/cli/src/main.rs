@@ -27,7 +27,8 @@ wb owns meaning, the app owns geometry: wb writes note files and board.config.js
 position. A note that names a section is moved into it by the app; a section added here is drawn
 by the app.
 
-Which workspace: --workspace, else $WHITEBOARD_WORKSPACE. One of them must be given.
+Which workspace: --workspace, else $WHITEBOARD_WORKSPACE, else the folder the app uses (its
+settings.json), else ~/Documents/Whiteboard.
 
 Which board: --board <id> (the board's folder path in the workspace, such as garden or
 kitchen/recipes), else $WB_BOARD.
@@ -70,7 +71,7 @@ struct Global {
         long,
         global = true,
         value_name = "PATH",
-        help = "The workspace folder [default: $WHITEBOARD_WORKSPACE]"
+        help = "The workspace folder [default: $WHITEBOARD_WORKSPACE, else the app's choice, else ~/Documents/Whiteboard]"
     )]
     workspace: Option<PathBuf>,
     #[arg(
