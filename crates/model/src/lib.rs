@@ -25,6 +25,7 @@ mod merge;
 mod move_record;
 mod note;
 mod note_content;
+mod request;
 mod section_edit;
 mod section_path;
 mod sections;
@@ -86,6 +87,7 @@ pub use note::{
     copy_as, file_name, is_plain_key, parse, render, render_content, slug, with_content,
 };
 pub use note_content::{CardKind, CopiedNote, NoteContent, NoteCopy};
+pub use request::{REQUEST_TTL_MS, Request, TIDY};
 pub use section_edit::{
     LayoutChange, MovedNote, NoteBack, Removal, RemovedSection, Role, SectionChange,
     SectionSettings, change_sections, inside, layout_of, next_of, role_of, section_inverse,

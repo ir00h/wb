@@ -7,7 +7,7 @@ use wb_core::NoteFile;
 use wb_model::{
     BoardConfig, Change, Error, HUE_MAX, HUE_MIN, Invalid, LayoutChange, MovedNote, Op, Outcome,
     Role, SectionChange, SectionId, SectionNode, SectionPath, SectionRef, SectionSettings,
-    SectionTree, describe, layout_of, same_section_name, tidied,
+    SectionTree, adjusted, describe, layout_of, same_section_name, tidied,
 };
 
 use crate::context::{BoardRef, Context};
@@ -110,6 +110,17 @@ pub enum SectionCommand {
         layout: Box<LayoutArgs>,
     },
     #[command(
+        about = "Ask the app to tidy a section once, with its layout or with the one given",
+        long_about = "Ask the app to tidy a section once: its notes into columns in their order, and the sections inside it as arranged. The layout options apply to this tidy only and are not stored; without them the section's own layout is used. The request waits in board.config.json until the app has the board open, which carries it out and removes it; one the app has not carried out within a day is dropped.\n\nJSON: {id, kind, target, path, layout}",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden section tidy Beds\n  wb --workspace boards --board garden section tidy Beds --arrange grid --card-order title"
+    )]
+    Tidy {
+        #[arg(help = "The section: a path or an id")]
+        section: String,
+        #[command(flatten)]
+        layout: Box<LayoutArgs>,
+    },
+    #[command(
         about = "Name the section a note goes to when it names none, or `none`",
         long_about = "Name the board's default section: where `wb note add` puts a note without --section, and where the app puts a note file that names no section. `none` clears it. `wb section list` marks it.\n\nJSON: {key, id, path}; id and path are null when cleared."
     )]
@@ -171,6 +182,9 @@ pub fn run(cx: &Context, command: SectionCommand) -> Result<()> {
             &set(cx, &section, next.as_deref(), no_next, *layout)?,
             render_set,
         ),
+        SectionCommand::Tidy { section, layout } => {
+            emit(cx.json, &tidy(cx, Some(&section), *layout)?, render_tidy)
+        }
         SectionCommand::SetDefault { section } => emit(
             cx.json,
             &set_role(cx, Role::Default, &section)?,
@@ -715,6 +729,42 @@ fn render_set(row: &SectionRow) -> String {
         row.path,
         describe(row.layout.as_ref()),
         row.next.as_deref().unwrap_or(NO_SECTION)
+    )
+}
+
+#[derive(Debug, Serialize)]
+pub struct Requested {
+    pub id: String,
+    pub kind: String,
+    pub target: Option<SectionId>,
+    pub path: Option<String>,
+    pub layout: Option<Value>,
+}
+
+pub fn tidy(cx: &Context, text: Option<&str>, layout: LayoutArgs) -> Result<Requested> {
+    let board = changing(cx)?;
+    let sections = board.sections()?;
+    let target = text.map(|text| found(&sections, text)).transpose()?;
+    let layout =
+        adjusted(None, &layout.settings()).map_err(|problem| Error::Invalid { problem })?;
+    let request = board.board.ask_tidy(target.as_ref(), layout.as_ref())?;
+    Ok(Requested {
+        path: request.target.as_ref().map(|id| path_text(&sections, id)),
+        id: request.id,
+        kind: request.kind,
+        target: request.target,
+        layout: request.layout,
+    })
+}
+
+pub fn render_tidy(requested: &Requested) -> String {
+    let what = requested
+        .path
+        .as_ref()
+        .map_or_else(|| "the board".to_owned(), |path| format!("\"{path}\""));
+    format!(
+        "Asked the app to tidy {what} once (request {}); it does so when it has the board open, within a day",
+        requested.id
     )
 }
 

@@ -1,9 +1,11 @@
 use serde_json::Value;
-use wb_model::{BoardConfig, CONFIG_FILE, Error, apply_config_edit};
+use wb_model::{BoardConfig, CONFIG_FILE, Error, Request, SectionId, apply_config_edit};
 
 use super::Board;
 use crate::config;
 use crate::failure::malformed;
+use crate::history::Moment;
+use crate::ids::new_request_id;
 use crate::lock::LockKey;
 
 const EDITED_BY: &str = "updateConfig";
@@ -41,6 +43,23 @@ impl Board {
         drop(held);
         self.finish_retags_unless_busy()?;
         Ok(edited)
+    }
+
+    pub fn ask_tidy(
+        &self,
+        target: Option<&SectionId>,
+        layout: Option<&Value>,
+    ) -> Result<Request, Error> {
+        let path = self.folder.join(CONFIG_FILE);
+        let held = self.lock(&LockKey::Config, "the board's config")?;
+        config::change(&held, |config| {
+            let taken = config.request_ids();
+            let id = new_request_id(|id| taken.contains(&id));
+            let request =
+                Request::tidy(id, target.cloned(), layout.cloned(), Moment::now().millis());
+            config.ask(&request).map_err(malformed(&path))?;
+            Ok(request)
+        })
     }
 }
 

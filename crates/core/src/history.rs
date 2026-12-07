@@ -42,7 +42,7 @@ impl Moment {
         (self.0.as_secs_f64() * MILLISECONDS_PER_SECOND).floor()
     }
 
-    fn millis(self) -> u64 {
+    pub(crate) fn millis(self) -> u64 {
         u64::try_from(self.0.as_millis()).unwrap_or(u64::MAX)
     }
 }

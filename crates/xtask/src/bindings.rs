@@ -14,10 +14,10 @@ use wb_model::{
     LayoutSetting, ListedBoard, MergeDraft, MergeVersions, MovedNote, NoteBack, NoteCard,
     NoteContent, NoteCopy, NoteDraft, NoteEdit, NoteId, NoteOfBoard, NoteTitles, NoteVersion,
     OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, Place, Point, ReadImage,
-    RemovedSection, RenameBoard, Role, SaveBoard, SaveImage, SavedView, SearchNotes, SectionChange,
-    SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
-    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagLook,
-    TagsChange, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp,
+    RemovedSection, RenameBoard, Request, Role, SaveBoard, SaveImage, SavedView, SearchNotes,
+    SectionChange, SectionId, SectionNode, SectionPath, SectionPosition, SectionRef,
+    SectionSettings, ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue,
+    TagLook, TagsChange, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp,
     WorkspaceOutcome,
 };
 
@@ -118,6 +118,7 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     Picture::export_all(config)?;
     OpenBoardFile::export_all(config)?;
     CopyNotes::export_all(config)?;
+    Request::export_all(config)?;
     Ok(())
 }
 

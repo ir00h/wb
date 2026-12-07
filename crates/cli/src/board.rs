@@ -96,6 +96,11 @@ pub enum BoardCommand {
         layout: Box<LayoutArgs>,
     },
     #[command(
+        about = "Ask the app to tidy every section of the board once",
+        long_about = "Ask the app to tidy every section of the board once, with the layout each keeps: its notes into columns in their order, and the sections inside it as arranged. Nothing is stored as a standing rule. The request waits in board.config.json until the app has the board open, which carries it out and removes it; one the app has not carried out within a day is dropped.\n\nJSON: {id, kind, target, path, layout}; `target` and `path` are null for the whole board."
+    )]
+    Tidy,
+    #[command(
         about = "Link the current git repository to a board, so commands run in it use that board",
         long_about = "Link the current git repository to a board (--board or $WB_BOARD): this machine keeps the link, and every command run in the repository or any of its worktrees uses that board. A repository is linked to one board at most. A repository listed in a board's own `repos` is linked to it too.\n\nJSON: {board, repo, repos}"
     )]
@@ -178,6 +183,11 @@ pub fn run(cx: &Context, command: BoardCommand) -> Result<()> {
             };
             emit(cx.json, &set(cx, settings)?, render_set)
         }
+        BoardCommand::Tidy => emit(
+            cx.json,
+            &section::tidy(cx, None, LayoutArgs::default())?,
+            section::render_tidy,
+        ),
         BoardCommand::Link => emit(cx.json, &link(cx)?, render_linked),
         BoardCommand::Unlink => emit(cx.json, &unlink(cx)?, render_linked),
         BoardCommand::Init {

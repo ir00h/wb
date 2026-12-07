@@ -1,5 +1,5 @@
 use serde_json::{Value, json};
-use wb_model::{BoardConfig, BoardFile, SectionId};
+use wb_model::{BoardConfig, BoardFile, REQUEST_TTL_MS, Request, SectionId};
 
 const WRITTEN: &str = r#"{
   "version": 1,
@@ -134,5 +134,36 @@ fn tag_colours_are_the_tags_with_a_hue_once_each() {
     assert_eq!(
         hues,
         [("vegetable".to_owned(), 120.0), ("herb".to_owned(), 200.5)]
+    );
+}
+
+#[test]
+fn a_request_is_kept_for_a_day_and_dropped_when_another_comes_after_that() {
+    let asked_at = 1_000;
+    let mut config = BoardConfig::default();
+    config
+        .ask(&Request::tidy("r000001".to_owned(), None, None, asked_at))
+        .expect("asked");
+    let beds = SectionId::parse("sbeds01").expect("an id");
+    let within_a_day = Request::tidy(
+        "r000002".to_owned(),
+        Some(beds),
+        Some(json!({"arrange": "grid"})),
+        asked_at + REQUEST_TTL_MS,
+    );
+    config.ask(&within_a_day).expect("asked");
+    assert_eq!(config.request_ids(), ["r000001", "r000002"]);
+    let after_a_day = Request::tidy(
+        "r000003".to_owned(),
+        None,
+        None,
+        asked_at + REQUEST_TTL_MS + 1,
+    );
+    config.ask(&after_a_day).expect("asked");
+    assert_eq!(config.request_ids(), ["r000002", "r000003"]);
+    let written: Value = serde_json::from_str(&config.render().expect("rendered")).expect("json");
+    assert_eq!(
+        written["requests"][0],
+        json!({"id": "r000002", "kind": "tidy", "target": "sbeds01", "layout": {"arrange": "grid"}, "at": asked_at + REQUEST_TTL_MS})
     );
 }

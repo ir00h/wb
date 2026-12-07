@@ -6,6 +6,7 @@ const SUFFIX_LENGTH: usize = 6;
 const ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
 const NOTE_PREFIX: char = 'n';
 const SECTION_PREFIX: char = 's';
+const REQUEST_PREFIX: char = 'r';
 
 fn random_suffix() -> String {
     let mut bits = RandomState::new().hash_one(std::process::id());
@@ -39,4 +40,12 @@ pub fn new_note_id(is_taken: impl Fn(&NoteId) -> bool) -> NoteId {
 
 pub fn new_section_id(is_taken: impl Fn(&SectionId) -> bool) -> SectionId {
     fresh(SECTION_PREFIX, |text| SectionId::parse(text).ok(), is_taken)
+}
+
+pub fn new_request_id(is_taken: impl Fn(&str) -> bool) -> String {
+    fresh(
+        REQUEST_PREFIX,
+        |text| Some(text.to_owned()),
+        |id| is_taken(id),
+    )
 }
