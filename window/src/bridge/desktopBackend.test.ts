@@ -48,6 +48,13 @@ const garden = (): Board =>
     sections: { s1: { name: "Beds", note: "", hue: 120, x: 0, y: 0, w: 400, h: 300 } },
   });
 
+const withBody = (board: Board, note: string, body: string): Board => {
+  const typed = structuredClone(board);
+  const shown = typed.cards[note];
+  if (shown) shown.body = body;
+  return typed;
+};
+
 const listing = (name = "Garden"): ListedBoard[] => [
   { ...listed(GARDEN, name), cards: 2 },
   listed("kitchen/recipes", "Recipes", 30),
@@ -209,9 +216,16 @@ describe("desktopBackend calls", () => {
       [() => backend.listBoards(), "listBoards", null],
       [() => backend.loadBoard(GARDEN), "loadBoard", { board: GARDEN }],
       [
-        () => backend.saveBoard(GARDEN, board),
+        () => backend.saveBoard(GARDEN, withBody(board, "n1", "beans")),
         "saveBoard",
-        { board: GARDEN, content: { version: 2, name: "Garden", cards: {} } },
+        {
+          board: GARDEN,
+          content: {
+            version: 2,
+            name: "Garden",
+            cards: { n1: withBody(board, "n1", "beans").cards.n1 },
+          },
+        },
       ],
       [() => backend.loadConfig(GARDEN), "loadConfig", { board: GARDEN }],
       [() => backend.updateConfig(GARDEN, edit), "updateConfig", { board: GARDEN, edit }],
@@ -393,10 +407,14 @@ describe("desktopBackend calls", () => {
     expect(boards).toEqual([[{ id: GARDEN, name: "Garden", cards: 0 }]]);
     expect(await backend.listBoards()).toEqual([{ id: GARDEN, name: "Garden", cards: 0 }]);
     expect(await backend.loadBoard(GARDEN)).toEqual(shed);
-    await backend.saveBoard(GARDEN, shed);
+    const spade = withBody(shed, "n7", "Sharpen it.");
+    await backend.saveBoard(GARDEN, spade);
     expect(sentLast(shell.sent)).toEqual({
       kind: "saveBoard",
-      args: { board: GARDEN, content: { version: 2, name: "Garden", cards: {} } },
+      args: {
+        board: GARDEN,
+        content: { version: 2, name: "Garden", cards: { n7: spade.cards.n7 } },
+      },
     });
   });
 
@@ -443,7 +461,7 @@ describe("desktopBackend calls", () => {
 
   it("refuses to save a board the shell reports unreadable, until it is readable again", async () => {
     const { shell, backend } = harness();
-    const board = await backend.loadBoard(GARDEN);
+    const board = withBody(await backend.loadBoard(GARDEN), "n1", "beans");
     const problem = "`garden/board.json` cannot be read as written: line 1";
     shell.emit("boardHealth", { board: id(GARDEN), problem });
     shell.sent.length = 0;
@@ -474,7 +492,7 @@ describe("desktopBackend saves", () => {
     expect(shell.disk.board.cards.n1).toBeUndefined();
   });
 
-  it("hands over a card that moved, was resized or deleted, and every section once one changed", async () => {
+  it("hands over a card that moved, was resized or deleted, every section once one changed, and nothing when nothing changed", async () => {
     const { shell, backend } = harness();
     const board = await backend.loadBoard(GARDEN);
     const moved = structuredClone(board);
@@ -488,11 +506,9 @@ describe("desktopBackend saves", () => {
     expect(sent.content.sections).toEqual(moved.sections);
     expect(sent.content.view).toEqual({ x: 10, y: 20, zoom: 2 });
     expect(sent.content.ui).toBeUndefined();
+    const calls = shell.sent.length;
     await backend.saveBoard(GARDEN, moved);
-    expect(sentLast(shell.sent)?.args).toEqual({
-      board: GARDEN,
-      content: { version: 2, name: "Garden", cards: {} },
-    });
+    expect(shell.sent).toHaveLength(calls);
   });
 });
 
@@ -718,7 +734,7 @@ describe("desktopBackend quit", () => {
 
   it("lets the window flush and answers leave once its save is written", async () => {
     const { shell, page, backend } = harness();
-    const board = await backend.loadBoard(GARDEN);
+    const board = withBody(await backend.loadBoard(GARDEN), "n1", "beans");
     const saving = deferred();
     const save = shell.replies.saveBoard;
     shell.replies.saveBoard = async (args) => {
@@ -742,7 +758,7 @@ describe("desktopBackend quit", () => {
 
   it("answers stay when the last save failed, so nothing typed is lost", async () => {
     const { shell, page, backend } = harness();
-    const board = await backend.loadBoard(GARDEN);
+    const board = withBody(await backend.loadBoard(GARDEN), "n1", "beans");
     shell.replies.saveBoard = async () => {
       throw new Error("the disk is full");
     };

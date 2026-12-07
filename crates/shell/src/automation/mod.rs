@@ -52,6 +52,20 @@ pub struct OperationCount {
 
 static OPERATIONS: Mutex<Vec<OperationCount>> = Mutex::new(Vec::new());
 
+const WRITING_CALLS: [&str; 11] = [
+    "saveBoard",
+    "updateConfig",
+    "createBoard",
+    "deleteBoard",
+    "duplicateBoard",
+    "renameBoard",
+    "sealNote",
+    "moveHead",
+    "mergeVersions",
+    "saveImage",
+    "copyNotes",
+];
+
 pub struct Operation {
     kind: &'static str,
     note: Option<String>,
@@ -111,6 +125,21 @@ impl Operation {
         }
     }
 
+    pub fn of_call(call: &str) -> Option<Operation> {
+        WRITING_CALLS
+            .into_iter()
+            .find(|writing| *writing == call)
+            .map(|kind| Operation { kind, note: None })
+    }
+
+    pub fn record_call<T, E>(self, answer: &Result<T, E>) {
+        self.count(if answer.is_ok() {
+            Ending::Applied
+        } else {
+            Ending::Failed
+        });
+    }
+
     pub fn record(self, outcome: &Result<Outcome, Error>) {
         let outcome = match outcome {
             Ok(
@@ -128,6 +157,10 @@ impl Operation {
             ) => Ending::Conflict,
             Err(_) => Ending::Failed,
         };
+        self.count(outcome);
+    }
+
+    fn count(self, outcome: Ending) {
         let mut counts = OPERATIONS.lock().unwrap_or_else(PoisonError::into_inner);
         let same = |counted: &&mut OperationCount| {
             counted.kind == self.kind && counted.note == self.note && counted.outcome == outcome
@@ -1172,7 +1205,10 @@ mod input_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, Token, announce, runner_pid, same_secret, settings};
+    use super::{
+        Operation, Reply, Settings, Token, announce, operation_counts, runner_pid, same_secret,
+        settings,
+    };
     use std::io::{self, Write};
 
     struct ClosedPipe;
@@ -1265,5 +1301,30 @@ mod tests {
         assert!(settings(Some("http"), None, Some(TOKEN)).is_err());
         assert!(settings(Some("0"), Some("yes"), Some(TOKEN)).is_err());
         assert!(settings(None, Some("yes"), Some(TOKEN)).is_err());
+    }
+
+    #[test]
+    fn a_write_through_a_call_is_counted_under_the_call_and_a_read_is_not() {
+        assert!(Operation::of_call("loadBoard").is_none());
+        for answer in [Ok(()), Ok(()), Err(())] {
+            Operation::of_call("renameBoard")
+                .expect("renaming a board writes")
+                .record_call(&answer);
+        }
+        let Reply::Json(json) = operation_counts() else {
+            panic!("the counts are not JSON");
+        };
+        let counts: Vec<serde_json::Value> = serde_json::from_str(&json).expect("counts");
+        for (outcome, count) in [("applied", 2), ("failed", 1)] {
+            assert!(
+                counts.contains(&serde_json::json!({
+                    "kind": "renameBoard",
+                    "note": null,
+                    "outcome": outcome,
+                    "count": count,
+                })),
+                "{json}"
+            );
+        }
     }
 }

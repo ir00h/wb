@@ -68,7 +68,20 @@ export type OperationCount = {
     | "restoreNote"
     | "setHead"
     | "placeCards"
-    | "saveView";
+    | "saveView"
+    | "changeSection"
+    | "setBoard"
+    | "saveBoard"
+    | "updateConfig"
+    | "createBoard"
+    | "deleteBoard"
+    | "duplicateBoard"
+    | "renameBoard"
+    | "sealNote"
+    | "moveHead"
+    | "mergeVersions"
+    | "saveImage"
+    | "copyNotes";
   readonly note: string | null;
   readonly outcome: "applied" | "conflict" | "failed";
   readonly count: number;

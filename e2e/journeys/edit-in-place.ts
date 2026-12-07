@@ -22,6 +22,12 @@ function onlyThisNote(changed: readonly string[], note: string): readonly string
   );
 }
 
+async function saves(app: RunningApp): Promise<number> {
+  return (await app.operations())
+    .filter((counted) => counted.kind === "saveBoard" && counted.outcome === "applied")
+    .reduce((sum, counted) => sum + counted.count, 0);
+}
+
 async function editorClosed(app: RunningApp, note: string): Promise<void> {
   await app.waitFor(
     (id) => document.querySelector(`[data-editor="${id}"]`) === null,
@@ -39,6 +45,7 @@ export const editInPlace: Journey = {
     await fitAll(app);
     await allSaved(app);
     const before = await treeHashes(board);
+    const savedBefore = await saves(app);
 
     await openEditor(app, note);
     await caretAtEndOfBody(app, `[data-editor="${note}"]`);
@@ -59,6 +66,11 @@ export const editInPlace: Journey = {
       note,
     );
     await allSaved(app);
+    assert.equal(
+      (await saves(app)) - savedBefore,
+      1,
+      "one typed edit and the close of its editor did not make exactly one save",
+    );
     const others = onlyThisNote(changedFiles(before, await treeHashes(board)), note);
     assert.deepEqual(others, [], "typing in one card changed other files of the board");
 

@@ -64,10 +64,17 @@ impl Host {
     }
 
     fn answer(&self, call: &str, args: Value) -> Result<Value, CallFailure> {
-        dispatch(self, call, args).map_err(|failure| CallFailure {
+        #[cfg(feature = "automation")]
+        let write = crate::automation::Operation::of_call(call);
+        let answer = dispatch(self, call, args).map_err(|failure| CallFailure {
             message: within_workspace(self.current.workspace().root(), &failure.message),
             ..failure
-        })
+        });
+        #[cfg(feature = "automation")]
+        if let Some(write) = write {
+            write.record_call(&answer);
+        }
+        answer
     }
 
     fn show_workspace(&self, folder: &Path) -> Result<String, Error> {

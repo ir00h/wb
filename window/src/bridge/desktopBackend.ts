@@ -143,6 +143,12 @@ function changesSince(board: Board, copy: Board | undefined): Partial<Board> {
   return changes;
 }
 
+const changesNothing = (changes: Partial<Board>, copy: Board | undefined): boolean =>
+  copy !== undefined &&
+  changes.version === copy.version &&
+  Object.keys(changes.cards ?? {}).length === 0 &&
+  SAVED_BOARD_PARTS.every((part) => !(part in changes));
+
 function remembered(board: Board): Board {
   const kept = structuredClone(board);
   for (const [id, card] of Object.entries(kept.cards)) if (card.copying) delete kept.cards[id];
@@ -317,7 +323,9 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
         written("save", async () => {
           const problem = unreadable.get(id);
           if (problem !== undefined) throw new ShellError(problem);
-          await ask("saveBoard", { board: boardId(id), content: changesSince(board, copy) });
+          const changes = changesSince(board, copy);
+          if (!changesNothing(changes, copy))
+            await ask("saveBoard", { board: boardId(id), content: changes });
           cache.set(id, remembered(board));
         }),
       );

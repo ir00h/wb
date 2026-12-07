@@ -21,7 +21,7 @@ const USAGE = `usage: ${TOKEN_VARIABLE}=<token> node e2e/poke.ts <address> <comm
   hover <x> <y>              move the pointer to (x, y) with no button held, from 60 points above and left of it
   wheel <x> <y> <dx> <dy> [modifier ..]
                              scroll by (dx, dy) pixels at (x, y); Control or Meta held zooms
-  applied                    how many operations the app has applied, by kind and note
+  applied                    how many operations and writing calls the app has answered, by kind and note
   snapshot <file>            save a PNG of the page
   capture <file>             save a PNG of the window as the window server shows it
   quit                       quit the app`;
