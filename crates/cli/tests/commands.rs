@@ -38,6 +38,7 @@ const EVERY_COMMAND: &[&str] = &[
     "wb note history <ID> --board --help --json --version --workspace",
     "wb note head <ID> <VERSION> --board --help --json --version --workspace",
     "wb note merge <ID> <A> <B> --board --body --draft --file --help --json --version --workspace",
+    "wb note stack <IDS>... --board --bottom --create --help --json --name --order --section --top --version --workspace",
     "wb note unstack [IDS]... --board --help --json --name --section --version --workspace",
     "wb note add --allow-broken-links --board --body --create --file --help --json --new-tag --order --section --source --stack --tag --title --version --workspace",
     "wb note set <ID> --add-tag --board --help --json --key --new-tag --rm-tag --source --version --workspace",

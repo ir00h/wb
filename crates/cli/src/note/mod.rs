@@ -95,6 +95,12 @@ pub enum NoteCommand {
         body: BodyArgs,
     },
     #[command(
+        about = "Put notes into a stack, or move a note within its stack",
+        long_about = "Put notes into a stack: a named pile of notes inside one section, which the app shows as one card. A stack exists while a note names it (the `stack` key); the same name in two sections is two stacks. The notes must be in one section, or --section moves them there first. Without an order given by hand the newest note is on top; --top and --bottom put the notes there, in the order given, and --order sets one note's number (lower is nearer the top), which orders the stack by hand. Given one note already in a stack and no --name, it is moved within that stack.\n\nJSON: {board, stack, section, notes: [{id, title, section, stack, order, tags, path}]}, notes top first.",
+        after_long_help = "Examples:\n  wb --workspace boards --board garden note stack n1 n2 n3 --name Pile\n  wb --workspace boards --board garden note stack n4 --name Pile --top\n  wb --workspace boards --board garden note stack n2 --bottom"
+    )]
+    Stack(stack::StackArgs),
+    #[command(
         about = "Take notes out of their stack, or dissolve a stack",
         long_about = "Take notes out of their stack; they stay in their section, as cards of their own. With --name, every note of that stack is taken out (--section says which, when several sections have a stack of that name).\n\nJSON: {board, notes: [id]}",
         after_long_help = "Examples:\n  wb --workspace boards --board garden note unstack n3\n  wb --workspace boards --board garden note unstack --name Pile --section Beds"
@@ -343,6 +349,11 @@ pub fn run(cx: &Context, command: NoteCommand) -> Result<()> {
             draft,
             body,
         } => run_merge(cx, &id, (&a, &b), draft, body),
+        NoteCommand::Stack(args) => emit(
+            cx.json,
+            &stack::stack(cx, &args.into_request())?,
+            stack::render_stacked,
+        ),
         NoteCommand::Unstack { ids, name, section } => emit(
             cx.json,
             &stack::unstack(cx, &ids, name.as_deref(), section.as_deref())?,

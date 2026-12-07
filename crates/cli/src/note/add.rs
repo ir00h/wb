@@ -58,7 +58,7 @@ fn draft_section(board: &BoardRef, named: Option<&str>, create: bool) -> Result<
     }
 }
 
-fn stack_name(name: Option<&str>) -> Result<Option<String>> {
+pub(super) fn stack_name(name: Option<&str>) -> Result<Option<String>> {
     let Some(name) = name else { return Ok(None) };
     let name = text::single_spaced(name);
     if name.is_empty() {

@@ -30,6 +30,7 @@ mod section_edit;
 mod section_path;
 mod sections;
 mod shown_history;
+mod stack_order;
 mod starter_rules;
 mod tag;
 mod template;
@@ -97,6 +98,7 @@ pub use section_path::{
 };
 pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
 pub use shown_history::{MergeRefusal, NoteVersion, ShownHistory};
+pub use stack_order::{ORDER_STEP, order_at};
 pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, rules_heading, starter_rules};
 pub use tag::{EmptyTag, LookAlike, Tag, first_look_alike};
 pub use template::{

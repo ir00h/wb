@@ -141,16 +141,7 @@ pub fn filtered(cx: &Context, board: &BoardRef, filter: &FilterArgs) -> Result<V
             })
         })
         .collect();
-    let mut created = BTreeMap::new();
-    for file in files
-        .iter()
-        .filter(|file| file.note.placement.stack.is_some())
-    {
-        created.insert(
-            file.note.id.clone(),
-            board.board.created(file)?.unwrap_or_default(),
-        );
-    }
+    let created = created_in_stacks(board, &files)?;
     files.sort_by(|a, b| {
         let place = |file: &NoteFile| {
             (
@@ -176,10 +167,29 @@ pub fn filtered(cx: &Context, board: &BoardRef, filter: &FilterArgs) -> Result<V
     Ok(files)
 }
 
-pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
-    Ok(filtered(cx, &cx.board()?, filter)?
+fn created_in_stacks(board: &BoardRef, files: &[NoteFile]) -> Result<BTreeMap<NoteId, f64>> {
+    let mut created = BTreeMap::new();
+    for file in files
         .iter()
-        .map(|file| NoteSummary {
+        .filter(|file| file.note.placement.stack.is_some())
+    {
+        created.insert(
+            file.note.id.clone(),
+            board.board.created(file)?.unwrap_or_default(),
+        );
+    }
+    Ok(created)
+}
+
+pub(super) fn sort_top_first(board: &BoardRef, stack: &mut [NoteFile]) -> Result<()> {
+    let created = created_in_stacks(board, stack)?;
+    stack.sort_by(|a, b| top_first(a, b, &created));
+    Ok(())
+}
+
+impl NoteSummary {
+    pub(super) fn of(file: &NoteFile) -> NoteSummary {
+        NoteSummary {
             id: file.note.id.to_string(),
             title: label(&file.note),
             section: section_of(&file.note),
@@ -187,7 +197,14 @@ pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
             order: file.note.placement.order,
             tags: tag_names(&file.note),
             path: file.path.display().to_string(),
-        })
+        }
+    }
+}
+
+pub fn list(cx: &Context, filter: &FilterArgs) -> Result<Vec<NoteSummary>> {
+    Ok(filtered(cx, &cx.board()?, filter)?
+        .iter()
+        .map(NoteSummary::of)
         .collect())
 }
 
