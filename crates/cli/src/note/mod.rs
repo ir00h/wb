@@ -381,7 +381,7 @@ fn run_edit(
     )
 }
 
-fn read_body(args: BodyArgs) -> Result<Option<String>> {
+pub(crate) fn read_body(args: BodyArgs) -> Result<Option<String>> {
     if args.body.is_some() || args.file.is_some() || std::io::stdin().is_terminal() {
         return read_given_body(args);
     }

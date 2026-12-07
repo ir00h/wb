@@ -9,6 +9,7 @@ mod note;
 mod notes;
 mod output;
 mod overview;
+mod rules;
 mod section;
 mod tag;
 
@@ -40,6 +41,9 @@ settings.json), else ~/Documents/Whiteboard.
 Which board: --board <id> (the board's folder path in the workspace, such as garden or
 kitchen/recipes), else $WB_BOARD, else the board linked to the current git repository
 (`wb board link`). Every worktree of a repository finds the same board.
+
+A board may hold one rules note: how to work on that board, which an agent reads first and
+follows over its own defaults (`wb rules`; `wb context` shows it before the notes).
 
 Output is text for people; --json prints JSON for programs. Errors are one sentence on stderr
 with exit code 1 (2 for wrong arguments).";
@@ -181,6 +185,12 @@ enum Command {
         #[command(flatten)]
         filter: note::FilterArgs,
     },
+    #[command(
+        about = rules::ABOUT,
+        long_about = rules::LONG_ABOUT,
+        after_long_help = rules::EXAMPLES
+    )]
+    Rules(rules::RulesArgs),
 }
 
 fn main() -> ExitCode {
@@ -207,6 +217,7 @@ fn main() -> ExitCode {
                     &links::search(&cx, &text, &filter)?[..],
                     links::render_search,
                 ),
+                Command::Rules(args) => rules::run(&cx, args),
             }
             .map(|()| ExitCode::SUCCESS)
         });
