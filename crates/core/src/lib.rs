@@ -17,6 +17,7 @@ mod ids;
 #[cfg(test)]
 mod killed_sections;
 pub mod lock;
+mod machine;
 #[cfg(test)]
 mod outside_writers;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub use attachments::ATTACHMENTS_FOLDER;
 pub use board::{Board, NoteFile};
 pub use board_assets::Opening;
 pub use folder::TRASH_FOLDER;
+pub use machine::{APP_IDENTIFIER, Machine, WORKSPACE_VARIABLE, canonical};
 #[cfg(any(test, feature = "volume-seam"))]
 pub use volume::{Creation, Replacement, Volume};
 pub use wb_model::BOARD_FILE;

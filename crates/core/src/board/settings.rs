@@ -1,4 +1,5 @@
 use std::fs;
+use std::path::Path;
 
 use wb_model::{
     BOARD_FILE, BoardFile, BoardSettings, BoardState, Error, Outcome, Refused, set_board,
@@ -8,6 +9,7 @@ use super::Board;
 use crate::config;
 use crate::failure::{io_failure, kept_changing, malformed, not_a_plain_file};
 use crate::lock::{Held, LockKey};
+use crate::machine::canonical;
 use crate::replace::{Flush, Replaced, Target, replace_if_unchanged};
 
 enum Settled {
@@ -22,6 +24,17 @@ impl Board {
             &super::read_board_file(&self.folder)?,
             &self.config()?,
         ))
+    }
+
+    pub fn forget_repository(&self, repository: &Path) -> Result<(), Error> {
+        let held = self.lock(&LockKey::Config, "the board's settings")?;
+        let repository = canonical(repository);
+        config::change(&held, |config| {
+            if let Some(repos) = config.repos.as_mut() {
+                repos.retain(|linked| canonical(Path::new(linked)) != repository);
+            }
+            Ok(())
+        })
     }
 
     pub(super) fn set_settings(&self, settings: &BoardSettings) -> Result<Outcome, Error> {
