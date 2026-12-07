@@ -1240,3 +1240,36 @@ fn a_note_of_an_unknown_kind_is_listed_with_its_kind_as_a_tag_and_written_as_it_
         "---\nid: nodd001\nkind: idea\nsection: Beds\ntags: [plan]\n---\n\n# Odd one\n\nSome text.\n\nMore.\n"
     );
 }
+
+#[test]
+fn the_kind_of_an_unknown_note_counts_as_a_tag_in_tag_list_search_and_look_alikes() {
+    let garden = Garden::new("note-unknown-kind-tag");
+    fs::write(
+        garden
+            .scratch
+            .workspace()
+            .join("garden/basil-pesto-nodd002.md"),
+        "---\nid: nodd002\nkind: recipe\ntags: [plan]\n---\n\n# Basil pesto\n",
+    )
+    .expect("note written");
+    let tags = garden.wb(&["tag", "list", "--json"]).ok().json();
+    let recipe = tags
+        .as_array()
+        .expect("tags")
+        .iter()
+        .find(|tag| tag["name"] == json!("recipe"))
+        .expect("the kind is listed as a tag");
+    assert_eq!(recipe["notes"], json!(1));
+    let found = garden.wb(&["search", "recipe", "--json"]).ok().json();
+    assert_eq!(text_of(&found[0], "id"), "nodd002");
+    assert_eq!(text_of(&found[0], "line"), "tags: recipe, plan");
+    let refused = garden.wb(&["note", "add", "--title", "Soup", "--tag", "recipes"]);
+    assert_eq!(refused.code, 1);
+    assert!(
+        refused
+            .stderr
+            .contains("close to the existing tag \"recipe\""),
+        "{}",
+        refused.stderr
+    );
+}

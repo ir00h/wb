@@ -99,7 +99,7 @@ pub fn run(cx: &Context, command: TagCommand) -> Result<()> {
 
 fn carried(files: &[NoteFile]) -> BTreeMap<String, usize> {
     let mut counts = BTreeMap::new();
-    for tag in files.iter().flat_map(|file| &file.note.tags) {
+    for tag in files.iter().flat_map(|file| file.note.shown_tags()) {
         *counts.entry(tag.to_string()).or_insert(0) += 1;
     }
     counts

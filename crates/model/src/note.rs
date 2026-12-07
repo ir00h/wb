@@ -324,7 +324,7 @@ pub fn render(note: &Note) -> String {
 
 #[must_use]
 pub fn file_name(note: &Note) -> String {
-    if note.kind == NoteKind::Rules {
+    if note.is_rules() {
         return format!("rules-{}.md", note.id);
     }
     let first_line = note

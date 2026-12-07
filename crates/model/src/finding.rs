@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
 use crate::links::links_in;
-use crate::note::{Note, NoteKind};
+use crate::note::Note;
 
 const LABEL_LENGTH: usize = 60;
 const EXCERPT_LENGTH: usize = 120;
@@ -59,7 +59,7 @@ fn section_of(note: &Note) -> Option<String> {
 }
 
 fn tag_names(note: &Note) -> Vec<String> {
-    note.tags
+    note.shown_tags()
         .iter()
         .map(|tag| tag.as_str().to_owned())
         .collect()
@@ -114,7 +114,7 @@ impl Query {
 
     #[must_use]
     pub fn hit(&self, note: &Note, board: &str, board_name: &str) -> Option<WorkspaceHit> {
-        if self.is_empty() || note.kind == NoteKind::Rules || !self.holds(note) {
+        if self.is_empty() || note.is_rules() || !self.holds(note) {
             return None;
         }
         let title = note.title.to_lowercase();
@@ -194,6 +194,7 @@ mod tests {
 
     use super::*;
     use crate::id::NoteId;
+    use crate::note::NoteKind;
     use crate::section_path::SectionPath;
     use crate::tag::Tag;
 

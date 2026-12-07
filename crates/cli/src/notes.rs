@@ -52,7 +52,7 @@ pub fn known_tags(board: &BoardRef) -> Result<Vec<Tag>> {
         .board
         .notes()?
         .into_iter()
-        .flat_map(|file| file.note.tags)
+        .flat_map(|file| file.note.shown_tags())
         .collect();
     let mut known: Vec<Tag> = carried.into_iter().collect();
     for colour in board.board.config()?.tag_colours() {
