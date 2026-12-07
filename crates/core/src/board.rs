@@ -464,23 +464,47 @@ impl Board {
                 board: opens.map(str::to_owned),
                 ..Note::new(id)
             };
-            let (name, text) = (file_name(&note), render(&note));
-            let target = Target::Note {
-                id: &note.id,
-                name: &name,
-            };
-            let path = self.folder.join(&name);
-            match create_new(&held, target, text.as_bytes()).map_err(io_failure(&path))? {
-                Created::Done => {
-                    NoteHistory::of(&self.folder, &note.id)
-                        .record(&held, &render_content(&note), &self.author)
-                        .map_err(not_recorded(&note.id))?;
-                    return Ok(Outcome::Applied {
-                        note: NoteCard::of(&as_written(&text, note), &sections),
-                    });
-                }
-                Created::Exists => {}
+            if let Some(written) = self.write_new(&held, &note)? {
+                return Ok(Outcome::Applied {
+                    note: NoteCard::of(&written, &sections),
+                });
             }
+        }
+    }
+
+    pub fn add_note_as(&self, note: &Note) -> Result<Note, Error> {
+        let id = &note.id;
+        let taken = || Error::NoteIdTaken {
+            board: self.id.clone(),
+            note: id.clone(),
+        };
+        let held = self.lock_reading_sections(id, "the new note")?;
+        match folder::find(&self.folder, id) {
+            Ok(None) => {}
+            Ok(Some(_)) | Err(Error::DuplicateNote { .. }) => return Err(taken()),
+            Err(error) => return Err(error),
+        }
+        if folder::trashed(&self.folder, id)?.is_some() {
+            return Err(taken());
+        }
+        self.write_new(&held, note)?.ok_or_else(taken)
+    }
+
+    fn write_new(&self, held: &Held, note: &Note) -> Result<Option<Note>, Error> {
+        let (name, text) = (file_name(note), render(note));
+        let target = Target::Note {
+            id: &note.id,
+            name: &name,
+        };
+        let path = self.folder.join(&name);
+        match create_new(held, target, text.as_bytes()).map_err(io_failure(&path))? {
+            Created::Done => {
+                NoteHistory::of(&self.folder, &note.id)
+                    .record(held, &render_content(note), &self.author)
+                    .map_err(not_recorded(&note.id))?;
+                Ok(Some(as_written(&text, note.clone())))
+            }
+            Created::Exists => Ok(None),
         }
     }
 
