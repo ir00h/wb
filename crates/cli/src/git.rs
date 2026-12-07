@@ -18,6 +18,10 @@ pub fn repository(dir: &Path) -> Option<PathBuf> {
     Some(canonical(&repository))
 }
 
+pub fn current_branch(dir: &Path) -> Option<String> {
+    git(dir, &["symbolic-ref", "--quiet", "--short", "HEAD"]).filter(|branch| !branch.is_empty())
+}
+
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")

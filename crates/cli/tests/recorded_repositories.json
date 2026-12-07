@@ -1,5 +1,25 @@
 [
   {
+    "in": "plain",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\n<tmp>/plain is not inside a git repository, so no board belongs to it; pass --board <id> to read one.\n--- exit 3\n"
+  },
+  {
+    "in": "plain",
+    "run": ["context", "--json"],
+    "answer": "--- stdout\n\n--- stderr\n<tmp>/plain is not inside a git repository, so no board belongs to it; pass --board <id> to read one.\n--- exit 3\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo; make one with `wb board init --template dev-project --name <name>`, or link one with `wb board link --board <id>`.\n--- exit 3\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--quiet-if-unlinked"],
+    "answer": "--- stdout\n\n--- stderr\n\n--- exit 0\n"
+  },
+  {
     "in": "garden-repo",
     "run": ["--board", "garden", "board", "link"],
     "answer": "--- stdout\n\n--- stderr\nThere is no workspace at <tmp>/ws; pass --workspace, set WHITEBOARD_WORKSPACE, or create a board with `wb board add`.\n--- exit 1\n"
@@ -13,6 +33,21 @@
     "in": "plain",
     "run": ["board", "add", "Kitchen"],
     "answer": "--- stdout\nkitchen\n<tmp>/ws/kitchen\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo; make one with `wb board init --template dev-project --name <name>`, or link one with `wb board link --board <id>`.\n--- exit 3\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--json"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo; make one with `wb board init --template dev-project --name <name>`, or link one with `wb board link --board <id>`.\n--- exit 3\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--quiet-if-unlinked"],
+    "answer": "--- stdout\n\n--- stderr\n\n--- exit 0\n"
   },
   {
     "in": "garden-repo",
@@ -69,6 +104,16 @@
     "in": "garden-repo",
     "run": ["board", "show"],
     "answer": "--- stdout\nGarden (garden)\n0 notes, 0 in no section\n<tmp>/ws/garden\n\nNo sections.\n\nTags: -\nDefault section: -\nArchive section: -\nAutomatic tags: -\nRepositories: <tmp>/garden-repo\nColour: -\nLayout: -\nRules: none; `wb rules init` writes a first version\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n# Garden (garden)\n\nThis board has no rules yet; `wb rules init` writes a first version.\n\nNotes tagged branch/main, by section.\n\nNo notes.\n\n## Open questions tagged branch/main\nNone.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": {\n    \"id\": \"garden\",\n    \"name\": \"Garden\",\n    \"path\": \"<tmp>/ws/garden\"\n  },\n  \"rules\": null,\n  \"branch\": \"branch/main\",\n  \"tags\": [\n    \"branch/main\"\n  ],\n  \"archiveSection\": null,\n  \"archived\": false,\n  \"layout\": null,\n  \"sections\": [],\n  \"questions\": [],\n  \"questionTags\": [\n    \"branch/main\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
   },
   {
     "in": "garden-repo",
@@ -210,7 +255,92 @@
     "answer": "--- stdout\nUNTITLED\n<tmp>/ws/garden/water-at-dawn-UNTITLED.md\n--- stderr\n\n--- exit 0\n"
   },
   { "then": "write the rules note and a note in a section the board lacks" },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions tagged branch/main\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": {\n    \"id\": \"garden\",\n    \"name\": \"Garden\",\n    \"path\": \"<tmp>/ws/garden\"\n  },\n  \"rules\": {\n    \"id\": \"nrules01\",\n    \"title\": \"Rules\",\n    \"path\": \"<tmp>/ws/garden/rules-nrules01.md\",\n    \"body\": \"## Beds\\n\\nWater daily.\\n\\n```\\n# kept\\n```\"\n  },\n  \"branch\": \"branch/main\",\n  \"tags\": [\n    \"branch/main\"\n  ],\n  \"archiveSection\": \"Archive\",\n  \"archived\": false,\n  \"layout\": null,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"path\": \"Beds\",\n      \"note\": \"\",\n      \"layout\": null,\n      \"next\": null,\n      \"notes\": [\n        {\n          \"id\": \"PLAN\",\n          \"title\": \"Plant list\",\n          \"section\": \"Beds\",\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\",\n            \"plan\"\n          ],\n          \"summary\": \"Beans and peas.\",\n          \"path\": \"<tmp>/ws/garden/plant-list-PLAN.md\"\n        },\n        {\n          \"id\": \"QUESTION\",\n          \"title\": \"Which beans?\",\n          \"section\": \"Beds\",\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\",\n            \"question\"\n          ],\n          \"summary\": \"Bush or pole.\",\n          \"path\": \"<tmp>/ws/garden/which-beans-QUESTION.md\"\n        }\n      ]\n    },\n    {\n      \"id\": \"DONE\",\n      \"path\": \"Beds / Done\",\n      \"note\": \"\",\n      \"layout\": null,\n      \"next\": null,\n      \"notes\": [\n        {\n          \"id\": \"DONE_QUESTION\",\n          \"title\": \"Old question\",\n          \"section\": \"Beds / Done\",\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\",\n            \"question\"\n          ],\n          \"summary\": \"Settled.\",\n          \"path\": \"<tmp>/ws/garden/old-question-DONE_QUESTION.md\"\n        }\n      ]\n    },\n    {\n      \"id\": null,\n      \"path\": \"Gone\",\n      \"note\": \"\",\n      \"layout\": null,\n      \"next\": null,\n      \"notes\": [\n        {\n          \"id\": \"nlost001\",\n          \"title\": \"Lost\",\n          \"section\": \"Gone\",\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\"\n          ],\n          \"summary\": \"In a section the board lacks.\",\n          \"path\": \"<tmp>/ws/garden/lost-nlost001.md\"\n        }\n      ]\n    },\n    {\n      \"id\": null,\n      \"path\": null,\n      \"note\": \"\",\n      \"layout\": null,\n      \"next\": null,\n      \"notes\": [\n        {\n          \"id\": \"LOOSE\",\n          \"title\": \"Seed order\",\n          \"section\": null,\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\"\n          ],\n          \"summary\": \"\",\n          \"path\": \"<tmp>/ws/garden/seed-order-LOOSE.md\"\n        },\n        {\n          \"id\": \"UNTITLED\",\n          \"title\": \"Water at dawn.\",\n          \"section\": null,\n          \"stack\": null,\n          \"tags\": [\n            \"branch/main\"\n          ],\n          \"summary\": \"\",\n          \"path\": \"<tmp>/ws/garden/water-at-dawn-UNTITLED.md\"\n        }\n      ]\n    }\n  ],\n  \"questions\": [\n    {\n      \"id\": \"QUESTION\",\n      \"title\": \"Which beans?\",\n      \"section\": \"Beds\",\n      \"stack\": null,\n      \"tags\": [\n        \"branch/main\",\n        \"question\"\n      ],\n      \"summary\": \"Bush or pole.\",\n      \"path\": \"<tmp>/ws/garden/which-beans-QUESTION.md\"\n    }\n  ],\n  \"questionTags\": [\n    \"branch/main\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo/sub",
+    "run": ["context", "--full"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n\n  Beans and peas.\n  Then squash.\n\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n  Bush or pole.\n\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n  Settled.\n\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n  In a section the board lacks.\n\n\n## No section\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n\n  # Seed order\n\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n  Water at dawn.\n\n\n## Open questions tagged branch/main\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n  Bush or pole.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--all"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nEvery note on the board, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (branch/main, plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (branch/main, question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost (branch/main) — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order (branch/main)\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn. (branch/main)\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions on the board\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--archived"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Archive\n- [ARCHIVED] Last year — Tomatoes.\n  <tmp>/ws/garden/last-year-ARCHIVED.md\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions tagged branch/main\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--all-questions"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions on the board\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--tag", "plan"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged plan, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (branch/main) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n\n## Open questions tagged plan\nNone.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["context", "--tag", "question", "--here"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged question and branch/feature-x, by section; the archive section (Archive) is left out.\n\n## Beds\n- [OTHER_BRANCH] Shed — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n\n## Open questions tagged question and branch/feature-x\n- [OTHER_BRANCH] Shed — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--rules"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [nrules01] Rules — Beds\n  <tmp>/ws/garden/rules-nrules01.md\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions tagged branch/main\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["context"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/feature-x, by section; the archive section (Archive) is left out.\n\n## Beds\n- [OTHER_BRANCH] Shed (question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n\n## Open questions tagged branch/feature-x\n- [OTHER_BRANCH] Shed (question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-wt",
+    "run": ["context", "--json"],
+    "answer": "--- stdout\n{\n  \"board\": {\n    \"id\": \"garden\",\n    \"name\": \"Garden\",\n    \"path\": \"<tmp>/ws/garden\"\n  },\n  \"rules\": {\n    \"id\": \"nrules01\",\n    \"title\": \"Rules\",\n    \"path\": \"<tmp>/ws/garden/rules-nrules01.md\",\n    \"body\": \"## Beds\\n\\nWater daily.\\n\\n```\\n# kept\\n```\"\n  },\n  \"branch\": \"branch/feature-x\",\n  \"tags\": [\n    \"branch/feature-x\"\n  ],\n  \"archiveSection\": \"Archive\",\n  \"archived\": false,\n  \"layout\": null,\n  \"sections\": [\n    {\n      \"id\": \"BEDS\",\n      \"path\": \"Beds\",\n      \"note\": \"\",\n      \"layout\": null,\n      \"next\": null,\n      \"notes\": [\n        {\n          \"id\": \"OTHER_BRANCH\",\n          \"title\": \"Shed\",\n          \"section\": \"Beds\",\n          \"stack\": null,\n          \"tags\": [\n            \"branch/feature-x\",\n            \"question\"\n          ],\n          \"summary\": \"Paint it?\",\n          \"path\": \"<tmp>/ws/garden/shed-OTHER_BRANCH.md\"\n        }\n      ]\n    }\n  ],\n  \"questions\": [\n    {\n      \"id\": \"OTHER_BRANCH\",\n      \"title\": \"Shed\",\n      \"section\": \"Beds\",\n      \"stack\": null,\n      \"tags\": [\n        \"branch/feature-x\",\n        \"question\"\n      ],\n      \"summary\": \"Paint it?\",\n      \"path\": \"<tmp>/ws/garden/shed-OTHER_BRANCH.md\"\n    }\n  ],\n  \"questionTags\": [\n    \"branch/feature-x\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "plain",
+    "run": ["--board", "garden", "context"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no branch here (outside a git repository, or on a detached HEAD) to pick notes by; pass --tag <tag> or --all.\n--- exit 1\n"
+  },
+  {
+    "in": "plain",
+    "run": ["--board", "kitchen", "context", "--all"],
+    "answer": "--- stdout\n# Kitchen (kitchen)\n\nThis board has no rules yet; `wb rules init` writes a first version.\n\nEvery note on the board, by section.\n\nNo notes.\n\n## Open questions on the board\nNone.\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--all", "--tag", "plan"],
+    "answer": "--- stdout\n\n--- stderr\nerror: the argument '--all' cannot be used with '--tag <TAG>'\n\nUsage: wb context --all\n\nFor more information, try '--help'.\n--- exit 2\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--tag", "Not A Tag"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged not-a-tag, by section; the archive section (Archive) is left out.\n\nNo notes.\n\n## Open questions tagged not-a-tag\nNone.\n--- stderr\n\n--- exit 0\n"
+  },
   { "then": "detach the repository" },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\nThere is no branch here (outside a git repository, or on a detached HEAD) to pick notes by; pass --tag <tag> or --all.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context", "--all"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nEvery note on the board, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (branch/main, plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (branch/main, question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost (branch/main) — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order (branch/main)\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn. (branch/main)\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions on the board\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
   { "then": "check out main again" },
   {
     "in": "garden-wt",
@@ -244,6 +374,11 @@
   },
   {
     "in": "garden-wt",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo; make one with `wb board init --template dev-project --name <name>`, or link one with `wb board link --board <id>`.\n--- exit 3\n"
+  },
+  {
+    "in": "garden-wt",
     "run": ["--board", "garden", "board", "link", "--json"],
     "answer": "--- stdout\n{\n  \"board\": \"garden\",\n  \"repo\": \"<tmp>/garden-repo\",\n  \"repos\": [\n    \"<tmp>/garden-repo\"\n  ]\n}\n--- stderr\n\n--- exit 0\n"
   },
@@ -251,6 +386,12 @@
     "in": "plain",
     "run": ["board", "dup", "garden"],
     "answer": "--- stdout\ngarden-copy\n<tmp>/ws/garden-copy\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
+    "run": ["context"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nNotes tagged branch/main, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn.\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions tagged branch/main\n- [QUESTION] Which beans? (question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n",
+    "differs": "a copy of a board does not copy the links this machine keeps, so the repository stays linked to the original only"
   },
   {
     "in": "garden-repo",
@@ -271,6 +412,11 @@
   },
   {
     "in": "garden-repo",
+    "run": ["context", "--all"],
+    "answer": "--- stdout\n# Garden (garden)\n\n## Rules: Rules\nThe board's rules (nrules01, <tmp>/ws/garden/rules-nrules01.md). Follow them; they come before your own defaults.\n\n### Beds\n\nWater daily.\n\n```\n# kept\n```\n\nEvery note on the board, by section; the archive section (Archive) is left out.\n\n## Beds\n- [PLAN] Plant list (branch/main, plan) — Beans and peas.\n  <tmp>/ws/garden/plant-list-PLAN.md\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n\n## Beds / Done\n- [DONE_QUESTION] Old question (branch/main, question) — Settled.\n  <tmp>/ws/garden/old-question-DONE_QUESTION.md\n\n## Gone\n- [nlost001] Lost (branch/main) — In a section the board lacks.\n  <tmp>/ws/garden/lost-nlost001.md\n\n## No section\n- [LOOSE] Seed order (branch/main)\n  <tmp>/ws/garden/seed-order-LOOSE.md\n- [UNTITLED] Water at dawn. (branch/main)\n  <tmp>/ws/garden/water-at-dawn-UNTITLED.md\n\n## Open questions on the board\n- [OTHER_BRANCH] Shed (branch/feature-x, question) — Paint it?\n  <tmp>/ws/garden/shed-OTHER_BRANCH.md\n- [QUESTION] Which beans? (branch/main, question) — Bush or pole.\n  <tmp>/ws/garden/which-beans-QUESTION.md\n--- stderr\n\n--- exit 0\n"
+  },
+  {
+    "in": "garden-repo",
     "env": { "WHITEBOARD_WORKSPACE": "<tmp>/ws" },
     "workspace": "none",
     "run": ["board", "list"],
@@ -281,6 +427,12 @@
     "workspace": "none",
     "run": ["board", "list"],
     "answer": "--- stdout\n\n--- stderr\nThere is no workspace at <tmp>/house/Documents/Whiteboard; pass --workspace, set WHITEBOARD_WORKSPACE, or create a board with `wb board add`.\n--- exit 1\n"
+  },
+  {
+    "in": "garden-repo",
+    "workspace": "none",
+    "run": ["context"],
+    "answer": "--- stdout\n\n--- stderr\nNo board is linked to the repository at <tmp>/garden-repo; make one with `wb board init --template dev-project --name <name>`, or link one with `wb board link --board <id>`.\n--- exit 3\n"
   },
   { "then": "make the documents workspace" },
   {

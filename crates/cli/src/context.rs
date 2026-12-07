@@ -64,6 +64,10 @@ impl Context {
         })
     }
 
+    pub fn cwd(&self) -> &Path {
+        &self.cwd
+    }
+
     pub fn explicit_board(&self) -> Option<&str> {
         self.board.as_deref()
     }

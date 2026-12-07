@@ -6,6 +6,7 @@ mod layout;
 mod note;
 mod notes;
 mod output;
+mod overview;
 mod section;
 
 use std::path::PathBuf;
@@ -16,6 +17,7 @@ use clap::{Args, Parser, Subcommand};
 use board::BoardCommand;
 use context::Context;
 use note::NoteCommand;
+use overview::ContextArgs;
 use section::SectionCommand;
 
 const ABOUT: &str = "The whiteboard from the command line: boards, sections and notes, written as the files the Whiteboard app reads.";
@@ -37,6 +39,27 @@ kitchen/recipes), else $WB_BOARD, else the board linked to the current git repos
 
 Output is text for people; --json prints JSON for programs. Errors are one sentence on stderr
 with exit code 1 (2 for wrong arguments).";
+
+const CONTEXT_ABOUT: &str = "Show what an agent should know at the start of a session: first the board's rules (`wb rules`), which come before the agent's own defaults, then every note on the board tagged with the current branch (`branch/<name>`), grouped by section in the board's order, then the open questions. The board is the one linked to the repository, so every worktree reads the same board and sees its own branch.
+
+- The rules note is shown whole under its own heading and left out of the sections, unless --rules. A board without rules says so in one line.
+- The archive section, and the sections inside it, are left out unless --archived.
+- --tag picks notes by tags instead of the branch (repeat it: a note needs every one); --here adds the branch again; --all shows the whole board.
+- Open questions are notes tagged `question` that are not in the archive section (or inside it) and not in a section called Done at any depth. They are those of the same branch, or of the whole board with --all-questions or --all.
+
+The text is compact Markdown: per section `- [id] Title (tags) — first line`, with the file on the next line; --full adds each body.
+
+Exit codes: 0 shown; 1 an error; 3 the repository is linked to no board (or the folder is in no repository and no --board was given), with one sentence on stderr. With --quiet-if-unlinked that case prints nothing and exits with 0, for hooks.
+
+JSON: {board: {id, name, path}, rules: {id, title, path, body} | null, branch, tags, archiveSection, archived, layout, sections: [{id, path, note, layout, next, notes: [note]}], questions: [note], questionTags}, where a note is {id, title, section, stack, tags, summary, path, body (with --full)}. A group with a null id holds notes naming a section the board lacks (path set) or none (path null). `layout` is the board's or the section's layout (`wb section set`), or null; `next` the id of the section its notes move on to, or null.";
+
+const CONTEXT_EXAMPLES: &str = "\
+Examples:
+  wb context
+  wb context --full --json
+  wb context --all-questions
+  wb context --tag ticket/abc-12
+  wb context --quiet-if-unlinked";
 
 const HELP_WIDTH: usize = 100;
 
@@ -108,6 +131,12 @@ enum Command {
         about = "List, show, add, edit, move and copy notes, and their versions"
     )]
     Note(NoteCommand),
+    #[command(
+        about = "Show what is on the board for the current branch, and the open questions: one call at the start of a session",
+        long_about = CONTEXT_ABOUT,
+        after_long_help = CONTEXT_EXAMPLES
+    )]
+    Context(ContextArgs),
 }
 
 fn main() -> ExitCode {
@@ -118,10 +147,12 @@ fn main() -> ExitCode {
                 Command::Board(command) => board::run(&cx, command),
                 Command::Section(command) => section::run(&cx, command),
                 Command::Note(command) => note::run(&cx, command),
+                Command::Context(args) => return overview::run(&cx, &args),
             }
+            .map(|()| ExitCode::SUCCESS)
         });
     match outcome {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(failure) => failure.report(),
     }
 }

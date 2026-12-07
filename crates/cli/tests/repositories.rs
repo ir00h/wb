@@ -164,7 +164,7 @@ fn without_moments(text: &str) -> String {
 }
 
 #[test]
-fn linking_and_unlinking_a_repository_answers_as_recorded() {
+fn linking_a_repository_and_its_context_answer_as_recorded() {
     let mut project = Project::new("repositories");
     let steps: Vec<Value> = serde_json::from_str(STEPS).expect("the recorded steps");
     for step in &steps {
