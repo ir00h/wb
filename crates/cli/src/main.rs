@@ -142,6 +142,14 @@ enum Command {
     Note(NoteCommand),
     #[command(subcommand, about = "List, colour, remove and rename tags")]
     Tag(TagCommand),
+    #[command(subcommand, about = template::ABOUT)]
+    Template(template::TemplateCommand),
+    #[command(
+        about = rules::ABOUT,
+        long_about = rules::LONG_ABOUT,
+        after_long_help = rules::EXAMPLES
+    )]
+    Rules(rules::RulesArgs),
     #[command(
         about = "Show what is on the board for the current branch, and the open questions: one call at the start of a session",
         long_about = CONTEXT_ABOUT,
@@ -154,8 +162,6 @@ enum Command {
         after_long_help = attach::EXAMPLES
     )]
     Attach(attach::AttachArgs),
-    #[command(subcommand, about = template::ABOUT)]
-    Template(template::TemplateCommand),
     #[command(
         about = "List what a note links to",
         long_about = "List what a note links to: every [[id]], [[id|label]] and [[board#id]] in its body, outside code, with the title of the note each one reaches, or `missing`.\n\nJSON: [{target, board, id, label, exists, title}]"
@@ -188,12 +194,6 @@ enum Command {
         #[command(flatten)]
         filter: note::FilterArgs,
     },
-    #[command(
-        about = rules::ABOUT,
-        long_about = rules::LONG_ABOUT,
-        after_long_help = rules::EXAMPLES
-    )]
-    Rules(rules::RulesArgs),
 }
 
 fn main() -> ExitCode {

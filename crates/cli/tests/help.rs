@@ -113,3 +113,38 @@ fn note_edit_help_says_append_always_asks_for_text() {
         "{page}"
     );
 }
+
+#[test]
+fn the_top_level_help_lists_templates_and_rules_after_tags() {
+    let scratch = Scratch::new("help-order");
+    let page = help(&scratch, &[], WIDE);
+    let listed: Vec<&str> = page
+        .split_once("Commands:")
+        .and_then(|(_, rest)| rest.split_once("Options:"))
+        .map(|(commands, _)| commands)
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("  ")
+                .filter(|rest| !rest.starts_with(' '))
+        })
+        .filter_map(|rest| rest.split_whitespace().next())
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            "board",
+            "section",
+            "note",
+            "tag",
+            "template",
+            "rules",
+            "context",
+            "attach",
+            "links",
+            "backlinks",
+            "search",
+            "help"
+        ]
+    );
+}
