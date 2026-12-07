@@ -3,7 +3,7 @@ use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
 
-use wb_model::{BOARD_FILE, BoardFile, BoardId, BoardInfo, Error, WorkspaceOutcome};
+use wb_model::{BOARD_FILE, BoardFile, BoardId, BoardInfo, Error};
 
 use crate::board::read_board_file;
 use crate::failure::{io_failure, malformed};
@@ -80,7 +80,7 @@ fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 impl Workspace {
-    pub(crate) fn copy_board(&self, id: &BoardId) -> Result<WorkspaceOutcome, Error> {
+    pub fn copy_board(&self, id: &BoardId) -> Result<BoardInfo, Error> {
         let board = self.board(id)?;
         self.finish_moves_touching(id)?.leaves_none()?;
         let parent = board
@@ -124,11 +124,9 @@ impl Workspace {
             path: parent.join(&folder_name).display().to_string(),
             message: "the copy's folder name is not a board id".to_owned(),
         })?;
-        Ok(WorkspaceOutcome::BoardCopied {
-            board: BoardInfo {
-                id: copy,
-                name: file.name,
-            },
+        Ok(BoardInfo {
+            id: copy,
+            name: file.name,
         })
     }
 

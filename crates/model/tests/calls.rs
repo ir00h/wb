@@ -1,17 +1,39 @@
 use serde_json::{Value, json};
 use wb_model::{
-    ApplyOp, BoardId, BoardInfo, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer, Error,
-    Handler, NoteCard, NoteId, OpenBoard, Outcome, dispatch,
+    ApplyOp, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer, CreateBoard, Error,
+    Handler, ListedBoard, NoteCard, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenLink,
+    Outcome, RenameBoard, SaveBoard, UpdateConfig, dispatch,
 };
+
+const EVERY_CALL: [&str; 16] = [
+    "listBoards",
+    "openBoard",
+    "apply",
+    "answerClose",
+    "loadBoard",
+    "saveBoard",
+    "loadConfig",
+    "updateConfig",
+    "workspacePath",
+    "createBoard",
+    "deleteBoard",
+    "duplicateBoard",
+    "renameBoard",
+    "noteTitles",
+    "noteFile",
+    "openLink",
+];
 
 struct Garden;
 
 impl Handler for Garden {
     fn list_boards(&self, (): ()) -> Result<Boards, Error> {
         Ok(Boards {
-            boards: vec![BoardInfo {
+            boards: vec![ListedBoard {
                 id: BoardId::parse("garden").expect("board id"),
                 name: "Garden".to_owned(),
+                cards: 3,
+                hue: None,
             }],
         })
     }
@@ -43,6 +65,76 @@ impl Handler for Garden {
             CloseAnswer::Stay => Err(Error::NoBoardToOpen),
         }
     }
+
+    fn load_board(&self, args: OneBoard) -> Result<Value, Error> {
+        Ok(json!({ "name": args.board.to_string(), "cards": {}, "sections": {} }))
+    }
+
+    fn save_board(&self, args: SaveBoard) -> Result<(), Error> {
+        match args.content.get("name") {
+            Some(_) => Ok(()),
+            None => Err(Error::BoardNotFound { board: args.board }),
+        }
+    }
+
+    fn load_config(&self, _: OneBoard) -> Result<Option<Value>, Error> {
+        Ok(None)
+    }
+
+    fn update_config(&self, args: UpdateConfig) -> Result<Value, Error> {
+        Ok(json!({ "version": 1, "hue": args.edit["hue"] }))
+    }
+
+    fn workspace_path(&self, (): ()) -> Result<String, Error> {
+        Ok("/garden-shed".to_owned())
+    }
+
+    fn create_board(&self, args: CreateBoard) -> Result<BoardId, Error> {
+        let parent = args
+            .parent
+            .map(|parent| format!("{parent}/"))
+            .unwrap_or_default();
+        Ok(BoardId::parse(&format!("{parent}{}", args.name.to_lowercase())).expect("board id"))
+    }
+
+    fn delete_board(&self, _: OneBoard) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn duplicate_board(&self, args: OneBoard) -> Result<BoardId, Error> {
+        Ok(BoardId::parse(&format!("{}-copy", args.board)).expect("board id"))
+    }
+
+    fn rename_board(&self, args: RenameBoard) -> Result<(), Error> {
+        if args.name.is_empty() {
+            Err(Error::BoardNotFound { board: args.board })
+        } else {
+            Ok(())
+        }
+    }
+
+    fn note_titles(&self, _: OneBoard) -> Result<NoteTitles, Error> {
+        Ok(NoteTitles(
+            [(
+                NoteId::parse("n1").expect("note id"),
+                "Plant list".to_owned(),
+            )]
+            .into(),
+        ))
+    }
+
+    fn note_file(&self, args: NoteOfBoard) -> Result<Option<String>, Error> {
+        Ok((args.note.as_str() == "n1")
+            .then(|| format!("/garden-shed/{}/plant-list-n1.md", args.board)))
+    }
+
+    fn open_link(&self, args: OpenLink) -> Result<(), Error> {
+        if args.address.starts_with("https:") {
+            Ok(())
+        } else {
+            Err(Error::NoBoardToOpen)
+        }
+    }
 }
 
 fn failure(outcome: Result<Value, CallFailure>) -> Value {
@@ -51,10 +143,10 @@ fn failure(outcome: Result<Value, CallFailure>) -> Value {
 
 #[test]
 fn every_call_of_the_table_reaches_its_handler() {
-    assert_eq!(CALLS, ["listBoards", "openBoard", "apply", "answerClose"]);
+    assert_eq!(CALLS, EVERY_CALL);
     assert_eq!(
         dispatch(&Garden, "listBoards", Value::Null).expect("listed"),
-        json!({ "boards": [{ "id": "garden", "name": "Garden" }] })
+        json!({ "boards": [{ "id": "garden", "name": "Garden", "cards": 3, "hue": null }] })
     );
     let applied = dispatch(
         &Garden,
@@ -71,6 +163,82 @@ fn every_call_of_the_table_reaches_its_handler() {
     assert_eq!(
         failure(dispatch(&Garden, "answerClose", json!({ "type": "stay" })))["error"]["type"],
         "noBoardToOpen"
+    );
+}
+
+#[test]
+fn the_board_calls_take_and_answer_the_window_shapes() {
+    let answered = |call: &str, args: Value| dispatch(&Garden, call, args).expect(call);
+    assert_eq!(
+        answered("loadBoard", json!({ "board": "garden" })),
+        json!({ "name": "garden", "cards": {}, "sections": {} })
+    );
+    assert_eq!(
+        answered(
+            "saveBoard",
+            json!({ "board": "garden", "content": { "name": "Garden" } })
+        ),
+        Value::Null
+    );
+    assert_eq!(
+        answered("loadConfig", json!({ "board": "garden" })),
+        Value::Null
+    );
+    assert_eq!(
+        answered(
+            "updateConfig",
+            json!({ "board": "garden", "edit": { "hue": 120 } })
+        ),
+        json!({ "version": 1, "hue": 120 })
+    );
+    assert_eq!(
+        answered("workspacePath", Value::Null),
+        json!("/garden-shed")
+    );
+    assert_eq!(
+        answered(
+            "createBoard",
+            json!({ "parent": "garden", "name": "Seeds" })
+        ),
+        json!("garden/seeds")
+    );
+    assert_eq!(
+        answered("createBoard", json!({ "parent": null, "name": "Kitchen" })),
+        json!("kitchen")
+    );
+    assert_eq!(
+        answered("deleteBoard", json!({ "board": "garden" })),
+        Value::Null
+    );
+    assert_eq!(
+        answered("duplicateBoard", json!({ "board": "garden" })),
+        json!("garden-copy")
+    );
+    assert_eq!(
+        answered(
+            "renameBoard",
+            json!({ "board": "garden", "name": "Allotment" })
+        ),
+        Value::Null
+    );
+    assert_eq!(
+        answered("noteTitles", json!({ "board": "garden" })),
+        json!({ "n1": "Plant list" })
+    );
+    assert_eq!(
+        answered("noteFile", json!({ "board": "garden", "note": "n1" })),
+        json!("/garden-shed/garden/plant-list-n1.md")
+    );
+    assert_eq!(
+        answered("noteFile", json!({ "board": "garden", "note": "n2" })),
+        Value::Null
+    );
+    assert_eq!(
+        answered(
+            "openLink",
+            json!({ "address": "https://example.com/seeds" })
+        ),
+        Value::Null
     );
 }
 
@@ -95,7 +263,10 @@ fn unknown_calls_and_arguments_that_do_not_fit_are_refused() {
     assert_eq!(unknown["error"]["type"], "badCall");
     assert_eq!(
         unknown["error"]["message"],
-        "there is no such call; the calls are listBoards, openBoard, apply, answerClose"
+        format!(
+            "there is no such call; the calls are {}",
+            EVERY_CALL.join(", ")
+        )
     );
     let misfit = failure(dispatch(
         &Garden,

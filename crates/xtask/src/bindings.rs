@@ -4,15 +4,17 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde_json::Value;
 use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot, BoardState,
     BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardPosition, Change, CloseAnswer,
-    DraftSection, Error, ExtraChange, ExtraKey, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey,
-    LayoutSetting, MovedNote, NoteBack, NoteCard, NoteDraft, NoteEdit, NoteId, Op, OpenBoard,
-    Outcome, Place, Point, RemovedSection, Role, SavedView, SectionChange, SectionId, SectionNode,
-    SectionPath, SectionPosition, SectionRef, SectionSettings, StoredCard, StoredFrame, TITLE_BAR,
-    Tag, TagHue, TagsChange, WorkspaceOp, WorkspaceOutcome,
+    CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, Frame, Invalid, KeysEdit,
+    LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MovedNote, NoteBack, NoteCard, NoteDraft,
+    NoteEdit, NoteId, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenLink, Outcome, Place,
+    Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SectionChange, SectionId,
+    SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings, StoredCard,
+    StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, UpdateConfig, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -81,6 +83,15 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     CallFailure::export_all(config)?;
     CloseAnswer::export_all(config)?;
     BoardHealth::export_all(config)?;
+    ListedBoard::export_all(config)?;
+    OneBoard::export_all(config)?;
+    SaveBoard::export_all(config)?;
+    UpdateConfig::export_all(config)?;
+    CreateBoard::export_all(config)?;
+    RenameBoard::export_all(config)?;
+    NoteOfBoard::export_all(config)?;
+    OpenLink::export_all(config)?;
+    NoteTitles::export_all(config)?;
     Ok(())
 }
 
@@ -109,6 +120,20 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
     }
     BTreeMap::from([
         (TypeId::of::<()>(), "null".to_owned()),
+        (TypeId::of::<bool>(), "boolean".to_owned()),
+        (TypeId::of::<Value>(), "unknown".to_owned()),
+        (TypeId::of::<Option<Value>>(), "unknown".to_owned()),
+        (TypeId::of::<String>(), "string".to_owned()),
+        (TypeId::of::<Option<String>>(), "string | null".to_owned()),
+        named::<BoardId>(config),
+        named::<OneBoard>(config),
+        named::<SaveBoard>(config),
+        named::<UpdateConfig>(config),
+        named::<CreateBoard>(config),
+        named::<RenameBoard>(config),
+        named::<NoteOfBoard>(config),
+        named::<NoteTitles>(config),
+        named::<OpenLink>(config),
         named::<Boards>(config),
         named::<OpenBoard>(config),
         named::<BoardSnapshot>(config),
@@ -128,6 +153,18 @@ fn ts_name(types: &BTreeMap<TypeId, String>, call: &str, id: TypeId) -> Result<S
     })
 }
 
+fn declared_names(written: &str) -> impl Iterator<Item = String> {
+    written
+        .split(" | ")
+        .map(|name| {
+            name.strip_prefix("Array<")
+                .and_then(|inner| inner.strip_suffix('>'))
+                .unwrap_or(name)
+        })
+        .filter(|name| name.starts_with(|first: char| first.is_ascii_uppercase()))
+        .map(str::to_owned)
+}
+
 fn import_order(name: &str) -> Vec<(char, bool)> {
     name.chars()
         .map(|letter| (letter.to_ascii_lowercase(), letter.is_ascii_lowercase()))
@@ -145,15 +182,14 @@ fn calls_file(config: &Config) -> Result<String, String> {
             "  {}: {{ args: {args}, reply: {reply} }};",
             shape.name
         ));
-        imports.extend([args, reply]);
+        imports.extend(declared_names(&args).chain(declared_names(&reply)));
     }
     let mut events = Vec::new();
     for shape in wb_model::event_shapes() {
         let payload = ts_name(&types, shape.name, shape.args)?;
         events.push(format!("  {}: {payload};", shape.name));
-        imports.insert(payload);
+        imports.extend(declared_names(&payload));
     }
-    imports.remove("null");
     let mut imports: Vec<String> = imports.into_iter().collect();
     imports.sort_by_key(|name| import_order(name));
     let mut lines: Vec<String> = imports

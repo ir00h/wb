@@ -6,15 +6,19 @@ use core::any::TypeId;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::board_calls::{
+    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenLink, RenameBoard, SaveBoard,
+    UpdateConfig,
+};
 use crate::error::Error;
 use crate::id::BoardId;
-use crate::wire::{BoardEvent, BoardInfo, BoardSnapshot, Op, Outcome};
+use crate::wire::{BoardEvent, BoardSnapshot, Op, Outcome};
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Boards {
-    pub boards: Vec<BoardInfo>,
+    pub boards: Vec<ListedBoard>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -157,6 +161,18 @@ call_table! {
         open_board = "openBoard" (OpenBoard) -> BoardSnapshot;
         apply = "apply" (ApplyOp) -> Outcome;
         answer_close = "answerClose" (CloseAnswer) -> ();
+        load_board = "loadBoard" (OneBoard) -> Value;
+        save_board = "saveBoard" (SaveBoard) -> ();
+        load_config = "loadConfig" (OneBoard) -> Option<Value>;
+        update_config = "updateConfig" (UpdateConfig) -> Value;
+        workspace_path = "workspacePath" (()) -> String;
+        create_board = "createBoard" (CreateBoard) -> BoardId;
+        delete_board = "deleteBoard" (OneBoard) -> ();
+        duplicate_board = "duplicateBoard" (OneBoard) -> BoardId;
+        rename_board = "renameBoard" (RenameBoard) -> ();
+        note_titles = "noteTitles" (OneBoard) -> NoteTitles;
+        note_file = "noteFile" (NoteOfBoard) -> Option<String>;
+        open_link = "openLink" (OpenLink) -> ();
     }
     events {
         BOARD_EVENT = "board" (BoardUpdate);

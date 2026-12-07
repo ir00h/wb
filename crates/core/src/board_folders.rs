@@ -38,7 +38,9 @@ impl Workspace {
                 parent,
                 card_section,
             } => self.add_board_with_card(&name, parent.as_ref(), card_section.as_ref()),
-            WorkspaceOp::CopyBoard { board } => self.copy_board(&board),
+            WorkspaceOp::CopyBoard { board } => self
+                .copy_board(&board)
+                .map(|board| WorkspaceOutcome::BoardCopied { board }),
             WorkspaceOp::RemoveBoard { board, card } => self.remove_board(&board, card.as_ref()),
             WorkspaceOp::RestoreBoard {
                 board,

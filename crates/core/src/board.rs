@@ -27,6 +27,7 @@ use crate::{canvas, config, ids};
 
 mod config_file;
 mod crossing;
+mod listing;
 mod sections;
 mod settings;
 mod whole;

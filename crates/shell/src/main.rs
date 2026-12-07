@@ -4,6 +4,7 @@
 mod automation;
 mod closing;
 mod host;
+mod links;
 #[cfg(target_os = "macos")]
 mod macos;
 mod settings;

@@ -2,6 +2,7 @@
 
 extern crate alloc;
 
+mod board_calls;
 mod board_edit;
 mod board_file;
 mod calls;
@@ -10,6 +11,7 @@ mod config;
 mod config_edit;
 mod edit;
 mod error;
+mod finding;
 mod hash;
 mod history;
 mod id;
@@ -25,6 +27,10 @@ pub mod text;
 mod wire;
 mod workspace_edit;
 
+pub use board_calls::{
+    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenLink, RenameBoard, SaveBoard,
+    UpdateConfig,
+};
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
 pub use calls::{
@@ -44,6 +50,7 @@ pub use edit::{
     NoteState, Refused, StaleBase, edit_note, extra_keys, inverse, move_note, set_keys,
 };
 pub use error::{Error, Invalid};
+pub use finding::label;
 pub use hash::sha256_hex;
 pub use history::{Author, Event, HISTORY_FOLDER, History, IDLE_MS, Version, VersionId};
 pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId, SectionId};

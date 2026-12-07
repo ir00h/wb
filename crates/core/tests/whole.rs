@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use common::{Scratch, copy_tree, open_board};
+use common::{Scratch, copy_tree, open_board, open_workspace};
 use serde_json::{Value, json};
 use wb_core::{Board, TRASH_FOLDER};
 use wb_model::{Author, BOARD_FILE, CONFIG_FILE, History, NoteId, NoteKind, Parsed, parse};
@@ -443,4 +443,101 @@ fn an_empty_edit_of_a_board_without_a_config_writes_none() {
         board.stored_config().expect("read"),
         Some(json!({ "version": 1, "hue": 140 }))
     );
+}
+
+#[test]
+fn the_small_board_calls_answer_what_the_window_asks() {
+    let scratch = Scratch::new("whole-small-calls");
+    copy_tree(&fixtures().join("workspace"), scratch.path());
+    let workspace = open_workspace(scratch.path());
+    assert_eq!(workspace.root(), scratch.path());
+    let garden_id = GARDEN.parse().expect("board id");
+    let garden = workspace.board(&garden_id).expect("garden");
+    let cards_before = board_file(&garden)["cards"].clone();
+    let notes_before = file_names(garden.folder());
+
+    let kitchen = workspace.add_board("Kitchen", None).expect("top level");
+    assert_eq!(kitchen.id.as_str(), "kitchen");
+    let shed = workspace
+        .add_board("Tool shed", Some(&garden_id))
+        .expect("inside the garden");
+    assert_eq!(shed.id.as_str(), "garden/tool-shed");
+    assert_eq!(board_file(&garden)["cards"], cards_before);
+    assert_eq!(file_names(garden.folder()), notes_before);
+
+    let copy = workspace.copy_board(&garden_id).expect("copied");
+    assert_eq!(copy.name, "Garden copy");
+    assert_eq!(copy.id.as_str(), "garden-copy");
+
+    let listed = workspace.listed_boards().expect("listed");
+    let garden_listed = listed
+        .iter()
+        .find(|listed| listed.id == garden_id)
+        .expect("garden listed");
+    assert_eq!(garden_listed.cards, 8);
+    assert_eq!(
+        listed
+            .iter()
+            .find(|listed| listed.id == kitchen.id)
+            .map(|listed| listed.cards),
+        Some(0)
+    );
+
+    let mut kept = board_file(&garden);
+    garden
+        .apply(wb_model::Op::SetBoard {
+            settings: wb_model::BoardSettings {
+                name: Some(wb_model::Change {
+                    base: None,
+                    to: "Allotment".to_owned(),
+                }),
+                hue: None,
+                layout: None,
+            },
+        })
+        .expect("renamed");
+    let renamed = board_file(&garden);
+    assert_eq!(renamed["name"], json!("Allotment"));
+    kept["name"] = json!("Allotment");
+    assert_eq!(renamed, kept);
+
+    workspace
+        .apply(wb_model::WorkspaceOp::RemoveBoard {
+            board: kitchen.id.clone(),
+            card: None,
+        })
+        .expect("removed");
+    assert!(!scratch.path().join("kitchen").exists());
+    assert!(workspace.board(&kitchen.id).is_err());
+
+    let titles = garden.note_titles().expect("titles");
+    assert_eq!(
+        titles
+            .get(&NoteId::parse(TOMATO).expect("id"))
+            .map(String::as_str),
+        Some("Tomato plan for the south fence")
+    );
+    assert!(!titles.contains_key(&NoteId::parse("nprt7r1").expect("id")));
+    assert_eq!(titles.len(), 8);
+
+    let path = garden
+        .note_path(&NoteId::parse(BASIL).expect("id"))
+        .expect("path")
+        .expect("a file");
+    assert!(path.is_absolute());
+    assert_eq!(path, garden.folder().join(BASIL_FILE));
+    assert_eq!(
+        garden
+            .note_path(&NoteId::parse("nprt7r1").expect("id"))
+            .expect("path"),
+        None
+    );
+}
+
+fn file_names(folder: &Path) -> BTreeSet<String> {
+    fs::read_dir(folder)
+        .expect("folder")
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| Path::new(name).extension().is_some_and(|kind| kind == "md"))
+        .collect()
 }
