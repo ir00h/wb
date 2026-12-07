@@ -28,6 +28,7 @@ use crate::{canvas, config, ids};
 mod crossing;
 mod sections;
 mod settings;
+mod whole;
 
 pub(crate) fn read_board_file(folder: &Path) -> Result<BoardFile, Error> {
     let path = folder.join(BOARD_FILE);
@@ -472,7 +473,7 @@ impl Board {
         }
     }
 
-    pub fn add_note_as(&self, note: &Note) -> Result<Note, Error> {
+    pub(crate) fn add_note_as(&self, note: &Note) -> Result<Note, Error> {
         let id = &note.id;
         let taken = || Error::NoteIdTaken {
             board: self.id.clone(),

@@ -1,0 +1,398 @@
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use common::{Scratch, copy_tree, open_board};
+use serde_json::{Value, json};
+use wb_core::{Board, TRASH_FOLDER};
+use wb_model::{Author, BOARD_FILE, History, NoteId, NoteKind, Parsed, parse};
+
+const GARDEN: &str = "garden";
+const TOMATO: &str = "npp7oi4";
+const TOMATO_FILE: &str = "tomato-plan-for-the-south-fence-npp7oi4.md";
+const BASIL: &str = "n7sv7us";
+const BASIL_FILE: &str = "basil-row-n7sv7us.md";
+const BEDS: &str = "s1tytqd";
+const LOCKS: &str = ".locks";
+
+type Seen = BTreeMap<String, (Vec<u8>, SystemTime)>;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn garden_copy(name: &str) -> (Scratch, Board) {
+    let scratch = Scratch::new(name);
+    copy_tree(&fixtures().join("workspace"), scratch.path());
+    let board = open_board(scratch.path(), GARDEN);
+    (scratch, board)
+}
+
+fn seen(root: &Path) -> Seen {
+    let mut files = Seen::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(folder) = pending.pop() {
+        for entry in fs::read_dir(&folder).expect("folder") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .expect("inside the root")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let modified = fs::metadata(&path)
+                .and_then(|entry| entry.modified())
+                .expect("modification time");
+            files.insert(relative, (fs::read(&path).expect("file"), modified));
+        }
+    }
+    files
+}
+
+fn changed(before: &Seen, after: &Seen) -> BTreeSet<String> {
+    before
+        .keys()
+        .chain(after.keys())
+        .filter(|path| before.get(*path) != after.get(*path))
+        .cloned()
+        .collect()
+}
+
+fn outside_the_locks(paths: BTreeSet<String>) -> BTreeSet<String> {
+    paths
+        .into_iter()
+        .filter(|path| !path.split('/').any(|part| part == LOCKS))
+        .collect()
+}
+
+fn board_file(board: &Board) -> Value {
+    serde_json::from_slice(&fs::read(board.folder().join(BOARD_FILE)).expect("board file"))
+        .expect("board json")
+}
+
+fn history(board: &Board, note: &str) -> History {
+    board
+        .history(&NoteId::parse(note).expect("note id"))
+        .expect("history")
+}
+
+fn note_named(board: &Board, name: &str) -> wb_model::Note {
+    match parse(&fs::read_to_string(board.folder().join(name)).expect("note file")) {
+        Parsed::Note(note) => *note,
+        Parsed::Stray { .. } => panic!("{name} has no id"),
+    }
+}
+
+fn file_of(board: &Board, note: &str) -> Option<String> {
+    fs::read_dir(board.folder())
+        .expect("board folder")
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .find(|name| name.ends_with(&format!("-{note}.md")))
+}
+
+#[test]
+fn a_board_saved_as_it_was_loaded_changes_no_file() {
+    let (scratch, board) = garden_copy("whole-unchanged");
+    let loaded = board.whole().expect("loaded");
+    let before = seen(scratch.path());
+    board.save_whole(&loaded).expect("saved");
+    assert_eq!(
+        changed(&before, &seen(scratch.path())),
+        BTreeSet::new(),
+        "a save of the board as loaded wrote files"
+    );
+    assert_eq!(board.whole().expect("loaded again"), loaded);
+}
+
+#[test]
+fn a_changed_body_writes_its_note_and_one_version_by_the_app() {
+    let (scratch, board) = garden_copy("whole-body");
+    let mut loaded = board.whole().expect("loaded");
+    let versions = history(&board, TOMATO).versions().len();
+    loaded["cards"][TOMATO]["body"] = json!("Stake them before the first truss.");
+    let before = seen(scratch.path());
+    board.save_whole(&loaded).expect("saved");
+    let after = seen(scratch.path());
+    let written = outside_the_locks(changed(&before, &after));
+    assert!(written.contains(&format!("{GARDEN}/{TOMATO_FILE}")));
+    assert!(
+        written
+            .iter()
+            .all(|path| path == &format!("{GARDEN}/{TOMATO_FILE}")
+                || path.starts_with(&format!("{GARDEN}/.history/{TOMATO}/"))),
+        "more than the tomato note changed: {written:?}"
+    );
+    assert_eq!(
+        note_named(&board, TOMATO_FILE).body,
+        "Stake them before the first truss."
+    );
+    let recorded = history(&board, TOMATO);
+    assert_eq!(recorded.versions().len(), versions + 1);
+    assert_eq!(recorded.head().map(|head| &head.author), Some(&Author::App));
+
+    loaded["cards"][TOMATO]["body"] = json!("Stake them before the second truss.");
+    board.save_whole(&loaded).expect("saved again");
+    let amended = history(&board, TOMATO);
+    assert_eq!(amended.versions().len(), versions + 1);
+    assert_ne!(
+        amended.head().map(|head| &head.hash),
+        recorded.head().map(|head| &head.hash)
+    );
+    assert_eq!(amended.head().map(|head| &head.author), Some(&Author::App));
+}
+
+#[test]
+fn a_moved_card_and_a_resized_section_change_only_the_board_file() {
+    let (scratch, board) = garden_copy("whole-canvas");
+    let path = board.folder().join(BOARD_FILE);
+    let mut stored = board_file(&board);
+    stored["futureKey"] = json!({ "kept": true });
+    stored["chats"] = json!([{ "id": "c1", "text": "hello" }]);
+    stored["cards"][BASIL]["pinned"] = json!(true);
+    stored["sections"][BEDS]["glow"] = json!("soft");
+    fs::write(&path, serde_json::to_string_pretty(&stored).expect("json")).expect("board file");
+    let mut loaded = board.whole().expect("loaded");
+    loaded["cards"][BASIL]["x"] = json!(140);
+    loaded["sections"][BEDS]["w"] = json!(420);
+    let before = seen(scratch.path());
+    board.save_whole(&loaded).expect("saved");
+    assert_eq!(
+        outside_the_locks(changed(&before, &seen(scratch.path()))),
+        BTreeSet::from([format!("{GARDEN}/{BOARD_FILE}")])
+    );
+    let written = board_file(&board);
+    assert_eq!(written["cards"][BASIL]["x"].as_f64(), Some(140.0));
+    assert_eq!(written["sections"][BEDS]["w"].as_f64(), Some(420.0));
+    assert_eq!(written["futureKey"], json!({ "kept": true }));
+    assert_eq!(written["chats"], json!([{ "id": "c1", "text": "hello" }]));
+    assert_eq!(written["cards"][BASIL]["pinned"], json!(true));
+    assert_eq!(written["sections"][BEDS]["glow"], json!("soft"));
+    assert_eq!(written["name"], stored["name"]);
+}
+
+#[test]
+fn a_card_made_in_the_window_keeps_its_id_and_keys() {
+    let (_scratch, board) = garden_copy("whole-new-card");
+    let mut loaded = board.whole().expect("loaded");
+    let card = json!({
+        "x": 500, "y": 60, "kind": "image",
+        "tags": ["vegetable", "herb"],
+        "title": "Bed map", "body": "![map](assets/bed.png)", "source": "drawn by hand",
+        "section": "s6dj313", "sectionPath": "Beds / Raised beds",
+        "stack": "Maps", "order": 2,
+        "extra": [["variety", "Cherokee"]]
+    });
+    loaded["cards"]["nq4k2xz"] = card.clone();
+    board.save_whole(&loaded).expect("saved");
+    let name = file_of(&board, "nq4k2xz").expect("a file under the window's id");
+    let note = note_named(&board, &name);
+    assert_eq!(note.id.as_str(), "nq4k2xz");
+    assert_eq!(note.kind, NoteKind::Image);
+    assert_eq!(
+        note.tags
+            .iter()
+            .map(wb_model::Tag::as_str)
+            .collect::<Vec<_>>(),
+        ["vegetable", "herb"]
+    );
+    assert_eq!(
+        note.placement.section.map(|path| path.to_string()),
+        Some("Beds / Raised beds".to_owned())
+    );
+    assert_eq!(note.placement.stack.as_deref(), Some("Maps"));
+    assert_eq!(note.extra, [("variety".to_owned(), "Cherokee".to_owned())]);
+    assert_eq!(history(&board, "nq4k2xz").versions().len(), 1);
+    let again = board.whole().expect("loaded again");
+    let read = &again["cards"]["nq4k2xz"];
+    for key in [
+        "kind",
+        "tags",
+        "title",
+        "body",
+        "source",
+        "section",
+        "sectionPath",
+        "stack",
+        "extra",
+    ] {
+        assert_eq!(read[key], card[key], "{key}");
+    }
+    for key in ["x", "y", "order"] {
+        assert_eq!(read[key].as_f64(), card[key].as_f64(), "{key}");
+    }
+    assert!(read.get("unplaced").is_none());
+    assert!(read.get("requestedSection").is_none());
+}
+
+#[test]
+fn a_deleted_card_goes_to_the_trash_and_comes_back() {
+    let (_scratch, board) = garden_copy("whole-deleted");
+    let mut loaded = board.whole().expect("loaded");
+    loaded["cards"][BASIL]["deleted"] = json!(true);
+    loaded["cards"][BASIL]["deletedAt"] = json!(1_796_000_000_000.0);
+    board.save_whole(&loaded).expect("saved");
+    assert!(file_of(&board, BASIL).is_none());
+    assert!(board.folder().join(TRASH_FOLDER).join(BASIL_FILE).is_file());
+    let deleted = board.whole().expect("loaded");
+    let card = &deleted["cards"][BASIL];
+    assert_eq!(card["deleted"], json!(true));
+    assert_eq!(card["deletedAt"].as_f64(), Some(1_796_000_000_000.0));
+    assert_eq!(card["title"], json!("Basil row"));
+    assert_eq!(card["body"], loaded["cards"][BASIL]["body"]);
+
+    let mut restored = deleted.clone();
+    let card = restored["cards"][BASIL]
+        .as_object_mut()
+        .expect("card object");
+    card.remove("deleted");
+    card.remove("deletedAt");
+    board.save_whole(&restored).expect("saved");
+    assert_eq!(file_of(&board, BASIL).as_deref(), Some(BASIL_FILE));
+    let back = board.whole().expect("loaded");
+    assert!(back["cards"][BASIL].get("deleted").is_none());
+    assert_eq!(back["cards"][BASIL]["title"], json!("Basil row"));
+    assert!(board_file(&board)["cards"][BASIL].get("deleted").is_none());
+}
+
+#[test]
+fn the_window_settings_card_widths_and_view_survive_a_save() {
+    let (_scratch, board) = garden_copy("whole-ui");
+    let mut loaded = board.whole().expect("loaded");
+    let ui = json!({
+        "outlineOpen": false, "outlineWidth": 300, "panelWidth": 880,
+        "folded": { BEDS: true }, "filter": ["herb"], "snap": false,
+        "openStacks": { "Herbs": true }
+    });
+    let view = json!({ "x": -40, "y": 12.5, "zoom": 0.8 });
+    loaded["ui"] = ui.clone();
+    loaded["view"] = view.clone();
+    loaded["cards"][TOMATO]["w"] = json!(320);
+    board.save_whole(&loaded).expect("saved");
+    let again = board.whole().expect("loaded again");
+    assert_eq!(again["ui"], ui);
+    for key in ["x", "y", "zoom"] {
+        assert_eq!(again["view"][key].as_f64(), view[key].as_f64(), "{key}");
+    }
+    assert_eq!(again["cards"][TOMATO]["w"].as_f64(), Some(320.0));
+
+    loaded["cards"][TOMATO]
+        .as_object_mut()
+        .expect("card")
+        .remove("w");
+    board.save_whole(&loaded).expect("saved");
+    assert!(
+        board.whole().expect("loaded")["cards"][TOMATO]
+            .get("w")
+            .is_none()
+    );
+}
+
+const KITCHEN_BOARD_FILE: &str = r#"{
+  "version": 2,
+  "name": "Kitchen",
+  "cards": {
+    "nj4rs01": { "x": 40.0, "y": 80.0, "w": 300.0, "board": "pantry", "section": "sp4ntry", "noteSection": "Pantry" },
+    "nb8sl02": { "x": 400.0, "y": 80.0, "section": "sp4ntry", "noteSection": "Pantry" },
+    "nd3ld03": {
+      "x": 700.0, "y": 300.0,
+      "deleted": { "at": 1790000000000.0, "kind": "image", "tags": ["Old"], "title": "Burnt pan", "body": "Scrub it.", "source": "sink", "extra": [["colour", "black"]] },
+      "section": "sp4ntry"
+    }
+  },
+  "sections": {
+    "sp4ntry": { "name": "Pantry", "note": "Dry goods", "hue": 30.0, "x": 0.0, "y": 0.0, "w": 600.0, "h": 400.0 },
+    "ssh3lf0": { "name": "Shelves", "note": "", "parent": "sp4ntry", "hue": 210.0, "x": 20.0, "y": 60.0, "w": 260.0, "h": 200.0 }
+  },
+  "chats": [{ "id": "c1", "messages": [] }],
+  "view": { "x": -120.0, "y": 40.0, "zoom": 1.25 },
+  "ui": { "outlineOpen": true, "panelWidth": 900, "folded": {}, "filter": ["spice"], "snap": true, "chatOpen": false },
+  "configSections": ["sp4ntry", "ssh3lf0"]
+}
+"#;
+
+const SPICE_JARS: &str = "---\nid: nj4rs01\nkind: board\nsection: Pantry\nstack: Jars\norder: 2\ntags: [spice, jar]\nsource: market stall\nboard: pantry\ncolour: amber\n---\n\n# Spice jars\n\nLabel them.\n";
+const BREAD_LIST: &str = "---\nid: nb8sl02\nsection: Pantry / Shelves\ntags: [shopping]\n---\n\n# Bread list\n\nRye, spelt.\n";
+const LOOSE_RECIPE: &str =
+    "---\nid: nr3cp04\nsection: Pantry\n---\n\n# Soup recipe\n\nLeeks first.\n";
+
+#[test]
+fn a_board_in_the_earlier_form_loads_with_every_field() {
+    let scratch = Scratch::new("whole-earlier-form");
+    let folder = scratch.path().join("kitchen");
+    fs::create_dir_all(&folder).expect("board folder");
+    fs::write(folder.join(BOARD_FILE), KITCHEN_BOARD_FILE).expect("board file");
+    fs::write(folder.join("spice-jars-nj4rs01.md"), SPICE_JARS).expect("note");
+    fs::write(folder.join("bread-list-nb8sl02.md"), BREAD_LIST).expect("note");
+    fs::write(folder.join("soup-recipe-nr3cp04.md"), LOOSE_RECIPE).expect("note");
+    let board = open_board(scratch.path(), "kitchen");
+    let loaded = board.whole().expect("loaded");
+
+    assert_eq!(loaded["version"], json!(2));
+    assert_eq!(loaded["name"], json!("Kitchen"));
+    assert!(loaded.get("chats").is_none());
+    assert_eq!(loaded["configSections"], json!(["sp4ntry", "ssh3lf0"]));
+    assert_eq!(loaded["view"]["zoom"].as_f64(), Some(1.25));
+    assert_eq!(loaded["ui"]["filter"], json!(["spice"]));
+
+    let jars = &loaded["cards"]["nj4rs01"];
+    assert_eq!(jars["x"].as_f64(), Some(40.0));
+    assert_eq!(jars["y"].as_f64(), Some(80.0));
+    assert_eq!(jars["w"].as_f64(), Some(300.0));
+    assert_eq!(jars["kind"], json!("board"));
+    assert_eq!(jars["board"], json!("pantry"));
+    assert_eq!(jars["tags"], json!(["spice", "jar"]));
+    assert_eq!(jars["title"], json!("Spice jars"));
+    assert_eq!(jars["body"], json!("Label them."));
+    assert_eq!(jars["source"], json!("market stall"));
+    assert_eq!(jars["extra"], json!([["colour", "amber"]]));
+    assert_eq!(jars["section"], json!("sp4ntry"));
+    assert_eq!(jars["stack"], json!("Jars"));
+    assert_eq!(jars["order"].as_f64(), Some(2.0));
+    assert_eq!(jars["sectionPath"], json!("Pantry"));
+    assert!(
+        jars["created"]
+            .as_f64()
+            .is_some_and(|created| created > 0.0)
+    );
+    assert!(jars.get("unplaced").is_none());
+    assert!(jars.get("requestedSection").is_none());
+
+    let bread = &loaded["cards"]["nb8sl02"];
+    assert_eq!(bread["section"], json!("sp4ntry"));
+    assert_eq!(bread["sectionPath"], json!("Pantry / Shelves"));
+    assert_eq!(bread["requestedSection"], json!("Pantry / Shelves"));
+
+    let soup = &loaded["cards"]["nr3cp04"];
+    assert_eq!(soup["unplaced"], json!(true));
+    assert_eq!(soup["requestedSection"], json!("Pantry"));
+
+    let pan = &loaded["cards"]["nd3ld03"];
+    assert_eq!(pan["deleted"], json!(true));
+    assert_eq!(pan["deletedAt"].as_f64(), Some(1_790_000_000_000.0));
+    assert_eq!(pan["kind"], json!("image"));
+    assert_eq!(pan["tags"], json!(["old"]));
+    assert_eq!(pan["title"], json!("Burnt pan"));
+    assert_eq!(pan["body"], json!("Scrub it."));
+    assert_eq!(pan["source"], json!("sink"));
+    assert_eq!(pan["extra"], json!([["colour", "black"]]));
+    assert_eq!(pan["section"], json!("sp4ntry"));
+    assert_eq!(pan["x"].as_f64(), Some(700.0));
+
+    let shelves = &loaded["sections"]["ssh3lf0"];
+    assert_eq!(shelves["name"], json!("Shelves"));
+    assert_eq!(shelves["note"], json!(""));
+    assert_eq!(shelves["parent"], json!("sp4ntry"));
+    assert_eq!(shelves["hue"].as_f64(), Some(210.0));
+    for (key, value) in [("x", 20.0), ("y", 60.0), ("w", 260.0), ("h", 200.0)] {
+        assert_eq!(shelves[key].as_f64(), Some(value), "{key}");
+    }
+    let pantry = &loaded["sections"]["sp4ntry"];
+    assert_eq!(pantry["note"], json!("Dry goods"));
+    assert!(pantry.get("parent").is_none());
+}
