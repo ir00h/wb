@@ -33,6 +33,7 @@ mod listing;
 mod sections;
 mod settings;
 mod tags;
+mod template;
 mod versions;
 mod whole;
 
@@ -49,8 +50,8 @@ pub struct NoteFile {
     pub note: Note,
 }
 
-enum Placing {
-    Done(Outcome),
+enum Placing<T = Outcome> {
+    Done(T),
     HeldByAFormerList(SectionPath),
 }
 
@@ -246,7 +247,9 @@ impl Board {
             } => self.once_no_former_list_holds_it(swept, || {
                 self.add_section(&name, parent.as_ref(), &note, hue)
             }),
-            Op::AddNote { draft } => self.add_note(&draft, None),
+            Op::AddNote { draft } => self
+                .add_note(&draft, &NoteKind::Plain, None)
+                .map(|note| Outcome::Applied { note }),
             Op::EditNote { note, edit } => {
                 self.change_note(&note, |found, _| edit_note(found, &edit))
             }
@@ -321,11 +324,11 @@ impl Board {
         self.finish_retags()
     }
 
-    fn once_no_former_list_holds_it(
+    fn once_no_former_list_holds_it<T>(
         &self,
         swept: Result<(), Error>,
-        change: impl Fn() -> Result<Placing, Error>,
-    ) -> Result<Outcome, Error> {
+        change: impl Fn() -> Result<Placing<T>, Error>,
+    ) -> Result<T, Error> {
         let mut swept = swept;
         for _ in 0..config::ATTEMPTS {
             let held = match change()? {
@@ -428,10 +431,16 @@ impl Board {
             section,
             ..NoteDraft::default()
         };
-        self.add_note(&draft, Some(folder))
+        self.add_note(&draft, &NoteKind::Board, Some(folder))
+            .map(|note| Outcome::Applied { note })
     }
 
-    fn add_note(&self, draft: &NoteDraft, opens: Option<&str>) -> Result<Outcome, Error> {
+    fn add_note(
+        &self,
+        draft: &NoteDraft,
+        kind: &NoteKind,
+        opens: Option<&str>,
+    ) -> Result<NoteCard, Error> {
         let tags = Tag::list(&draft.tags);
         if let Some(tag) = tags.iter().find(|tag| !tag.is_well_formed()) {
             return Err(Error::Invalid {
@@ -474,18 +483,12 @@ impl Board {
                 source: text::trim(&draft.source).to_owned(),
                 title: clean_title(&draft.title),
                 body: clean_body(&draft.body),
-                kind: if opens.is_some() {
-                    NoteKind::Board
-                } else {
-                    NoteKind::Plain
-                },
+                kind: kind.clone(),
                 board: opens.map(str::to_owned),
                 ..Note::new(id)
             };
             if let Some(written) = self.write_new(&held, &note)? {
-                return Ok(Outcome::Applied {
-                    note: NoteCard::of(&written, &sections),
-                });
+                return Ok(NoteCard::of(&written, &sections));
             }
         }
     }
