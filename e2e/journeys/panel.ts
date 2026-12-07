@@ -62,10 +62,27 @@ export const panel: Journey = {
       note,
     );
 
-    await app.click(
-      await centreOf(app, `${PANEL} .tag-remove[aria-label="Remove the tag vegetable"]`),
+    await app.press("Escape");
+    const remove = await centreOf(
+      app,
+      `${PANEL} .tag-remove[aria-label="Remove the tag vegetable"]`,
     );
-    await noteSays(garden.workspace, note, /^tags: \[shade\]$/m);
+    await app.click(remove);
+    await noteSays(garden.workspace, note, /^tags: \[shade\]$/m).catch(async (cause: unknown) => {
+      const seen = await app.evaluate(
+        (x, y) => ({
+          under: document.elementFromPoint(x, y)?.outerHTML.slice(0, 160) ?? null,
+          focused: document.activeElement?.outerHTML.slice(0, 160) ?? null,
+          size: [innerWidth, innerHeight],
+        }),
+        remove.x,
+        remove.y,
+      );
+      throw new Error(
+        `a click at ${JSON.stringify(remove)} on the remove button of the tag vegetable took no tag away; the page says ${JSON.stringify(seen)}`,
+        { cause },
+      );
+    });
     await allSaved(app);
     await noteSays(
       garden.workspace,
