@@ -5,6 +5,7 @@ extern crate alloc;
 mod board_calls;
 mod board_edit;
 mod board_file;
+mod board_files;
 mod calls;
 mod canvas;
 mod config;
@@ -22,17 +23,19 @@ mod note;
 mod section_edit;
 mod section_path;
 mod sections;
+mod starter_rules;
 mod tag;
 pub mod text;
 mod wire;
 mod workspace_edit;
 
 pub use board_calls::{
-    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenLink, RenameBoard, SaveBoard,
-    UpdateConfig,
+    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile, OpenLink,
+    RenameBoard, SaveBoard, UpdateConfig,
 };
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
+pub use board_files::{FileKind, FileOpening, NotAnAttachment, attachment_parts, runs_when_opened};
 pub use calls::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, BoardHealth, BoardUpdate, Boards, CALLS,
     CLOSE_REQUESTED_EVENT, CallFailure, CallShape, CloseAnswer, Handler, OpenBoard, TITLE_BAR,
@@ -70,6 +73,7 @@ pub use section_path::{
     EmptySectionPath, SECTION_SEPARATOR, SectionPath, same_section_name, section_name,
 };
 pub use sections::{Follow, Placed, SectionNode, SectionRef, SectionTree};
+pub use starter_rules::{STARTER_RULES_TITLE, StarterRules, starter_rules};
 pub use tag::{EmptyTag, Tag};
 pub use wire::{
     BoardEvent, BoardInfo, BoardSnapshot, BodyChange, Change, DraftSection, ExtraChange, ExtraKey,

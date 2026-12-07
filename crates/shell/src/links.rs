@@ -1,8 +1,10 @@
 use std::ffi::OsStr;
 use std::io;
+use std::path::Path;
 use std::process::{Command, ExitStatus};
 
-use wb_model::Error;
+use wb_core::Opening;
+use wb_model::{Error, FileOpening};
 
 const OPENED_BY: &str = "openLink";
 const SCHEMES: [&str; 3] = ["http:", "https:", "mailto:"];
@@ -34,6 +36,27 @@ fn opener(target: &OsStr) -> Command {
     command
 }
 
+#[cfg(target_os = "macos")]
+fn revealer(path: &Path) -> Command {
+    let mut command = Command::new("open");
+    command.arg("-R").arg(path);
+    command
+}
+
+#[cfg(target_os = "windows")]
+fn revealer(path: &Path) -> Command {
+    let mut select = std::ffi::OsString::from("/select,");
+    select.push(path);
+    let mut command = Command::new("explorer");
+    command.arg(select);
+    command
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn revealer(path: &Path) -> Command {
+    opener(path.parent().unwrap_or(path).as_os_str())
+}
+
 fn refused(message: String) -> Error {
     Error::BadCall {
         call: OPENED_BY.to_owned(),
@@ -59,6 +82,27 @@ pub fn open(address: &str, run: &Run) -> Result<(), Error> {
     } else {
         Err(refused(format!(
             "the system could not open `{address}`: the opener ended with {status}"
+        )))
+    }
+}
+
+pub fn open_file(opening: &Opening, run: &Run) -> Result<FileOpening, Error> {
+    let path = opening.path();
+    let mut command = match opening {
+        Opening::Open(path) => opener(path.as_os_str()),
+        Opening::Reveal(path) => revealer(path),
+    };
+    let failed = |message: String| Error::Io {
+        path: path.display().to_string(),
+        message,
+    };
+    let status = run(&mut command)
+        .map_err(|error| failed(format!("the system could not open it: {error}")))?;
+    if status.success() {
+        Ok(opening.answer())
+    } else {
+        Err(failed(format!(
+            "the system could not open it: the opener ended with {status}"
         )))
     }
 }

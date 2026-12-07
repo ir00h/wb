@@ -1,5 +1,6 @@
 mod attachments;
 mod board;
+mod board_assets;
 mod board_copy;
 mod board_folders;
 mod canvas;
@@ -28,6 +29,7 @@ mod workspace_lock;
 
 pub use attachments::ATTACHMENTS_FOLDER;
 pub use board::{Board, NoteFile};
+pub use board_assets::Opening;
 pub use folder::TRASH_FOLDER;
 #[cfg(any(test, feature = "volume-seam"))]
 pub use volume::{Creation, Replacement, Volume};

@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::board_calls::{
-    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenLink, RenameBoard, SaveBoard,
-    UpdateConfig,
+    CreateBoard, ListedBoard, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile, OpenLink,
+    RenameBoard, SaveBoard, UpdateConfig,
 };
+use crate::board_files::FileOpening;
 use crate::error::Error;
 use crate::id::BoardId;
+use crate::starter_rules::StarterRules;
 use crate::wire::{BoardEvent, BoardSnapshot, Op, Outcome};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -173,6 +175,8 @@ call_table! {
         note_titles = "noteTitles" (OneBoard) -> NoteTitles;
         note_file = "noteFile" (NoteOfBoard) -> Option<String>;
         open_link = "openLink" (OpenLink) -> ();
+        open_board_file = "openBoardFile" (OpenBoardFile) -> FileOpening;
+        starter_rules = "starterRules" (OneBoard) -> StarterRules;
     }
     events {
         BOARD_EVENT = "board" (BoardUpdate);

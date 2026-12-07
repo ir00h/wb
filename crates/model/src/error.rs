@@ -75,6 +75,10 @@ pub enum Error {
     },
     #[error("this workspace has no board yet; make one with `wb board add`")]
     NoBoardToOpen,
+    #[error(
+        "\"{path}\" is not a file in a note's folder of this board's files, so it was not opened"
+    )]
+    OutsideBoardFiles { path: String },
 }
 
 fn quoted(paths: &[String]) -> String {

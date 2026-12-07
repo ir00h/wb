@@ -6,14 +6,17 @@ import type { Boards } from "./Boards";
 import type { BoardUpdate } from "./BoardUpdate";
 import type { CloseAnswer } from "./CloseAnswer";
 import type { CreateBoard } from "./CreateBoard";
+import type { FileOpening } from "./FileOpening";
 import type { NoteOfBoard } from "./NoteOfBoard";
 import type { NoteTitles } from "./NoteTitles";
 import type { OneBoard } from "./OneBoard";
 import type { OpenBoard } from "./OpenBoard";
+import type { OpenBoardFile } from "./OpenBoardFile";
 import type { OpenLink } from "./OpenLink";
 import type { Outcome } from "./Outcome";
 import type { RenameBoard } from "./RenameBoard";
 import type { SaveBoard } from "./SaveBoard";
+import type { StarterRules } from "./StarterRules";
 import type { UpdateConfig } from "./UpdateConfig";
 
 export type Calls = {
@@ -33,6 +36,8 @@ export type Calls = {
   noteTitles: { args: OneBoard, reply: NoteTitles };
   noteFile: { args: NoteOfBoard, reply: string | null };
   openLink: { args: OpenLink, reply: null };
+  openBoardFile: { args: OpenBoardFile, reply: FileOpening };
+  starterRules: { args: OneBoard, reply: StarterRules };
 };
 
 export type Events = {
@@ -41,6 +46,6 @@ export type Events = {
   closeRequested: null;
 };
 
-export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen"] as const;
+export const ERROR_TYPES = ["workspaceNotFound", "boardNotFound", "noteNotFound", "duplicateNote", "notAPlainFile", "versionNotFound", "notRecorded", "noteOnBoard", "notInTrash", "fileExists", "sectionNotFound", "invalid", "busy", "locksUnsupported", "malformed", "io", "badCall", "boardCardStays", "noteIdTaken", "folderTaken", "historyTaken", "noBoardToOpen", "outsideBoardFiles"] as const;
 
 export const TITLE_BAR = { height: 48, buttonsX: 18, buttonsY: 26, contentInset: 94 } as const;

@@ -9,12 +9,13 @@ use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings, BoardSnapshot, BoardState,
     BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardPosition, Change, CloseAnswer,
-    CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, Frame, Invalid, KeysEdit,
+    CreateBoard, DraftSection, Error, ExtraChange, ExtraKey, FileOpening, Frame, Invalid, KeysEdit,
     LayoutChange, LayoutKey, LayoutSetting, ListedBoard, MovedNote, NoteBack, NoteCard, NoteDraft,
-    NoteEdit, NoteId, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenLink, Outcome, Place,
-    Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SectionChange, SectionId,
-    SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings, StoredCard,
-    StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, UpdateConfig, WorkspaceOp, WorkspaceOutcome,
+    NoteEdit, NoteId, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
+    Outcome, Place, Point, RemovedSection, RenameBoard, Role, SaveBoard, SavedView, SectionChange,
+    SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
+    StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, UpdateConfig,
+    WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -92,6 +93,9 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteOfBoard::export_all(config)?;
     OpenLink::export_all(config)?;
     NoteTitles::export_all(config)?;
+    StarterRules::export_all(config)?;
+    FileOpening::export_all(config)?;
+    OpenBoardFile::export_all(config)?;
     Ok(())
 }
 
@@ -142,6 +146,9 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         named::<BoardUpdate>(config),
         named::<CloseAnswer>(config),
         named::<BoardHealth>(config),
+        named::<OpenBoardFile>(config),
+        named::<FileOpening>(config),
+        named::<StarterRules>(config),
     ])
 }
 

@@ -26,6 +26,7 @@ export const CAUSES: Readonly<Record<ErrorKind, string>> = {
   folderTaken: "The other board has a folder of that name already. Move or delete it first.",
   historyTaken: "The other board has a history for this note already. Move or delete it first.",
   noBoardToOpen: "This workspace has no board yet. Make one with wb board add.",
+  outsideBoardFiles: "That file is outside this board's note files, so it was not opened.",
 };
 
 export const PLACES_CHANGED_ELSEWHERE =

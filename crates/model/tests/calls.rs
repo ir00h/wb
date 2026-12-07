@@ -1,11 +1,12 @@
 use serde_json::{Value, json};
 use wb_model::{
     ApplyOp, BoardId, BoardSnapshot, Boards, CALLS, CallFailure, CloseAnswer, CreateBoard, Error,
-    Handler, ListedBoard, NoteCard, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenLink,
-    Outcome, RenameBoard, SaveBoard, UpdateConfig, dispatch,
+    FileOpening, Handler, ListedBoard, NoteCard, NoteId, NoteOfBoard, NoteTitles, OneBoard,
+    OpenBoard, OpenBoardFile, OpenLink, Outcome, RenameBoard, SaveBoard, StarterRules,
+    UpdateConfig, dispatch,
 };
 
-const EVERY_CALL: [&str; 16] = [
+const EVERY_CALL: [&str; 18] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -22,6 +23,8 @@ const EVERY_CALL: [&str; 16] = [
     "noteTitles",
     "noteFile",
     "openLink",
+    "openBoardFile",
+    "starterRules",
 ];
 
 struct Garden;
@@ -135,6 +138,21 @@ impl Handler for Garden {
             Err(Error::NoBoardToOpen)
         }
     }
+
+    fn open_board_file(&self, args: OpenBoardFile) -> Result<FileOpening, Error> {
+        Ok(if args.path.contains("setup") {
+            FileOpening::Revealed
+        } else {
+            FileOpening::Opened
+        })
+    }
+
+    fn starter_rules(&self, args: OneBoard) -> Result<StarterRules, Error> {
+        Ok(StarterRules {
+            title: "Rules for this board".to_owned(),
+            body: args.board.to_string(),
+        })
+    }
 }
 
 fn failure(outcome: Result<Value, CallFailure>) -> Value {
@@ -239,6 +257,22 @@ fn the_board_calls_take_and_answer_the_window_shapes() {
             json!({ "address": "https://example.com/seeds" })
         ),
         Value::Null
+    );
+}
+
+#[test]
+fn the_note_tool_calls_take_and_answer_the_window_shapes() {
+    let answered = |call: &str, args: Value| dispatch(&Garden, call, args).expect(call);
+    assert_eq!(
+        answered(
+            "openBoardFile",
+            json!({ "board": "garden", "path": "files/n1/setup.sh" })
+        ),
+        json!("revealed")
+    );
+    assert_eq!(
+        answered("starterRules", json!({ "board": "garden" })),
+        json!({ "title": "Rules for this board", "body": "garden" })
     );
 }
 
