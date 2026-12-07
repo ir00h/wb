@@ -8,7 +8,7 @@ use wb_model::{
     WorkspaceHit, dispatch,
 };
 
-const EVERY_CALL: [&str; 31] = [
+const EVERY_CALL: [&str; 32] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -40,6 +40,7 @@ const EVERY_CALL: [&str; 31] = [
     "copyNotes",
     "foreignWorkspace",
     "chooseWorkspace",
+    "namedBoard",
 ];
 
 fn content(body: &str) -> NoteContent {
@@ -267,6 +268,10 @@ impl Handler for Garden {
     fn choose_workspace(&self, (): ()) -> Result<Option<String>, Error> {
         Ok(None)
     }
+
+    fn named_board(&self, (): ()) -> Result<Option<BoardId>, Error> {
+        Ok(Some(BoardId::parse("kitchen").expect("board id")))
+    }
 }
 
 fn failure(outcome: Result<Value, CallFailure>) -> Value {
@@ -303,6 +308,10 @@ fn every_call_of_the_table_reaches_its_handler() {
     assert_eq!(
         dispatch(&Garden, "chooseWorkspace", Value::Null).expect("answered"),
         Value::Null
+    );
+    assert_eq!(
+        dispatch(&Garden, "namedBoard", Value::Null).expect("answered"),
+        json!("kitchen")
     );
 }
 

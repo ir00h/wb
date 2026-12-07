@@ -195,6 +195,7 @@ call_table! {
         copy_notes = "copyNotes" (CopyNotes) -> Vec<CopiedNote>;
         foreign_workspace = "foreignWorkspace" (()) -> Option<String>;
         choose_workspace = "chooseWorkspace" (()) -> Option<String>;
+        named_board = "namedBoard" (()) -> Option<BoardId>;
     }
     events {
         BOARD_EVENT = "board" (BoardUpdate);

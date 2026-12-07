@@ -291,6 +291,8 @@ export function desktopBackendOver(channel: ShellChannel, page: EventTarget): Ba
 
     foreignWorkspace: () => ask("foreignWorkspace", null),
 
+    namedBoard: () => ask("namedBoard", null),
+
     workspacePath: () => ask("workspacePath", null),
 
     async listBoards() {

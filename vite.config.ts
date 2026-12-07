@@ -10,6 +10,7 @@ const WINDOW_TESTS = [
   "src/ui/NoteFields.test.tsx",
   "src/ui/editor/editor.test.ts",
   "src/state/versions.test.ts",
+  "src/state/start.test.ts",
 ];
 
 export default defineConfig({

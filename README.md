@@ -61,6 +61,7 @@ Each journey acts through native input (clicks, drags, the wheel, keys and typin
 | Journey                | Proves                                                                                                                             |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `window-opens.ts`      | an empty workspace opens on a first board, the page renders, the top bar clears the traffic lights and drags the window            |
+| `named-board.ts`       | the window opens the board named by `--board` or `WB_BOARD`, and the first board without one                                       |
 | `channel-token.ts`     | the channel answers only the program holding the launch's token                                                                    |
 | `cards-in-sections.ts` | sections and cards stand where `board.json` places them, each card in its section's frame                                          |
 | `edit-in-place.ts`     | a double click edits a card on the canvas, and typing writes that note's file and no other                                         |

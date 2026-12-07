@@ -148,6 +148,7 @@ function fakeShell() {
     openBoardFile: async ({ path }) => (path.endsWith(".sh") ? "revealed" : "opened"),
     starterRules: async () => ({ title: "Rules for this board", body: "## Sections" }),
     foreignWorkspace: async () => "/boards",
+    namedBoard: async () => id("kitchen/recipes"),
     chooseWorkspace: async () => disk.chosen,
   };
   const channel: ShellChannel = {
@@ -280,6 +281,7 @@ describe("desktopBackend calls", () => {
         { board: GARDEN, path: "files/n1/map.pdf" },
       ],
       [() => backend.starterRules(GARDEN), "starterRules", { board: GARDEN }],
+      [() => backend.namedBoard(), "namedBoard", null],
     ];
     for (const [run, kind, args] of cases) {
       shell.sent.length = 0;

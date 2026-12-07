@@ -473,10 +473,11 @@ export async function start(): Promise<void> {
       await backend.createBoard(null, "My first board");
       boards = await backend.listBoards();
     }
+    const named = await backend.namedBoard();
     const last = localStorage.getItem(LAST_BOARD);
     const [first] = boards;
     if (!first) throw new Error("there are no boards");
-    await openBoard(boards.find((b) => b.id === last)?.id ?? first.id);
+    await openBoard(named ?? boards.find((b) => b.id === last)?.id ?? first.id);
   } catch (error) {
     useApp.setState({ status: "error", error: String(error) });
   }

@@ -310,6 +310,10 @@ impl Handler for Host {
         Ok(self.current.foreign())
     }
 
+    fn named_board(&self, (): ()) -> Result<Option<BoardId>, Error> {
+        Ok(self.current.first_board())
+    }
+
     fn choose_workspace(&self, (): ()) -> Result<Option<String>, Error> {
         let Some(folder) = rfd::FileDialog::new()
             .set_title(CHOOSE_WORKSPACE_TITLE)
@@ -351,8 +355,8 @@ mod tests {
     use serde_json::{Value, json};
     use wb_core::{Board, Machine, Workspace};
     use wb_model::{
-        BoardHealth, BoardUpdate, BodyChange, Change, NoteDraft, NoteEdit, NoteId, Op, Outcome,
-        dispatch, picture_media_type,
+        BoardHealth, BoardId, BoardUpdate, BodyChange, Change, NoteDraft, NoteEdit, NoteId, Op,
+        Outcome, dispatch, picture_media_type,
     };
 
     use super::Host;
@@ -380,6 +384,10 @@ mod tests {
 
     impl Scratch {
         fn new(name: &str) -> Scratch {
+            Scratch::naming(name, None)
+        }
+
+        fn naming(name: &str, named: Option<&str>) -> Scratch {
             let count = SCRATCH_FOLDERS.fetch_add(1, Ordering::Relaxed);
             let root =
                 std::env::temp_dir().join(format!("wb-host-{name}-{}-{count}", std::process::id()));
@@ -404,7 +412,8 @@ mod tests {
             };
             let closing = Closing::new(|| {}, |_| {}, Duration::from_secs(1));
             let machine = Machine::of_home(&root.join("house"));
-            let current = Current::new(&root, None, Some(machine)).expect("the shown workspace");
+            let named = named.map(|board| BoardId::parse(board).expect("a board id"));
+            let current = Current::new(&root, named, Some(machine)).expect("the shown workspace");
             let host = Host::serving(current, Quiet, Box::new(record), closing);
             Scratch { root, ran, host }
         }
@@ -412,7 +421,7 @@ mod tests {
         fn board(&self, name: &str) -> Board {
             let workspace = Workspace::open(&self.root).expect("a workspace");
             workspace
-                .board(&wb_model::BoardId::parse(name).expect("a board id"))
+                .board(&BoardId::parse(name).expect("a board id"))
                 .expect("a board")
         }
 
@@ -715,5 +724,17 @@ mod tests {
             scratch.answered("foreignWorkspace", Value::Null),
             Value::Null
         );
+    }
+
+    #[test]
+    fn the_named_board_is_the_one_the_shell_was_started_with_until_another_workspace_is_shown() {
+        let unnamed = Scratch::new("unnamed");
+        assert_eq!(unnamed.answered("namedBoard", Value::Null), Value::Null);
+        let named = Scratch::naming("named", Some("kitchen"));
+        assert_eq!(named.answered("namedBoard", Value::Null), json!("kitchen"));
+        let elsewhere = named.root.join("elsewhere");
+        fs::create_dir_all(&elsewhere).expect("another workspace");
+        named.host.show_workspace(&elsewhere).expect("shown");
+        assert_eq!(named.answered("namedBoard", Value::Null), Value::Null);
     }
 }

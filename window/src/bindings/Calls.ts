@@ -65,6 +65,7 @@ export type Calls = {
   copyNotes: { args: CopyNotes, reply: Array<CopiedNote> };
   foreignWorkspace: { args: null, reply: string | null };
   chooseWorkspace: { args: null, reply: string | null };
+  namedBoard: { args: null, reply: BoardId | null };
 };
 
 export type Events = {

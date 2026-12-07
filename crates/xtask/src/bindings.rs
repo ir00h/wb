@@ -157,6 +157,7 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         (TypeId::of::<Option<Value>>(), "unknown".to_owned()),
         (TypeId::of::<String>(), "string".to_owned()),
         (TypeId::of::<Option<String>>(), "string | null".to_owned()),
+        (TypeId::of::<Option<BoardId>>(), "BoardId | null".to_owned()),
         named::<BoardId>(config),
         named::<OneBoard>(config),
         named::<SaveBoard>(config),

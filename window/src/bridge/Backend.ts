@@ -41,6 +41,7 @@ export interface Backend {
   noteTitles(board: string): Promise<Record<string, string>>;
   noteFile(board: string, id: string): Promise<string | null>;
   foreignWorkspace(): Promise<string | null>;
+  namedBoard(): Promise<string | null>;
   backlinks(board: string, id: string): Promise<Backlink[]>;
   searchNotes(text: string, except: string | null, limit: number): Promise<WorkspaceHit[]>;
 

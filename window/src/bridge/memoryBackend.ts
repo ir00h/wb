@@ -465,6 +465,10 @@ export function memoryBackend(): Backend {
       return null;
     },
 
+    async namedBoard() {
+      return null;
+    },
+
     async openBoardFile() {
       return "unavailable";
     },

@@ -5,6 +5,7 @@ import { cardsInSections } from "./journeys/cards-in-sections.ts";
 import { channelToken } from "./journeys/channel-token.ts";
 import { dragCards } from "./journeys/drag.ts";
 import { editInPlace } from "./journeys/edit-in-place.ts";
+import { namedBoard } from "./journeys/named-board.ts";
 import { outlinePalette } from "./journeys/outline-palette.ts";
 import { outsideChanges } from "./journeys/outside-changes.ts";
 import { panZoom } from "./journeys/pan-zoom.ts";
@@ -18,6 +19,7 @@ import { windowOpens } from "./journeys/window-opens.ts";
 
 export const JOURNEYS: readonly Journey[] = [
   windowOpens,
+  namedBoard,
   channelToken,
   cardsInSections,
   editInPlace,
