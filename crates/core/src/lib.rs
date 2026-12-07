@@ -38,6 +38,7 @@ pub use attachments::{
 };
 pub use board::{Board, NoteFile};
 pub use board_assets::Opening;
+pub use finding::{LinkTarget, LinkingNote, LinksFrom};
 pub use folder::TRASH_FOLDER;
 pub use machine::{APP_IDENTIFIER, Machine, WORKSPACE_VARIABLE, canonical};
 #[cfg(any(test, feature = "volume-seam"))]

@@ -138,6 +138,11 @@ impl Query {
     }
 }
 
+#[must_use]
+pub fn line_holding(note: &Note, text: &str) -> Option<String> {
+    find_text(note, &text.to_lowercase())
+}
+
 fn find_text(note: &Note, wanted: &str) -> Option<String> {
     let holds = |line: &str| line.to_lowercase().contains(wanted);
     if holds(&note.title) {
@@ -234,6 +239,21 @@ mod tests {
             .hit(&found, "garden", "Garden")
             .expect("a hit");
         assert_eq!(in_title.excerpt, "Garden");
+    }
+
+    #[test]
+    fn the_whole_text_is_found_in_the_title_a_line_or_the_tags() {
+        let found = note("Retry queue", "first\nThe Load test\n", &["perf"]);
+        assert_eq!(
+            line_holding(&found, "QUEUE").as_deref(),
+            Some("Retry queue")
+        );
+        assert_eq!(
+            line_holding(&found, "load TEST").as_deref(),
+            Some("The Load test")
+        );
+        assert_eq!(line_holding(&found, "perf").as_deref(), Some("tags: perf"));
+        assert_eq!(line_holding(&found, "queue load"), None);
     }
 
     #[test]

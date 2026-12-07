@@ -69,7 +69,7 @@ pub use edit::{
     NoteState, Refused, StaleBase, edit_note, extra_keys, inverse, move_note, set_keys,
 };
 pub use error::{Error, Invalid};
-pub use finding::{Backlink, Query, WorkspaceHit, backlink_from, label};
+pub use finding::{Backlink, Query, WorkspaceHit, backlink_from, label, line_holding};
 pub use hash::sha256_hex;
 pub use history::{Author, Event, HISTORY_FOLDER, History, IDLE_MS, Version, VersionId};
 pub use id::{BOARD_FOLDER_MAX_BYTES, BoardId, ITEM_ID_MAX_CHARS, IdError, NoteId, SectionId};

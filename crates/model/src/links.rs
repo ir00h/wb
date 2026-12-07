@@ -1,3 +1,4 @@
+use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
@@ -28,10 +29,31 @@ impl Link {
     }
 
     #[must_use]
+    pub fn board_or<'a>(&'a self, written_on: &'a str) -> &'a str {
+        self.board.as_deref().unwrap_or(written_on)
+    }
+
+    #[must_use]
     pub fn reaches(&self, written_on: &str, board: &str, id: &str) -> bool {
-        self.is_well_formed()
-            && self.id == id
-            && self.board.as_deref().unwrap_or(written_on) == board
+        self.is_well_formed() && self.id == id && self.board_or(written_on) == board
+    }
+
+    #[must_use]
+    pub fn target(&self) -> String {
+        match &self.board {
+            Some(board) => format!("{board}{BOARD_MARK}{}", self.id),
+            None => self.id.clone(),
+        }
+    }
+
+    #[must_use]
+    pub fn written(&self) -> String {
+        let label = self
+            .label
+            .as_deref()
+            .map(|label| format!("{LABEL_MARK}{label}"))
+            .unwrap_or_default();
+        format!("{OPENING}{}{label}{CLOSING}", self.target())
     }
 }
 
@@ -205,6 +227,31 @@ mod tests {
                 link(None, "n4abc", Some("that")),
             ]
         );
+    }
+
+    #[test]
+    fn a_link_is_written_back_as_it_was_read() {
+        let body = "[[ n2abc | the beds ]] [[kitchen/recipes#n3abc]] [[Plant list|]]";
+        let written: Vec<String> = links_in(body).iter().map(Link::written).collect();
+        assert_eq!(
+            written,
+            [
+                "[[n2abc|the beds]]",
+                "[[kitchen/recipes#n3abc]]",
+                "[[Plant list]]"
+            ]
+        );
+        let targets: Vec<String> = links_in(body).iter().map(Link::target).collect();
+        assert_eq!(targets, ["n2abc", "kitchen/recipes#n3abc", "Plant list"]);
+    }
+
+    #[test]
+    fn odd_brackets_and_targets_that_name_no_note() {
+        let found = links_in("[[[n1abc]]] [[ ]] [[a\nb]] [[Kitchen#n2abc]] [[kitchen#]] [[y2");
+        let targets: Vec<String> = found.iter().map(Link::target).collect();
+        assert_eq!(targets, ["n1abc", "Kitchen#n2abc", "kitchen#"]);
+        assert!(found[0].is_well_formed());
+        assert!(!found[1].is_well_formed() && !found[2].is_well_formed());
     }
 
     #[test]

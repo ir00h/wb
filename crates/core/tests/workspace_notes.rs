@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use common::{Scratch, add_note, add_section};
-use wb_core::{Board, Opening, Workspace};
+use wb_core::{Board, LinksFrom, Opening, Workspace};
 use wb_model::{BoardId, Error, NoteContent, NoteCopy, NoteId, Outcome};
 
 struct Two {
@@ -201,6 +201,77 @@ fn backlinks_come_from_the_other_boards_only() {
     assert_eq!(found[0].id, from_kitchen.as_str());
     assert_eq!(found[0].board, "kitchen");
     assert_eq!(found[0].label.as_deref(), Some("the beds"));
+}
+
+#[test]
+fn linking_notes_are_read_from_the_note_s_board_or_every_board_but_never_the_note_itself() {
+    let scratch = Scratch::new("linking-notes");
+    let two = two_boards(&scratch);
+    let target = add_note(&two.garden, "Beds", "").id;
+    two.garden
+        .apply(common::set_body(
+            &target,
+            None,
+            &format!("self [[{target}]]"),
+        ))
+        .expect("a self link");
+    let same = add_note(&two.garden, "Same board", &format!("see [[{target}|it]]")).id;
+    add_note(&two.garden, "In code", &format!("`[[{target}]]`"));
+    let soup = add_note(&two.kitchen, "Soup", &format!("from [[garden#{target}]]")).id;
+    let found = |from| {
+        two.workspace
+            .linking_notes(&board_id(&two.garden), &target, from)
+            .expect("linking notes")
+            .into_iter()
+            .map(|found| {
+                assert!(found.path.is_file(), "{found:?}");
+                format!("{}#{}", found.backlink.board, found.backlink.id)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found(LinksFrom::SameBoard), [format!("garden#{same}")]);
+    assert_eq!(
+        found(LinksFrom::AllBoards),
+        [format!("garden#{same}"), format!("kitchen#{soup}")]
+    );
+    assert_eq!(found(LinksFrom::OtherBoards), [format!("kitchen#{soup}")]);
+}
+
+#[test]
+fn a_link_reaches_the_title_of_a_note_on_its_board_or_the_board_it_names() {
+    let scratch = Scratch::new("link-targets");
+    let two = two_boards(&scratch);
+    let beds = add_note(&two.garden, "Beds", "").id;
+    let soup = add_note(&two.kitchen, "Soup", "").id;
+    let body = format!(
+        "[[{beds}]] [[kitchen#{soup}|soup]] [[{soup}]] [[nowhere#{beds}]] [[Kitchen#{soup}]] [[Beds]]"
+    );
+    let targets = two.workspace.link_targets(&board_id(&two.garden), &body);
+    let seen: Vec<(String, String, Option<&str>)> = targets
+        .iter()
+        .map(|found| {
+            (
+                found.link.target(),
+                found.board.clone(),
+                found.title.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (beds.to_string(), "garden".to_owned(), Some("Beds")),
+            (
+                format!("kitchen#{soup}"),
+                "kitchen".to_owned(),
+                Some("Soup")
+            ),
+            (soup.to_string(), "garden".to_owned(), None),
+            (format!("nowhere#{beds}"), "nowhere".to_owned(), None),
+            (format!("Kitchen#{soup}"), "Kitchen".to_owned(), None),
+            ("Beds".to_owned(), "garden".to_owned(), None),
+        ]
+    );
 }
 
 #[test]
