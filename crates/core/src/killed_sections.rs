@@ -123,7 +123,7 @@ impl Drop for Garden {
     }
 }
 
-fn killed_at(point: usize, moment: Moment) {
+pub(crate) fn killed_at(point: usize, moment: Moment) {
     fn arm(left: Rc<Cell<usize>>, moment: Moment) {
         at_the_next(moment, move |_| {
             assert_ne!(left.get(), 0, "killed");
@@ -134,7 +134,7 @@ fn killed_at(point: usize, moment: Moment) {
     arm(Rc::new(Cell::new(point)), moment);
 }
 
-fn unarm(moment: Moment) {
+pub(crate) fn unarm(moment: Moment) {
     at_the_next(moment, |_| {});
     crate::replace::hook::run(moment, std::path::Path::new(""));
 }

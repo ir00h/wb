@@ -26,16 +26,49 @@ impl Board {
             return Ok(unwritten);
         }
         let held = self.lock(&LockKey::Config, "the board's config")?;
-        config::change(&held, |config| {
+        let edited = config::change(&held, |config| {
             let before = serde_json::to_value(&*config).map_err(malformed(&path))?;
+            let edit = under_current_names(edit, config);
             *config =
-                serde_json::from_value(apply_config_edit(&before, edit)).map_err(|error| {
+                serde_json::from_value(apply_config_edit(&before, &edit)).map_err(|error| {
                     Error::BadCall {
                         call: EDITED_BY.to_owned(),
                         message: format!("the config after this edit does not fit: {error}"),
                     }
                 })?;
             serde_json::to_value(&*config).map_err(malformed(&path))
-        })
+        })?;
+        drop(held);
+        self.finish_retags_unless_busy()?;
+        Ok(edited)
+    }
+}
+
+fn under_current_names(edit: &Value, config: &BoardConfig) -> Value {
+    let mut edit = edit.clone();
+    if let Some(tags) = edit.get_mut("tags").and_then(Value::as_array_mut) {
+        tags.retain_mut(|entry| follows_renames(entry.get_mut("name"), config));
+    }
+    if let Some(removed) = edit.get_mut("removedTags").and_then(Value::as_array_mut) {
+        removed.retain_mut(|name| follows_renames(Some(name), config));
+    }
+    edit
+}
+
+fn follows_renames(name: Option<&mut Value>, config: &BoardConfig) -> bool {
+    let Some(name) = name else {
+        return true;
+    };
+    let pending = config
+        .retags
+        .iter()
+        .find(|pending| Some(pending.from.as_str()) == name.as_str());
+    match pending.map(|pending| &pending.to) {
+        None => true,
+        Some(Some(to)) => {
+            *name = Value::String(to.to_string());
+            true
+        }
+        Some(None) => false,
     }
 }

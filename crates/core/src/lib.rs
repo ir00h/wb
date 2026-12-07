@@ -17,6 +17,8 @@ mod held_sections;
 mod history;
 mod ids;
 #[cfg(test)]
+mod killed_retags;
+#[cfg(test)]
 mod killed_sections;
 pub mod lock;
 mod machine;

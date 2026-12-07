@@ -32,6 +32,7 @@ mod crossing;
 mod listing;
 mod sections;
 mod settings;
+mod tags;
 mod versions;
 mod whole;
 
@@ -113,7 +114,13 @@ impl Board {
             notes: scan
                 .notes
                 .iter()
-                .map(|file| NoteCard::of(&file.note, &sections))
+                .map(|file| {
+                    let note = Note {
+                        tags: config.retagged(&file.note.tags),
+                        ..file.note.clone()
+                    };
+                    NoteCard::of(&note, &sections)
+                })
                 .collect(),
             strays: scan.strays,
             canvas: file.canvas(),
@@ -132,11 +139,12 @@ impl Board {
 
     pub fn note_file(&self, id: &NoteId) -> Result<NoteFile, Error> {
         let found = self.find_for_a_reader(id)?;
-        Ok(self.note_file_of(found, &self.sections_for_a_reader()))
+        let config = self.config_for_a_reader();
+        Ok(self.note_file_of(found, &SectionTree::from_config(&config), &config))
     }
 
-    fn sections_for_a_reader(&self) -> SectionTree {
-        self.sections().unwrap_or_default()
+    fn config_for_a_reader(&self) -> BoardConfig {
+        self.config().unwrap_or_default()
     }
 
     fn find_for_a_reader(&self, id: &NoteId) -> Result<Found, Error> {
@@ -202,17 +210,19 @@ impl Board {
                 Err(_no_writer_can_take_them_either) => {}
             }
         }
-        let sections = self.sections_for_a_reader();
+        let config = self.config_for_a_reader();
+        let sections = SectionTree::from_config(&config);
         Ok(scan
             .notes
             .into_iter()
-            .map(|found| self.note_file_of(found, &sections))
+            .map(|found| self.note_file_of(found, &sections, &config))
             .collect())
     }
 
-    fn note_file_of(&self, found: Found, sections: &SectionTree) -> NoteFile {
+    fn note_file_of(&self, found: Found, sections: &SectionTree, config: &BoardConfig) -> NoteFile {
         let mut note = found.note;
         note.placement.section = sections.seen(note.placement.section.as_ref());
+        note.tags = config.retagged(&note.tags);
         NoteFile {
             path: self.folder.join(&found.name),
             name: found.name,
@@ -226,6 +236,7 @@ impl Board {
             unfinished.leaves(note)?;
         }
         let swept = self.sweep(None);
+        self.finish_retags_unless_busy()?;
         match op {
             Op::AddSection {
                 name,
@@ -306,7 +317,8 @@ impl Board {
     }
 
     pub fn finish_unfinished_changes(&self) -> Result<(), Error> {
-        self.sweep(None)
+        self.sweep(None)?;
+        self.finish_retags()
     }
 
     fn once_no_former_list_holds_it(
@@ -526,18 +538,23 @@ impl Board {
             return Err(refusal);
         }
         let held = self.lock_reading_sections(id, &format!("the note `{id}`"))?;
-        let sections = self.sections()?;
+        let config = self.config()?;
+        let sections = SectionTree::from_config(&config);
         let history = NoteHistory::of(&self.folder, id);
         for _ in 0..config::ATTEMPTS {
             let found = self.find(id)?;
-            let edited = match change(&found.note, &sections) {
+            let seen = Note {
+                tags: config.retagged(&found.note.tags),
+                ..found.note.clone()
+            };
+            let edited = match change(&seen, &sections) {
                 Ok(mut edited) => {
                     edited.placement.section = sections.seen(edited.placement.section.as_ref());
                     edited
                 }
                 Err(Refused::Stale(_)) => {
                     return Ok(Outcome::Conflict {
-                        current: NoteCard::of(&found.note, &sections),
+                        current: NoteCard::of(&seen, &sections),
                     });
                 }
                 Err(Refused::Invalid(problem)) => return Err(Error::Invalid { problem }),

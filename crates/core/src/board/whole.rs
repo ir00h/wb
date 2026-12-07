@@ -126,7 +126,8 @@ impl Board {
                 }
             }
         }
-        self.lay_out(&saved, &Written { written, trashed })
+        self.lay_out(&saved, &Written { written, trashed })?;
+        self.finish_retags_unless_busy()
     }
 
     fn moved_to_the_trash(&self, id: &NoteId) -> Result<bool, Error> {

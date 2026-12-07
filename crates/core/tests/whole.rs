@@ -8,7 +8,9 @@ use std::time::SystemTime;
 use common::{Scratch, copy_tree, open_board, open_workspace};
 use serde_json::{Value, json};
 use wb_core::{Board, TRASH_FOLDER};
-use wb_model::{Author, BOARD_FILE, CONFIG_FILE, History, NoteId, NoteKind, Parsed, parse};
+use wb_model::{
+    Author, BOARD_FILE, BoardConfig, CONFIG_FILE, History, NoteId, NoteKind, Parsed, Tag, parse,
+};
 
 const GARDEN: &str = "garden";
 const TOMATO: &str = "npp7oi4";
@@ -195,10 +197,7 @@ fn a_card_made_in_the_window_keeps_its_id_and_keys() {
     assert_eq!(note.id.as_str(), "nq4k2xz");
     assert_eq!(note.kind, NoteKind::Image);
     assert_eq!(
-        note.tags
-            .iter()
-            .map(wb_model::Tag::as_str)
-            .collect::<Vec<_>>(),
+        note.tags.iter().map(Tag::as_str).collect::<Vec<_>>(),
         ["vegetable", "herb"]
     );
     assert_eq!(
@@ -540,4 +539,68 @@ fn file_names(folder: &Path) -> BTreeSet<String> {
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
         .filter(|name| Path::new(name).extension().is_some_and(|kind| kind == "md"))
         .collect()
+}
+
+const HEAP: &str = "nivu23r";
+const HEAP_FILE: &str = "turn-the-heap-nivu23r.md";
+
+fn renamed_halfway(board: &Board, from: &str, to: &str) {
+    let path = board.folder().join(CONFIG_FILE);
+    let mut config =
+        BoardConfig::parse(&fs::read_to_string(&path).expect("config")).expect("config json");
+    config.retag(
+        &Tag::new(from).expect("tag"),
+        Some(&Tag::new(to).expect("tag")),
+    );
+    fs::write(&path, config.render().expect("rendered")).expect("config");
+}
+
+fn tags_of(board: &Board, name: &str) -> Vec<String> {
+    note_named(board, name)
+        .tags
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn stored(board: &Board) -> BoardConfig {
+    BoardConfig::parse(&fs::read_to_string(board.folder().join(CONFIG_FILE)).expect("config"))
+        .expect("config json")
+}
+
+#[test]
+fn a_card_saved_with_a_name_a_rename_left_unfinished_ends_with_the_new_name() {
+    let (_scratch, board) = garden_copy("whole-retag");
+    let mut loaded = board.whole().expect("loaded");
+    renamed_halfway(&board, "chore", "task");
+    assert_eq!(tags_of(&board, HEAP_FILE), ["chore"]);
+    loaded["cards"][HEAP]["tags"] = json!(["chore", "vegetables"]);
+    loaded["cards"][HEAP]["body"] = json!("Turn it twice a week.");
+    board.save_whole(&loaded).expect("saved");
+    assert_eq!(tags_of(&board, HEAP_FILE), ["task", "vegetables"]);
+    assert_eq!(tags_of(&board, TOMATO_FILE), ["vegetable", "task"]);
+    assert!(stored(&board).retags.is_empty());
+    assert_eq!(
+        board.whole().expect("loaded again")["cards"][HEAP]["tags"],
+        json!(["task", "vegetables"])
+    );
+}
+
+#[test]
+fn a_config_edit_while_a_rename_is_unfinished_colours_the_new_name() {
+    let (_scratch, board) = garden_copy("whole-retag-config");
+    renamed_halfway(&board, "chore", "task");
+    board
+        .update_config(&json!({"tags": [{"name": "chore", "hue": 30}]}))
+        .expect("edited");
+    let config = stored(&board);
+    let hues: Vec<(String, Option<f64>)> = config
+        .tag_colours()
+        .into_iter()
+        .map(|entry| (entry.name, entry.hue.and_then(|hue| hue.as_f64())))
+        .filter(|(name, _)| name == "chore" || name == "task")
+        .collect();
+    assert_eq!(hues, [("task".to_owned(), Some(30.0))]);
+    assert!(config.retags.is_empty());
+    assert_eq!(tags_of(&board, HEAP_FILE), ["task"]);
 }
