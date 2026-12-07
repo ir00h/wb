@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  allSaved,
   cardShown,
   caretAtEndOfBody,
   editorText,
@@ -55,6 +56,7 @@ export const outsideChanges: Journey = {
     const { app, garden } = await launchGarden(driver);
     const { workspace, notes, sections } = garden;
     await fitAll(app);
+    await allSaved(app);
 
     await wb(workspace, "note", "edit", notes.plants, "--body", "Beans only, this year.");
     await app.waitFor(

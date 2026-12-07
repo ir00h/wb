@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { cp, link, readdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { cardsShown, eventually, launchGarden } from "../board-page.ts";
+import { allSaved, cardsShown, eventually, launchGarden } from "../board-page.ts";
 import type { Journey, RunningApp } from "../driver.ts";
 import { addNote, BOARD } from "../garden.ts";
 
@@ -37,6 +37,7 @@ export const boardFolder: Journey = {
   name: "the window follows its board folder",
   async run(driver) {
     const { app, garden } = await launchGarden(driver);
+    await allSaved(app);
     const workspace = garden.workspace;
     const board = join(workspace, BOARD);
 
