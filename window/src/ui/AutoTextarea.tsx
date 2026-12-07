@@ -12,6 +12,7 @@ export function AutoTextarea({
   ref?: Ref<HTMLTextAreaElement> | undefined;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const opening = useRef({ focus: rest.autoFocus, select: autoSelect, end: value.length });
   useImperativeHandle(outer, () => ref.current as HTMLTextAreaElement);
 
   useLayoutEffect(() => {
@@ -19,15 +20,15 @@ export function AutoTextarea({
     if (!field) return;
     field.style.height = "auto";
     field.style.height = `${field.scrollHeight}px`;
-  }, []);
+  });
 
   useLayoutEffect(() => {
-    if (rest.autoFocus) {
-      ref.current?.focus();
-      if (autoSelect) ref.current?.select();
-      else ref.current?.setSelectionRange(value.length, value.length);
-    }
-  }, [value.length, rest.autoFocus, autoSelect]);
+    const { focus, select, end } = opening.current;
+    if (!focus) return;
+    ref.current?.focus();
+    if (select) ref.current?.select();
+    else ref.current?.setSelectionRange(end, end);
+  }, []);
 
   return <textarea ref={ref} rows={1} value={value} {...rest} />;
 }

@@ -135,6 +135,36 @@ describe("a note’s title", () => {
     end.close();
   });
 
+  it("selects its words once when it opens, so typing on adds to what was typed", () => {
+    const place = document.createElement("div");
+    document.body.append(place);
+    const root = createRoot(place);
+    const show = (value: string) =>
+      act(() =>
+        root.render(
+          <NoteTitle
+            className="card-title"
+            value={value}
+            body={createRef()}
+            autoFocus
+            autoSelect
+            onChange={() => undefined}
+          />,
+        ),
+      );
+    show("Plant list");
+    const field = place.querySelector("textarea");
+    if (!field) throw new Error("no textarea");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 10]);
+    field.setRangeText("P", 0, 10, "end");
+    show("P");
+    field.setRangeText("l", 1, 1, "end");
+    show("Pl");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([2, 2]);
+    act(() => root.unmount());
+    place.remove();
+  });
+
   it("leaves Enter to an input method composing a word, and ⌘Enter to the window", () => {
     const field = title("Kana", 2);
     expect(field.press("Enter", { isComposing: true })).toBe(false);
