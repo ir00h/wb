@@ -15,7 +15,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use tauri::{App, AppHandle, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
-use wb_core::Workspace;
+use wb_core::{Machine, Workspace};
 
 use crate::closing::{Closing, ExitRequest, Settle};
 use crate::host::Host;
@@ -34,11 +34,16 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn Error>> {
+    let machine = Machine::from_environment();
     let settings = settings(
         std::env::args_os().skip(1),
         std::env::var_os(WORKSPACE_VARIABLE),
         std::env::var_os(BOARD_VARIABLE),
+        machine.as_ref().map(Machine::workspace),
     )?;
+    if !settings.named {
+        std::fs::create_dir_all(&settings.workspace)?;
+    }
     let workspace = Workspace::open(&settings.workspace)?;
 
     #[cfg(feature = "automation")]
