@@ -16,8 +16,9 @@ use wb_model::{
     OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, Place, Point, ReadImage,
     RemovedSection, RenameBoard, Role, SaveBoard, SaveImage, SavedView, SearchNotes, SectionChange,
     SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
-    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange,
-    TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp, WorkspaceOutcome,
+    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagLook,
+    TagsChange, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp,
+    WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -36,6 +37,7 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteId::export_all(config)?;
     SectionId::export_all(config)?;
     Tag::export_all(config)?;
+    TagLook::export_all(config)?;
     SectionPath::export_all(config)?;
     BoardInfo::export_all(config)?;
     SectionNode::export_all(config)?;

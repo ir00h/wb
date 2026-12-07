@@ -61,7 +61,8 @@ pub use canvas::{
     SectionPosition, StoredCard, StoredFrame, StoredIn, UNCOLOURED_HUE,
 };
 pub use config::{
-    BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, SectionEntry, TagColour,
+    BoardConfig, CONFIG_FILE, CONFIG_VERSION, HUE_MAX, HUE_MIN, Retag, SectionEntry, TagColour,
+    TagLook,
 };
 pub use config_edit::apply_config_edit;
 pub use edit::{

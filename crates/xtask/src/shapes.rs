@@ -25,6 +25,10 @@ pub const NEVER_CROSSES: &[(&str, &str)] = &[
         "a tag entry of the board config file, which stays on disk",
     ),
     (
+        "Retag",
+        "the record of a tag rename not finished yet, kept in the board config file",
+    ),
+    (
         "SectionEntry",
         "a section entry of the board config file; the window sees sections as SectionNode",
     ),

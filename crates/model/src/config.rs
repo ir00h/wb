@@ -44,8 +44,46 @@ pub struct BoardConfig {
     pub layout: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requests: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retags: Vec<Retag>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Retag {
+    pub from: Tag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<Tag>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct TagLook {
+    pub name: Tag,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub hue: Option<f64>,
+}
+
+const DEFAULT_TAG_HUES: [(&str, Option<u16>); 6] = [
+    ("idea", None),
+    ("feature", Some(201)),
+    ("decision", Some(140)),
+    ("question", Some(36)),
+    ("lesson", Some(0)),
+    ("session", None),
+];
+
+fn default_tag_colours() -> Vec<TagColour> {
+    DEFAULT_TAG_HUES
+        .iter()
+        .map(|(name, hue)| TagColour {
+            name: (*name).to_owned(),
+            hue: hue.map(Number::from),
+            extra: Map::new(),
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -140,6 +178,7 @@ impl Default for BoardConfig {
             hue: None,
             layout: None,
             requests: None,
+            retags: Vec::new(),
             extra: Map::new(),
         }
     }
@@ -160,9 +199,87 @@ impl BoardConfig {
     }
 
     #[must_use]
+    pub fn tag_colours(&self) -> Vec<TagColour> {
+        self.tags.clone().unwrap_or_else(default_tag_colours)
+    }
+
+    pub fn colour_tags(&mut self, set: &[TagLook], remove: &[Tag]) -> Result<(), Invalid> {
+        let mut looks = Vec::with_capacity(set.len());
+        for look in set {
+            let hue = match look.hue {
+                Some(hue) => Some(written_hue(hue).ok_or(Invalid::HueOutOfRange)?),
+                None => None,
+            };
+            looks.push((look.name.as_str(), hue));
+        }
+        if looks.is_empty() && remove.is_empty() {
+            return Ok(());
+        }
+        let colours = self.tags.get_or_insert_with(default_tag_colours);
+        colours.retain(|entry| !remove.iter().any(|tag| tag.as_str() == entry.name));
+        for (name, hue) in looks {
+            match colours.iter_mut().find(|entry| entry.name == name) {
+                Some(entry) => entry.hue = hue,
+                None => colours.push(TagColour {
+                    name: name.to_owned(),
+                    hue,
+                    extra: Map::new(),
+                }),
+            }
+        }
+        Ok(())
+    }
+
+    pub fn retag(&mut self, from: &Tag, to: Option<&Tag>) {
+        let mut colours = self.tag_colours();
+        if let Some(at) = colours.iter().position(|entry| entry.name == from.as_str()) {
+            let colour = colours.remove(at);
+            if let Some(to) = to
+                && !colours.iter().any(|entry| entry.name == to.as_str())
+            {
+                colours.push(TagColour {
+                    name: to.to_string(),
+                    ..colour
+                });
+            }
+            self.tags = Some(colours);
+        }
+        for pending in &mut self.retags {
+            if pending.to.as_ref() == Some(from) {
+                pending.to = to.cloned();
+            }
+        }
+        self.retags
+            .retain(|pending| pending.to.as_ref() != Some(&pending.from));
+        if to != Some(from) && !self.retags.iter().any(|pending| &pending.from == from) {
+            self.retags.push(Retag {
+                from: from.clone(),
+                to: to.cloned(),
+            });
+        }
+    }
+
+    #[must_use]
+    pub fn retagged(&self, tags: &[Tag]) -> Vec<Tag> {
+        let mut seen: Vec<Tag> = Vec::with_capacity(tags.len());
+        for tag in tags {
+            let now = match self.retags.iter().find(|pending| &pending.from == tag) {
+                Some(pending) => pending.to.clone(),
+                None => Some(tag.clone()),
+            };
+            if let Some(now) = now
+                && !seen.contains(&now)
+            {
+                seen.push(now);
+            }
+        }
+        seen
+    }
+
+    #[must_use]
     pub fn tag_hues(&self) -> Vec<TagHue> {
         let mut hues: Vec<TagHue> = Vec::new();
-        for entry in self.tags.as_deref().unwrap_or_default() {
+        for entry in &self.tag_colours() {
             let (Some(tag), Some(hue)) = (
                 Tag::new(&entry.name),
                 entry.hue.as_ref().and_then(Number::as_f64),
