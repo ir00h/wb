@@ -8,7 +8,7 @@ use crate::note::{FilterArgs, filtered, live, note_ref};
 use crate::notes::{label, section_of, tag_names};
 use crate::output::{list_or_dash, or_dash, shorten, table};
 
-const MISSING: &str = "(missing)";
+pub const MISSING: &str = "(missing)";
 const TITLE_WIDTH: usize = 40;
 const LINE_WIDTH: usize = 70;
 

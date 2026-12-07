@@ -326,3 +326,55 @@ fn the_help_of_links_backlinks_and_search_is_the_same_at_any_width() {
         assert_eq!(help(NARROW), help(WIDE), "`wb {command} --help`");
     }
 }
+
+#[test]
+fn note_show_lists_the_links_and_the_backlinks_from_the_note_s_board() {
+    let linked = Linked::new("note-show-links");
+    let shown = linked.wb(&["note", "show", &linked.map]).ok();
+    assert!(
+        linked.normalise(&shown.stdout).ends_with(
+            "Again [[nPLANT0|the list]].\n\nLinks:\n  nPLANT0  Plant list\n  kitchen#nSOUP00  Bean soup\n  nPLANT0  Plant list\n\nBacklinks: none\n"
+        ),
+        "{}",
+        shown.stdout
+    );
+    let plant = linked.wb(&["note", "show", &linked.plant]).ok();
+    assert!(
+        linked
+            .normalise(&plant.stdout)
+            .ends_with("Beans and peas.\n\nBacklinks:\n  nMAP000  Bed map\n"),
+        "{}",
+        plant.stdout
+    );
+    let json = linked
+        .wb(&["note", "show", "--json", &linked.plant])
+        .ok()
+        .json();
+    assert_eq!(json["links"], json!([]));
+    assert_eq!(
+        linked.normalise(&json["backlinks"].to_string()),
+        json!([{"board": "garden", "id": "nMAP000", "title": "Bed map", "section": "Beds / Spring", "path": "<tmp>/ws/garden/bed-map-nMAP000.md", "label": null}]).to_string()
+    );
+    let soup = linked
+        .garden
+        .scratch
+        .wb(&["--board", "kitchen", "note", "show", "--json", &linked.soup])
+        .ok()
+        .json();
+    assert_eq!(
+        soup["links"],
+        json!([{"target": format!("garden#{}", linked.plant), "board": "garden", "id": linked.plant, "label": "the beans", "exists": true, "title": "Plant list"}])
+    );
+    assert_eq!(soup["backlinks"], json!([]));
+    let gone = linked
+        .garden
+        .add_note(&["--title", "Gone", "--body", "See [[n99]]."]);
+    let missing = linked.wb(&["note", "show", &gone]).ok();
+    assert!(
+        missing
+            .stdout
+            .ends_with("Links:\n  n99  (missing)\n\nBacklinks: none\n"),
+        "{}",
+        missing.stdout
+    );
+}

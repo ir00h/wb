@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use serde_json::Value;
+use wb_core::LinksFrom;
 use wb_model::NoteKind;
 
 use crate::context::Context;
 use crate::error::Result;
+use crate::links::{BacklinkInfo, LinkInfo, MISSING, backlinks_of, link_infos};
 use crate::notes::{section_of, tag_names};
 use crate::output::{list_or_dash, or_dash};
 
@@ -32,8 +33,8 @@ pub struct Shown {
     pub kind: Option<&'static str>,
     pub opens: Option<String>,
     pub extra: BTreeMap<String, String>,
-    pub links: Vec<Value>,
-    pub backlinks: Vec<Value>,
+    pub links: Vec<LinkInfo>,
+    pub backlinks: Vec<BacklinkInfo>,
     pub attachments: Vec<Attachment>,
 }
 
@@ -70,6 +71,8 @@ pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
         }
         None => (file.note.clone(), history.head_label()),
     };
+    let links = link_infos(cx, &board.id, &note.body)?;
+    let backlinks = backlinks_of(cx, &board.id, &file.note.id, LinksFrom::SameBoard)?;
     Ok(Shown {
         version,
         head: history.head_label(),
@@ -87,8 +90,8 @@ pub fn show(cx: &Context, text: &str, version: Option<&str>) -> Result<Shown> {
         source: note.source,
         opens: note.board,
         extra: note.extra.into_iter().collect(),
-        links: Vec::new(),
-        backlinks: Vec::new(),
+        links,
+        backlinks,
         attachments: board
             .board
             .attachments(&file.note.id)
@@ -147,6 +150,17 @@ pub fn render(note: &Shown) -> String {
         out.push(String::new());
         out.push(note.body.clone());
     }
+    if !note.links.is_empty() {
+        out.push(String::new());
+        out.push("Links:".to_owned());
+        out.extend(note.links.iter().map(|link| {
+            format!(
+                "  {}  {}",
+                link.target,
+                link.title.as_deref().unwrap_or(MISSING)
+            )
+        }));
+    }
     if !note.attachments.is_empty() {
         out.push(String::new());
         out.push("Attachments:".to_owned());
@@ -156,6 +170,15 @@ pub fn render(note: &Shown) -> String {
         }));
     }
     out.push(String::new());
-    out.push("Backlinks: none".to_owned());
+    if note.backlinks.is_empty() {
+        out.push("Backlinks: none".to_owned());
+    } else {
+        out.push("Backlinks:".to_owned());
+        out.extend(
+            note.backlinks
+                .iter()
+                .map(|backlink| format!("  {}  {}", backlink.id, backlink.title)),
+        );
+    }
     out.join("\n")
 }

@@ -248,3 +248,35 @@ fn a_note_shows_what_is_attached_to_it() {
         })
     );
 }
+
+#[test]
+fn a_note_shows_its_links_then_its_attachments_then_its_backlinks() {
+    let attaching = Attaching::new("attach-show-links");
+    let plant = attaching.plant.clone();
+    let bed = attaching.garden.add_note(&[
+        "--title",
+        "Bed map",
+        "--section",
+        "none",
+        "--body",
+        &format!("See [[{plant}]]."),
+    ]);
+    attaching
+        .wb(&[
+            "note",
+            "edit",
+            &plant,
+            "--body",
+            &format!("Beans, see [[{bed}]]."),
+        ])
+        .ok();
+    attaching.wb(&["attach", &plant, "src/report.html"]).ok();
+    let run = attaching.wb(&["note", "show", &plant]);
+    let shown = attaching.answer(&run).replace(&bed, "BED");
+    assert!(
+        shown.contains(
+            "\nLinks:\n  BED  Bed map\n\nAttachments:\n  report.html  <tmp>/ws/garden/files/PLANT/report.html\n\nBacklinks:\n  BED  Bed map\n"
+        ),
+        "{shown}"
+    );
+}
