@@ -9,15 +9,15 @@ use ts_rs::{Config, ExportError, TS};
 use wb_model::{
     ApplyOp, Backlink, Base64Bytes, BoardEvent, BoardHealth, BoardId, BoardInfo, BoardSettings,
     BoardSnapshot, BoardState, BoardUpdate, Boards, BodyChange, CallFailure, Canvas, CardKind,
-    CardPosition, Change, CloseAnswer, CreateBoard, DraftSection, Error, ExtraChange, ExtraKey,
-    FileOpening, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey, LayoutSetting, ListedBoard,
-    MergeDraft, MergeVersions, MovedNote, NoteBack, NoteCard, NoteContent, NoteDraft, NoteEdit,
-    NoteId, NoteOfBoard, NoteTitles, NoteVersion, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
-    Outcome, Picture, Place, Point, ReadImage, RemovedSection, RenameBoard, Role, SaveBoard,
-    SaveImage, SavedView, SearchNotes, SectionChange, SectionId, SectionNode, SectionPath,
-    SectionPosition, SectionRef, SectionSettings, ShownHistory, StarterRules, StoredCard,
-    StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange, TwoVersions, UpdateConfig, VersionOfNote,
-    WorkspaceHit, WorkspaceOp, WorkspaceOutcome,
+    CardPosition, Change, CloseAnswer, CopiedNote, CopyNotes, CreateBoard, DraftSection, Error,
+    ExtraChange, ExtraKey, FileOpening, Frame, Invalid, KeysEdit, LayoutChange, LayoutKey,
+    LayoutSetting, ListedBoard, MergeDraft, MergeVersions, MovedNote, NoteBack, NoteCard,
+    NoteContent, NoteCopy, NoteDraft, NoteEdit, NoteId, NoteOfBoard, NoteTitles, NoteVersion,
+    OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, Place, Point, ReadImage,
+    RemovedSection, RenameBoard, Role, SaveBoard, SaveImage, SavedView, SearchNotes, SectionChange,
+    SectionId, SectionNode, SectionPath, SectionPosition, SectionRef, SectionSettings,
+    ShownHistory, StarterRules, StoredCard, StoredFrame, TITLE_BAR, Tag, TagHue, TagsChange,
+    TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp, WorkspaceOutcome,
 };
 
 use crate::finding;
@@ -97,6 +97,8 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     NoteTitles::export_all(config)?;
     CardKind::export_all(config)?;
     NoteContent::export_all(config)?;
+    NoteCopy::export_all(config)?;
+    CopiedNote::export_all(config)?;
     NoteVersion::export_all(config)?;
     ShownHistory::export_all(config)?;
     MergeDraft::export_all(config)?;
@@ -113,6 +115,7 @@ fn export_every_type(config: &Config) -> Result<(), ExportError> {
     ReadImage::export_all(config)?;
     Picture::export_all(config)?;
     OpenBoardFile::export_all(config)?;
+    CopyNotes::export_all(config)?;
     Ok(())
 }
 
@@ -184,6 +187,8 @@ fn crossing_types(config: &Config) -> BTreeMap<TypeId, String> {
         named::<OpenBoardFile>(config),
         named::<FileOpening>(config),
         named::<StarterRules>(config),
+        named::<CopyNotes>(config),
+        list_of::<CopiedNote>(config),
     ])
 }
 

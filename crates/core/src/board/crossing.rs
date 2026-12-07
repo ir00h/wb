@@ -171,7 +171,7 @@ fn pictures_shown(body: &str) -> Vec<String> {
     names
 }
 
-fn copy_pictures(from: &Path, to: &Path, body: &str) -> Result<(), Error> {
+pub(super) fn copy_pictures(from: &Path, to: &Path, body: &str) -> Result<(), Error> {
     for name in pictures_shown(body) {
         let source = from.join(ASSETS_FOLDER).join(&name);
         let target = to.join(ASSETS_FOLDER).join(&name);
@@ -465,7 +465,7 @@ fn place(target: &Board, ends: &Ends, record: &MoveRecord) -> Result<(), Error> 
     Err(kept_changing(target.folder()))
 }
 
-fn hold_for_a_copy(
+pub(super) fn hold_for_a_copy(
     source: &Board,
     target: &Board,
     note: &NoteId,
@@ -497,7 +497,7 @@ fn hold_for_a_copy(
     }
 }
 
-fn names_in(folder: &Path) -> Vec<String> {
+pub(super) fn names_in(folder: &Path) -> Vec<String> {
     fs::read_dir(folder)
         .map(|entries| {
             entries
@@ -508,7 +508,7 @@ fn names_in(folder: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn copy_attachments(from: &Path, to: &Path) -> Result<(), Error> {
+pub(super) fn copy_attachments(from: &Path, to: &Path) -> Result<(), Error> {
     let staging = to.with_file_name(format!(
         ".{}.{STAGING_EXTENSION}",
         to.file_name()

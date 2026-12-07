@@ -111,6 +111,51 @@ impl NoteContent {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct NoteCopy {
+    pub of: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub note: Option<NoteContent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub section: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub stack: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub order: Option<f64>,
+}
+
+impl NoteCopy {
+    #[must_use]
+    pub fn placement(&self) -> Placement {
+        Placement {
+            section: self.section.as_deref().and_then(SectionPath::parse),
+            stack: self
+                .stack
+                .as_deref()
+                .map(text::single_spaced)
+                .filter(|stack| !stack.is_empty()),
+            order: self.order.filter(|order| order.is_finite()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct CopiedNote {
+    pub of: String,
+    pub id: String,
+    #[serde(flatten)]
+    pub note: NoteContent,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -154,5 +199,36 @@ mod tests {
     fn content_turns_back_into_the_same_note() {
         let note = note();
         assert_eq!(NoteContent::of(&note).as_note(note.id.clone()), note);
+    }
+
+    #[test]
+    fn a_copied_note_carries_its_content_beside_its_ids() {
+        let copied = CopiedNote {
+            of: "n1abc".to_owned(),
+            id: "n2abc".to_owned(),
+            note: NoteContent {
+                title: "Plant list".to_owned(),
+                ..NoteContent::default()
+            },
+        };
+        let written = serde_json::to_value(&copied).expect("json");
+        assert_eq!(
+            written,
+            serde_json::json!({
+                "of": "n1abc", "id": "n2abc", "tags": [], "title": "Plant list", "body": "", "source": ""
+            })
+        );
+    }
+
+    #[test]
+    fn a_copy_request_reads_with_only_its_ids() {
+        let copy: NoteCopy = serde_json::from_str(
+            r#"{"of":"n1abc","id":"n9abc","section":"Beds","stack":"  a  b "}"#,
+        )
+        .expect("a copy request");
+        let placement = copy.placement();
+        assert_eq!(placement.section, SectionPath::parse("Beds"));
+        assert_eq!(placement.stack.as_deref(), Some("a b"));
+        assert_eq!(copy.note, None);
     }
 }

@@ -1,13 +1,14 @@
 use serde_json::{Value, json};
 use wb_model::{
     ApplyOp, Backlink, Base64Bytes, BoardId, BoardSnapshot, Boards, CALLS, CallFailure,
-    CloseAnswer, CreateBoard, Error, FileOpening, Handler, ListedBoard, MergeDraft, MergeVersions,
-    NoteCard, NoteContent, NoteId, NoteOfBoard, NoteTitles, OneBoard, OpenBoard, OpenBoardFile,
-    OpenLink, Outcome, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes,
-    ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, dispatch,
+    CloseAnswer, CopiedNote, CopyNotes, CreateBoard, Error, FileOpening, Handler, ListedBoard,
+    MergeDraft, MergeVersions, NoteCard, NoteContent, NoteId, NoteOfBoard, NoteTitles, OneBoard,
+    OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, ReadImage, RenameBoard, SaveBoard,
+    SaveImage, SearchNotes, ShownHistory, StarterRules, TwoVersions, UpdateConfig, VersionOfNote,
+    WorkspaceHit, dispatch,
 };
 
-const EVERY_CALL: [&str; 28] = [
+const EVERY_CALL: [&str; 29] = [
     "listBoards",
     "openBoard",
     "apply",
@@ -36,6 +37,7 @@ const EVERY_CALL: [&str; 28] = [
     "readImage",
     "openBoardFile",
     "starterRules",
+    "copyNotes",
 ];
 
 fn content(body: &str) -> NoteContent {
@@ -244,6 +246,18 @@ impl Handler for Garden {
             body: args.board.to_string(),
         })
     }
+
+    fn copy_notes(&self, args: CopyNotes) -> Result<Vec<CopiedNote>, Error> {
+        Ok(args
+            .copies
+            .into_iter()
+            .map(|copy| CopiedNote {
+                of: copy.of,
+                id: copy.id,
+                note: content(args.to.as_str()),
+            })
+            .collect())
+    }
 }
 
 fn failure(outcome: Result<Value, CallFailure>) -> Value {
@@ -422,6 +436,13 @@ fn the_note_tool_calls_take_and_answer_the_window_shapes() {
     assert_eq!(
         answered("starterRules", json!({ "board": "garden" })),
         json!({ "title": "Rules for this board", "body": "garden" })
+    );
+    assert_eq!(
+        answered(
+            "copyNotes",
+            json!({ "board": "garden", "to": "kitchen", "copies": [{ "of": "n1", "id": "n9" }] })
+        ),
+        json!([{ "of": "n1", "id": "n9", "tags": [], "title": "Plant list", "body": "kitchen", "source": "" }])
     );
 }
 

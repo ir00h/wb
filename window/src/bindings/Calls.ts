@@ -6,6 +6,8 @@ import type { BoardSnapshot } from "./BoardSnapshot";
 import type { Boards } from "./Boards";
 import type { BoardUpdate } from "./BoardUpdate";
 import type { CloseAnswer } from "./CloseAnswer";
+import type { CopiedNote } from "./CopiedNote";
+import type { CopyNotes } from "./CopyNotes";
 import type { CreateBoard } from "./CreateBoard";
 import type { FileOpening } from "./FileOpening";
 import type { MergeDraft } from "./MergeDraft";
@@ -60,6 +62,7 @@ export type Calls = {
   readImage: { args: ReadImage, reply: Picture };
   openBoardFile: { args: OpenBoardFile, reply: FileOpening };
   starterRules: { args: OneBoard, reply: StarterRules };
+  copyNotes: { args: CopyNotes, reply: Array<CopiedNote> };
 };
 
 export type Events = {

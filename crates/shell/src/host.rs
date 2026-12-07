@@ -7,10 +7,11 @@ use wb_core::Workspace;
 use wb_model::{
     ApplyOp, BOARD_EVENT, BOARD_HEALTH_EVENT, Backlink, Base64Bytes, BoardHealth, BoardId,
     BoardSettings, BoardSnapshot, BoardUpdate, Boards, CallFailure, Change, CloseAnswer,
-    CreateBoard, Error, FileOpening, Handler, MergeDraft, MergeVersions, NoteContent, NoteOfBoard,
-    NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink, Outcome, Picture, ReadImage,
-    RenameBoard, SaveBoard, SaveImage, SearchNotes, ShownHistory, StarterRules, TwoVersions,
-    UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp, dispatch, picture_media_type,
+    CopiedNote, CopyNotes, CreateBoard, Error, FileOpening, Handler, MergeDraft, MergeVersions,
+    NoteContent, NoteOfBoard, NoteTitles, OneBoard, Op, OpenBoard, OpenBoardFile, OpenLink,
+    Outcome, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes, ShownHistory,
+    StarterRules, TwoVersions, UpdateConfig, VersionOfNote, WorkspaceHit, WorkspaceOp, dispatch,
+    picture_media_type,
 };
 
 use crate::closing::Closing;
@@ -268,6 +269,12 @@ impl Handler for Host {
 
     fn starter_rules(&self, args: OneBoard) -> Result<StarterRules, Error> {
         self.workspace.board(&args.board)?.starter_rules()
+    }
+
+    fn copy_notes(&self, args: CopyNotes) -> Result<Vec<CopiedNote>, Error> {
+        let _in_flight = self.closing.operation();
+        self.workspace
+            .copy_notes(&args.board, &args.to, &args.copies)
     }
 }
 
@@ -591,5 +598,27 @@ mod tests {
                 vec!["open".to_owned(), "-R".to_owned(), path("setup.sh")],
             ]
         );
+    }
+
+    #[test]
+    fn starter_rules_and_copies_answer_for_the_named_boards() {
+        let scratch = Scratch::new("copies");
+        let rules = scratch.answered("starterRules", json!({ "board": "garden" }));
+        assert_eq!(rules["title"], "Rules for this board");
+        let plan = add_note(&scratch.board("garden"), "Plant list", "tomatoes");
+        let copied = scratch.answered(
+            "copyNotes",
+            json!({ "board": "garden", "to": "kitchen", "copies": [{ "of": plan.as_str(), "id": "ncopied" }] }),
+        );
+        assert_eq!(
+            (
+                copied[0]["of"].as_str(),
+                copied[0]["id"].as_str(),
+                copied[0]["title"].as_str()
+            ),
+            (Some(plan.as_str()), Some("ncopied"), Some("Plant list"))
+        );
+        let titles = scratch.answered("noteTitles", json!({ "board": "kitchen" }));
+        assert_eq!(titles, json!({ "ncopied": "Plant list" }));
     }
 }

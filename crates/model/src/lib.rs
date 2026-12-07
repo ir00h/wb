@@ -36,9 +36,9 @@ mod workspace_edit;
 
 pub use base64::Base64Bytes;
 pub use board_calls::{
-    CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
-    OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes, TwoVersions,
-    UpdateConfig, VersionOfNote,
+    CopyNotes, CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard,
+    OpenBoardFile, OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes,
+    TwoVersions, UpdateConfig, VersionOfNote,
 };
 pub use board_edit::{BoardSettings, BoardState, board_inverse, board_name, set_board};
 pub use board_file::{BOARD_FILE, BOARD_FORMAT_VERSION, BoardFile};
@@ -77,7 +77,7 @@ pub use note::{
     KNOWN_KEYS, Note, NoteKind, Parsed, Placement, attachments_retargeted, clean_body, clean_title,
     copy_as, file_name, is_plain_key, parse, render, render_content, slug, with_content,
 };
-pub use note_content::{CardKind, NoteContent};
+pub use note_content::{CardKind, CopiedNote, NoteContent, NoteCopy};
 pub use section_edit::{
     LayoutChange, MovedNote, NoteBack, Removal, RemovedSection, Role, SectionChange,
     SectionSettings, change_sections, inside, layout_of, next_of, role_of, section_inverse,

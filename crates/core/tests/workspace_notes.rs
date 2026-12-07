@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use common::{Scratch, add_note, add_section};
 use wb_core::{Board, Opening, Workspace};
-use wb_model::{BoardId, Error, Outcome};
+use wb_model::{BoardId, Error, NoteContent, NoteCopy, NoteId, Outcome};
 
 struct Two {
     workspace: Workspace,
@@ -32,8 +32,110 @@ fn write_rules(board: &Board, id: &str, body: &str) {
     .expect("a rules note");
 }
 
+fn copy_request(of: &NoteId, wanted: &str) -> NoteCopy {
+    NoteCopy {
+        of: of.as_str().to_owned(),
+        id: wanted.to_owned(),
+        ..NoteCopy::default()
+    }
+}
+
+fn id(text: &str) -> NoteId {
+    NoteId::parse(text).expect("a note id")
+}
+
 fn board_id(board: &Board) -> BoardId {
     board.id().clone()
+}
+
+#[test]
+fn a_copy_takes_the_wanted_id_when_it_is_free_and_carries_its_attachments() {
+    let scratch = Scratch::new("copy-wanted");
+    let two = two_boards(&scratch);
+    let note = add_note(&two.garden, "Plant list", "").id;
+    let attached = two.garden.folder().join("files").join(note.as_str());
+    fs::create_dir_all(&attached).expect("a files folder");
+    fs::write(attached.join("beds.txt"), "north").expect("an attachment");
+    let body = format!("See [beds](files/{note}/beds.txt)");
+    two.garden
+        .apply(common::set_body(&note, None, &body))
+        .expect("a body");
+    let copies = two
+        .workspace
+        .copy_notes(
+            &board_id(&two.garden),
+            &board_id(&two.kitchen),
+            &[NoteCopy {
+                section: Some("Shelf".to_owned()),
+                stack: Some("spring".to_owned()),
+                order: Some(3.0),
+                ..copy_request(&note, "ncopied")
+            }],
+        )
+        .expect("a copy");
+    let first = &copies[0];
+    assert_eq!(
+        (first.of.as_str(), first.id.as_str()),
+        (note.as_str(), "ncopied")
+    );
+    assert_eq!(first.note.body, "See [beds](files/ncopied/beds.txt)");
+    assert_eq!(first.note.section.as_deref(), Some("Shelf"));
+    assert_eq!(first.note.stack.as_deref(), Some("spring"));
+    assert_eq!(first.note.order, Some(3.0));
+    let carried = two.kitchen.folder().join("files/ncopied/beds.txt");
+    assert_eq!(
+        fs::read_to_string(carried).expect("the attachment"),
+        "north"
+    );
+    let on_disk = two.kitchen.note(&id("ncopied")).expect("the copy on disk");
+    assert_eq!(on_disk.body, first.note.body);
+    let history = two.kitchen.note_history(&id("ncopied")).expect("a history");
+    assert!(
+        history.versions[0]
+            .copied_from
+            .as_deref()
+            .is_some_and(|from| from.starts_with(&format!("garden#{note}@"))),
+        "{history:?}"
+    );
+}
+
+#[test]
+fn a_copy_under_a_taken_id_gets_a_new_one_and_says_what_it_was_handed() {
+    let scratch = Scratch::new("copy-taken");
+    let two = two_boards(&scratch);
+    let note = add_note(&two.garden, "Plant list", "tomatoes").id;
+    let copies = two
+        .workspace
+        .copy_notes(
+            &board_id(&two.garden),
+            &board_id(&two.garden),
+            &[
+                copy_request(&note, note.as_str()),
+                NoteCopy {
+                    note: Some(NoteContent {
+                        title: "Handed over".to_owned(),
+                        body: "beans".to_owned(),
+                        tags: vec!["plan".to_owned()],
+                        ..NoteContent::default()
+                    }),
+                    ..copy_request(&note, "not an id")
+                },
+            ],
+        )
+        .expect("two copies");
+    assert_ne!(copies[0].id, note.as_str());
+    assert_ne!(copies[1].id, copies[0].id);
+    assert_eq!(copies[0].note.body, "tomatoes");
+    let handed = two
+        .garden
+        .note(&id(&copies[1].id))
+        .expect("the second copy");
+    assert_eq!(
+        (handed.title.as_str(), handed.body.as_str()),
+        ("Handed over", "beans")
+    );
+    assert_eq!(handed.tags[0].as_str(), "plan");
+    assert_eq!(two.garden.notes().expect("notes").len(), 3);
 }
 
 #[test]

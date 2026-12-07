@@ -7,16 +7,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::board_calls::{
-    CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard, OpenBoardFile,
-    OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes, TwoVersions,
-    UpdateConfig, VersionOfNote,
+    CopyNotes, CreateBoard, ListedBoard, MergeVersions, NoteOfBoard, NoteTitles, OneBoard,
+    OpenBoardFile, OpenLink, Picture, ReadImage, RenameBoard, SaveBoard, SaveImage, SearchNotes,
+    TwoVersions, UpdateConfig, VersionOfNote,
 };
 use crate::board_files::FileOpening;
 use crate::error::Error;
 use crate::finding::{Backlink, WorkspaceHit};
 use crate::id::BoardId;
 use crate::merge::MergeDraft;
-use crate::note_content::NoteContent;
+use crate::note_content::{CopiedNote, NoteContent};
 use crate::shown_history::ShownHistory;
 use crate::starter_rules::StarterRules;
 use crate::wire::{BoardEvent, BoardSnapshot, Op, Outcome};
@@ -192,6 +192,7 @@ call_table! {
         read_image = "readImage" (ReadImage) -> Picture;
         open_board_file = "openBoardFile" (OpenBoardFile) -> FileOpening;
         starter_rules = "starterRules" (OneBoard) -> StarterRules;
+        copy_notes = "copyNotes" (CopyNotes) -> Vec<CopiedNote>;
     }
     events {
         BOARD_EVENT = "board" (BoardUpdate);

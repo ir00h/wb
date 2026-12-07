@@ -26,6 +26,7 @@ use crate::workspace::Workspace;
 use crate::{canvas, config, ids};
 
 mod config_file;
+mod copies;
 mod crossing;
 mod listing;
 mod sections;

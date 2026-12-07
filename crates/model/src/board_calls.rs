@@ -1,11 +1,13 @@
 use alloc::collections::BTreeMap;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::base64::Base64Bytes;
 use crate::id::{BoardId, NoteId};
+use crate::note_content::NoteCopy;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,4 +149,13 @@ pub struct Picture {
 pub struct OpenBoardFile {
     pub board: BoardId,
     pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct CopyNotes {
+    pub board: BoardId,
+    pub to: BoardId,
+    pub copies: Vec<NoteCopy>,
 }
